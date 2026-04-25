@@ -140,14 +140,20 @@ export async function getEditablePayload(
   userEmail: string,
 ): Promise<EditablePayload> {
   const meta = await fetchEditableMetadata(sql, posterId);
-  if (!meta) throw new EditableNotFoundError("Poster not found");
+  if (!meta) {
+    throw new EditableNotFoundError(
+      `Poster ${posterId} not found — it may be deleted or never existed. Run \`localpulse search\` to find the correct poster_id.`,
+    );
+  }
   if (!ownsByEmail(meta.uploaded_by, userEmail)) {
     throw new EditableForbiddenError(
-      "You don't have permission to edit this poster",
+      `Poster ${posterId} is owned by another account — only the original publisher (or an admin) can edit it. Run \`localpulse auth status\` to confirm which account is logged in.`,
     );
   }
   if (!isPublishableStatus(meta.status)) {
-    throw new EditableConflictError("Poster is not ready for editing");
+    throw new EditableConflictError(
+      `Poster ${posterId} is in state \`${meta.status ?? "unknown"}\` — only \`compiled\`/\`ready\` posters can be edited. If still uploading, wait for \`drafts list --json\` to show \`status: ready\`.`,
+    );
   }
   const detail = await getEventDetail({
     sql,
@@ -155,6 +161,10 @@ export async function getEditablePayload(
     owner_email: userEmail,
     include_private: false,
   });
-  if (!detail) throw new EditableNotFoundError("Event not found");
+  if (!detail) {
+    throw new EditableNotFoundError(
+      `Poster ${posterId} exists but its event row is missing — this is a data inconsistency; report it.`,
+    );
+  }
   return buildEditablePayload(detail, meta, posterId);
 }

@@ -49,6 +49,7 @@ import {
   parseSearchBlob,
   rebuildEntitySearchFields,
 } from "../../services/shared/search-blob/pure";
+import { AuthErrorMessages } from "../../shared/error-messages";
 import { simpleError } from "../../shared/error-responses";
 import { requirePosterOwner } from "./ownership";
 
@@ -156,7 +157,7 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
     validateBody(EntityCreateSchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
       const posterId = c.req.param("posterId");
 
       const owned = await requirePosterOwner(c, posterId, user.email);
@@ -174,7 +175,9 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
 
       if (hasEmptyIdentity(body)) {
         return c.json(
-          simpleError("name and entity_type must not be empty after trim"),
+          simpleError(
+            "Entity `name` and `entity_type` must not be empty after trim. Free-form values are allowed but they must be non-empty strings.",
+          ),
           400,
         );
       }
@@ -202,7 +205,12 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
         return c.json({ status: "created", entity_id: entityId }, 201);
       } catch (err) {
         console.error("Failed to add entity", err);
-        return c.json(simpleError("Failed to add entity"), 500);
+        return c.json(
+          simpleError(
+            `Could not add entity for poster ${posterId} (DB transaction failed). Retry safe in 30s; the entity was not created.`,
+          ),
+          500,
+        );
       }
     },
   );
@@ -214,11 +222,17 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
     validateBody(EntityPatchSchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
       const posterId = c.req.param("posterId");
-      const entityId = parseEntityId(c.req.param("entityId"));
+      const entityIdRaw = c.req.param("entityId");
+      const entityId = parseEntityId(entityIdRaw);
       if (entityId === null) {
-        return c.json(simpleError("Invalid entity ID"), 400);
+        return c.json(
+          simpleError(
+            `Entity ID "${entityIdRaw}" is not a valid positive integer. Use the numeric \`entity_id\` returned by \`POST /api/events/:id/entities\` or \`GET /api/cli/events/:id/editable\`.`,
+          ),
+          400,
+        );
       }
 
       const owned = await requirePosterOwner(c, posterId, user.email);
@@ -231,7 +245,12 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
         patch[k] = body[k];
       }
       if (Object.keys(patch).length === 0) {
-        return c.json(simpleError("No fields to update"), 400);
+        return c.json(
+          simpleError(
+            `PATCH body has no fields. Pass at least one of: ${(ENTITY_PATCHABLE_COLS as readonly string[]).join(", ")}.`,
+          ),
+          400,
+        );
       }
 
       try {
@@ -263,11 +282,23 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
           await updateEntityColumns(tx, { entityId, posterId, sets, params });
           await rebuildEntitySearchBlob(tx, posterId);
         });
-        if (notFound) return c.json(simpleError("Entity not found"), 404);
+        if (notFound) {
+          return c.json(
+            simpleError(
+              `Entity ${entityId} on poster ${posterId} not found — already deleted, or the id was never minted on this poster.`,
+            ),
+            404,
+          );
+        }
         return c.json({ status: "updated" });
       } catch (err) {
         console.error("Failed to patch entity", err);
-        return c.json(simpleError("Failed to update entity"), 500);
+        return c.json(
+          simpleError(
+            `Could not update entity ${entityId} on poster ${posterId} (DB transaction failed). Retry safe in 30s; the entity was not modified.`,
+          ),
+          500,
+        );
       }
     },
   );
@@ -281,7 +312,7 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
     validateBody(BulkEntitiesSchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
       const posterId = c.req.param("posterId");
 
       const owned = await requirePosterOwner(c, posterId, user.email);
@@ -293,7 +324,7 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
       if (requested.some(hasEmptyIdentity)) {
         return c.json(
           simpleError(
-            "every entity must have non-empty name and entity_type after trim",
+            "Every entity must have a non-empty `name` and `entity_type` after trim. Free-form values are allowed but they must be non-empty strings.",
           ),
           400,
         );
@@ -308,7 +339,7 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
       if (hasDuplicateNaturalKeys(requested)) {
         return c.json(
           simpleError(
-            "duplicate entities (same name + entity_type, case/whitespace-insensitive)",
+            "Duplicate entities — two entries collide on (name, entity_type) after case/whitespace normalization. Each entity must be distinct on that pair.",
           ),
           400,
         );
@@ -359,7 +390,12 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
         return c.json({ status: "replaced", count: requested.length });
       } catch (err) {
         console.error("Failed to replace entities", err);
-        return c.json(simpleError("Failed to replace entities"), 500);
+        return c.json(
+          simpleError(
+            `Could not replace entities for poster ${posterId} (DB transaction failed mid-update). Retry safe in 30s; existing entities were not modified.`,
+          ),
+          500,
+        );
       }
     },
   );
@@ -370,11 +406,17 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
     authRequired(),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
       const posterId = c.req.param("posterId");
-      const entityId = parseEntityId(c.req.param("entityId"));
+      const entityIdRaw = c.req.param("entityId");
+      const entityId = parseEntityId(entityIdRaw);
       if (entityId === null) {
-        return c.json(simpleError("Invalid entity ID"), 400);
+        return c.json(
+          simpleError(
+            `Entity ID "${entityIdRaw}" is not a valid positive integer. Use the numeric \`entity_id\` returned by \`POST /api/events/:id/entities\` or \`GET /api/cli/events/:id/editable\`.`,
+          ),
+          400,
+        );
       }
 
       const owned = await requirePosterOwner(c, posterId, user.email);
@@ -388,11 +430,23 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
           deleted = await deleteEntity(tx, entityId, posterId);
           if (deleted) await rebuildEntitySearchBlob(tx, posterId);
         });
-        if (!deleted) return c.json(simpleError("Entity not found"), 404);
+        if (!deleted) {
+          return c.json(
+            simpleError(
+              `Entity ${entityId} on poster ${posterId} not found — already deleted, or the id was never minted on this poster.`,
+            ),
+            404,
+          );
+        }
         return c.json({ status: "deleted" });
       } catch (err) {
         console.error("Failed to delete entity", err);
-        return c.json(simpleError("Failed to delete entity"), 500);
+        return c.json(
+          simpleError(
+            `Could not delete entity ${entityId} on poster ${posterId} (DB transaction failed). Retry safe in 30s; the entity was not modified.`,
+          ),
+          500,
+        );
       }
     },
   );

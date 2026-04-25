@@ -110,14 +110,17 @@ export async function createCliTokenForUser(
   const settings = getSettings();
   const profileId = await resolveUserProfileId(sql, userId);
   if (!profileId) {
-    throw new CliTokenAdminError(401, "User not found. Sign in first.");
+    throw new CliTokenAdminError(
+      401,
+      "No user account is bound to this request — finish web sign-in first, then retry the CLI-token mint.",
+    );
   }
 
   const active = await countActiveCliTokens(sql, profileId);
   if (active >= settings.cli.maxActiveTokensPerUser) {
     throw new CliTokenAdminError(
       409,
-      "Maximum active CLI tokens reached for this user",
+      `This account already has the maximum number of active CLI tokens (${settings.cli.maxActiveTokensPerUser}). Run \`localpulse auth logout\` on an old machine, or revoke an old token at /profile, then retry.`,
     );
   }
 
@@ -139,7 +142,10 @@ export async function createCliTokenForUser(
     expiresAt,
   });
   if (!row) {
-    throw new CliTokenAdminError(500, "Failed to create CLI token");
+    throw new CliTokenAdminError(
+      500,
+      "Could not insert CLI token row (DB write failed). Retry safe in 30s; the token was not created.",
+    );
   }
 
   const plaintext = `${tokenPrefix}_${secret}`;

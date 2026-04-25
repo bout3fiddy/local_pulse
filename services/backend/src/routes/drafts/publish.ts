@@ -6,7 +6,7 @@
  *
  * On a strong metadata match throws 409 with the byte-exact structured
  * envelope required by `PublishDuplicateErrorSchema`:
- *   { detail: { code: "duplicate", details: { poster_id, event_url? } } }
+ *   { detail: { code: "duplicate_event", message, details: { poster_id, event_url? } } }
  * `event_url` is included when the existing poster row can be resolved;
  * agents/CLI surface it so the caller can point at the live event.
  *
@@ -30,6 +30,7 @@ import { publishDraft } from "../../services/publish";
 import type { PublishOptions } from "../../services/publish";
 import type { AsyncStorageClient } from "../../storage/async";
 import { createAsyncR2Client } from "../../storage/async-s3";
+import { AuthErrorMessages } from "../../shared/error-messages";
 import { simpleError, structuredError } from "../../shared/error-responses";
 
 export interface RegisterPublishRouteOptions {
@@ -65,10 +66,19 @@ export function registerPublishRoute(
     authRequired(),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
 
       const draftId = c.req.param("draftId");
-      if (!isUuid(draftId)) return c.json(simpleError("Draft not found"), 404);
+      if (!isUuid(draftId)) {
+        return c.json(
+          structuredError(
+            "draft_not_found",
+            { draft_id: draftId },
+            `Draft "${draftId}" is not a valid UUID — that string can't refer to a draft. Run \`localpulse drafts list --json\` to see available draft IDs.`,
+          ),
+          404,
+        );
+      }
       const sql = getPool();
       const storage = opts.storage ?? createAsyncR2Client();
       const options: PublishOptions = {
@@ -95,19 +105,29 @@ export function registerPublishRoute(
           // 409 with byte-exact envelope — see PublishDuplicateErrorSchema.
           // `event_url` is omitted when the publish service couldn't
           // resolve the existing poster (missing row / race) rather than
-          // serialized as null.
+          // serialized as null. `code` is `duplicate_event` (matches
+          // `PublishErrorCode` and the typed-class declaration); the
+          // human-readable message inlines the existing event URL so an
+          // agent can act on it without round-tripping.
           return c.json(
-            structuredError("duplicate", {
-              poster_id: err.posterId,
-              ...(err.eventUrl ? { event_url: err.eventUrl } : {}),
-            }),
+            structuredError(
+              "duplicate_event",
+              {
+                poster_id: err.posterId,
+                ...(err.eventUrl ? { event_url: err.eventUrl } : {}),
+              },
+              err.message,
+            ),
             409,
           );
         }
         if (err instanceof PublishError) {
-          // Other typed publish errors carry HTTP status + code.
+          // Other typed publish errors carry HTTP status + code + an
+          // action-bearing message (set on the error class). Surface the
+          // message alongside the structured details so CLI agents read
+          // a complete recovery prompt without LLM-guessing.
           return c.json(
-            structuredError(err.errorCode, err.details),
+            structuredError(err.errorCode, err.details, err.message),
             err.statusCode as 400 | 404 | 409 | 422 | 500,
           );
         }
@@ -115,7 +135,12 @@ export function registerPublishRoute(
           `[publish] unhandled error for draft ${draftId}:`,
           err,
         );
-        return c.json(simpleError("Failed to publish draft"), 500);
+        return c.json(
+          simpleError(
+            `Publish pipeline failed unexpectedly for draft ${draftId} (see server logs). Retry safe in 30s; if the same draft keeps failing, run \`localpulse drafts lint <event.json>\` to recheck the payload.`,
+          ),
+          500,
+        );
       }
     },
   );

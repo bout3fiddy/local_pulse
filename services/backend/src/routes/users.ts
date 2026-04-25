@@ -35,6 +35,7 @@ import {
 } from "../services/users/avatar";
 import { ImageValidationError } from "../shared/image-validator";
 import { parseMediaMultipart } from "../shared/multipart";
+import { AuthErrorMessages } from "../shared/error-messages";
 import { simpleError } from "../shared/error-responses";
 
 const DISPLAY_NAME_MIN_LENGTH = 1;
@@ -210,7 +211,7 @@ export function registerUserRoutes(
   app.get("/api/users/me", authRequired(), async (c) => {
     const user = c.get("user");
     if (!user) {
-      return c.json(simpleError("Not authenticated"), 401);
+      return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
     }
     try {
       const payload = await buildMeResponse(pool(), {
@@ -221,7 +222,12 @@ export function registerUserRoutes(
       return c.json(payload, 200);
     } catch (err) {
       console.error("Failed to build /me response", err);
-      return c.json(simpleError("Failed to load profile"), 500);
+      return c.json(
+        simpleError(
+          "Could not load user profile (DB read failed). Retry safe in 30s.",
+        ),
+        500,
+      );
     }
   });
 
@@ -232,7 +238,7 @@ export function registerUserRoutes(
     async (c) => {
       const user = c.get("user");
       if (!user) {
-        return c.json(simpleError("Not authenticated"), 401);
+        return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
       }
       const body = c.get("validatedBody") as import("zod").infer<
         typeof ProfilePatchSchema
@@ -269,7 +275,12 @@ export function registerUserRoutes(
           return c.json(simpleError(err.issues[0]?.message ?? "Invalid input"), 422);
         }
         console.error("Failed to update profile", err);
-        return c.json(simpleError("Failed to update profile"), 500);
+        return c.json(
+          simpleError(
+            "Could not update user profile (DB write failed). Retry safe in 30s; the profile was not modified.",
+          ),
+          500,
+        );
       }
     },
   );
@@ -277,7 +288,7 @@ export function registerUserRoutes(
   app.post("/api/users/avatar", authRequired(), async (c) => {
     const user = c.get("user");
     if (!user) {
-      return c.json(simpleError("Not authenticated"), 401);
+      return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
     }
 
     const parsed = await parseMediaMultipart(c, {
@@ -329,14 +340,19 @@ export function registerUserRoutes(
         );
       }
       console.error("Failed to upload avatar", err);
-      return c.json(simpleError("Failed to upload avatar"), 500);
+      return c.json(
+        simpleError(
+          "Could not upload avatar (R2 PUT or DB write failed). Retry safe in 30s; if persistent, check the file size and type.",
+        ),
+        500,
+      );
     }
   });
 
   app.post("/api/users/onboarding/prompted", authRequired(), async (c) => {
     const user = c.get("user");
     if (!user) {
-      return c.json(simpleError("Not authenticated"), 401);
+      return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
     }
     try {
       const body = await markOnboardingPrompted(pool(), {
@@ -346,7 +362,12 @@ export function registerUserRoutes(
       return c.json(body, 200);
     } catch (err) {
       console.error("Failed to mark onboarding prompted", err);
-      return c.json(simpleError("Failed to update onboarding prompt state"), 500);
+      return c.json(
+        simpleError(
+          "Could not record onboarding-prompt timestamp (DB write failed). Retry safe in 30s; the prompt may show again on next load.",
+        ),
+        500,
+      );
     }
   });
 

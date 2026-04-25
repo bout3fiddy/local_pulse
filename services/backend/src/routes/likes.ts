@@ -26,6 +26,7 @@ import {
   getLikeStatusBatch,
   toggleLike,
 } from "../services/likes";
+import { AuthErrorMessages } from "../shared/error-messages";
 import { raiseHttpError, simpleError } from "../shared/error-responses";
 
 export function registerLikeRoutes(app: Hono<AppEnv>): void {
@@ -48,7 +49,7 @@ export function registerLikeRoutes(app: Hono<AppEnv>): void {
     const posterId = c.req.param("posterId");
     const user = c.get("user");
     if (!user) {
-      raiseHttpError(401, simpleError("Token missing email claim"));
+      raiseHttpError(401, simpleError(AuthErrorMessages.TOKEN_MISSING_EMAIL));
     }
     const sql = getPool();
     const status: LikeStatus = await toggleLike(

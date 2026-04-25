@@ -424,7 +424,12 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       owner_email: user?.email ?? null,
     });
     if (!detail) {
-      return c.json(simpleError("Event not found"), 404);
+      return c.json(
+        simpleError(
+          "Event not found at the requested path — it may be deleted, unpublished, or the slug is stale. Run `localpulse search` to find the current path.",
+        ),
+        404,
+      );
     }
     return jsonWithCache(detail, detailCacheControl(Boolean(user)));
   });
@@ -443,7 +448,12 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       include_private: Boolean(user),
     });
     if (!detail) {
-      return c.json(simpleError("Event not found"), 404);
+      return c.json(
+        simpleError(
+          "Event not found at the requested path — it may be deleted, unpublished, or the slug is stale. Run `localpulse search` to find the current path.",
+        ),
+        404,
+      );
     }
     return jsonWithCache(detail, detailCacheControl(Boolean(user)));
   });

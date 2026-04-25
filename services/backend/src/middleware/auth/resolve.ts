@@ -79,7 +79,7 @@ async function authenticateCli(token: string): Promise<AuthenticatedUser> {
     LIMIT 1
   `;
   const email = rows[0]?.email;
-  if (!email) throw new CliTokenAuthError("Token user account no longer exists");
+  if (!email) throw new CliTokenAuthError(AuthErrorMessages.CLI_TOKEN_USER_GONE);
   return {
     email,
     internalUserId: principal.userId,
@@ -98,13 +98,13 @@ export function handleAuthError(c: Context, err: unknown): Response {
     return c.json(simpleError(AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN), 401);
   }
   if (err instanceof AuthInfrastructureError) {
-    return c.json(simpleError("Authentication unavailable"), 500);
+    return c.json(simpleError(AuthErrorMessages.AUTHENTICATION_UNAVAILABLE), 500);
   }
   // Unexpected exceptions (DB driver errors, JWKS fetch failures that escape
   // AuthInfrastructureError, etc.) indicate a backend problem — not a bad
   // credential — so surface a 500 rather than masking the incident as 401.
   console.error("Unexpected authentication error", err);
-  return c.json(simpleError("Authentication unavailable"), 500);
+  return c.json(simpleError(AuthErrorMessages.AUTHENTICATION_UNAVAILABLE), 500);
 }
 
 export function attachBypassIfActive(c: Context): boolean {
@@ -131,7 +131,7 @@ export function requireJwtUser(c: {
 }): AuthenticatedUser | Response {
   const user = c.get("user");
   if (!user || user.source === "cli-token") {
-    return c.json(simpleError("JWT authentication required"), 401);
+    return c.json(simpleError(AuthErrorMessages.JWT_AUTH_REQUIRED), 401);
   }
   return user;
 }

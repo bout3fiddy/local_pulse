@@ -14,6 +14,7 @@ import { Hono } from "hono";
 import { resetSettingsForTesting } from "../../src/config/env";
 import { authOptional, authRequired } from "../../src/middleware/auth";
 import { resetBypassWarningForTesting } from "../../src/auth/bypass";
+import { AuthErrorMessages } from "../../src/shared/error-messages";
 
 function setEnv(overrides: Record<string, string | undefined>): void {
   for (const [k, v] of Object.entries(overrides)) {
@@ -48,7 +49,7 @@ describe("authRequired", () => {
     const res = await app.request("/protected");
     expect(res.status).toBe(401);
     const body = await res.json();
-    expect(body).toEqual({ detail: "Missing Authorization header" });
+    expect(body).toEqual({ detail: AuthErrorMessages.MISSING_AUTH_HEADER });
   });
 
   test("401 when Authorization header malformed", async () => {
@@ -60,7 +61,7 @@ describe("authRequired", () => {
     expect(res.status).toBe(401);
     const body = await res.json();
     expect(body).toEqual({
-      detail: "Invalid Authorization header format. Expected: Bearer <token>",
+      detail: AuthErrorMessages.INVALID_AUTH_FORMAT,
     });
   });
 
@@ -78,10 +79,8 @@ describe("authRequired", () => {
       // Any casing must pass the extractor — the request then fails at
       // JWT validation (which is fine), but must NOT be rejected as a
       // malformed header.
-      expect(body.detail).not.toBe(
-        "Invalid Authorization header format. Expected: Bearer <token>",
-      );
-      expect(body.detail).not.toBe("Missing Authorization header");
+      expect(body.detail).not.toBe(AuthErrorMessages.INVALID_AUTH_FORMAT);
+      expect(body.detail).not.toBe(AuthErrorMessages.MISSING_AUTH_HEADER);
     }
   });
 });

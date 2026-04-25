@@ -48,17 +48,19 @@ import { codedError, simpleError } from "../shared/error-responses";
  */
 const DEVICE_TOKEN_ERROR_DETAIL: Record<string, string> = {
   [DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING]:
-    "Device pairing is pending operator approval.",
+    "Device pairing is pending operator approval — keep polling `/api/auth/device/token` per RFC 8628 (interval is in the original `device/code` response).",
   [DEVICE_TOKEN_ERROR.SLOW_DOWN]:
-    "Slow down — polling too frequently; back off.",
+    "Polling too frequently — back off and retry after the interval bumps in the original `device/code` response (per RFC 8628).",
   [DEVICE_TOKEN_ERROR.ACCESS_DENIED]:
-    "Device pairing was denied.",
+    "Device pairing was denied by the operator. Start a new pairing with `localpulse auth login --device`.",
   [DEVICE_TOKEN_ERROR.EXPIRED_TOKEN]:
-    "Device pairing has expired; start a new pairing.",
+    "Device pairing has expired (took longer than the issuance window). Start a new pairing with `localpulse auth login --device`.",
 };
 
 function deviceTokenError(code: string): ReturnType<typeof codedError> {
-  const detail = DEVICE_TOKEN_ERROR_DETAIL[code] ?? "Device pairing failed.";
+  const detail =
+    DEVICE_TOKEN_ERROR_DETAIL[code] ??
+    "Device pairing failed. Start a new pairing with `localpulse auth login --device`.";
   return codedError(detail, code);
 }
 
@@ -162,7 +164,7 @@ export function registerDeviceAuthRoutes(
       if (normalized.length !== DEVICE_CODE.USER_CODE_LENGTH) {
         return c.json(
           simpleError(
-            `user_code must be ${DEVICE_CODE.USER_CODE_LENGTH} characters (dashes optional)`,
+            `\`user_code\` must be ${DEVICE_CODE.USER_CODE_LENGTH} characters after stripping dashes (got ${normalized.length}). Re-enter the code shown by the CLI.`,
           ),
           422,
         );
@@ -191,5 +193,11 @@ function errorResponse(c: Context<AppEnv>, err: unknown): Response {
   if (err instanceof CliTokenAdminError) {
     return c.json(simpleError(err.message), err.status as 400);
   }
-  return c.json(simpleError("Internal server error"), 500);
+  console.error("Unexpected device-auth error", err);
+  return c.json(
+    simpleError(
+      "Device-auth flow failed unexpectedly (see server logs). Retry safe in 30s; if persistent, this is an ops incident.",
+    ),
+    500,
+  );
 }

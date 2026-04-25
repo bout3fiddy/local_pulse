@@ -106,7 +106,11 @@ export async function issueDeviceCode(
     }
   }
   // Unreachable — the loop above either returns or throws.
-  throw new DeviceCodeError(500, "internal_error", "Failed to issue device code");
+  throw new DeviceCodeError(
+    500,
+    "internal_error",
+    "Could not insert device-code row after retries (DB unique-violation race or transient write failure). Retry safe in 30s.",
+  );
 }
 
 function isUniqueViolation(err: unknown): boolean {
@@ -263,7 +267,7 @@ export async function pollDeviceToken(
     throw new DeviceCodeError(
       500,
       "internal_error",
-      "Approved device row has no bound user",
+      "Internal data inconsistency: device-pairing row was approved without a bound user. Start a new pairing — this row is wedged.",
     );
   }
   const tokenName = deviceTokenName(claimed.client_user_agent);

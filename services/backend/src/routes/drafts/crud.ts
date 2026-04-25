@@ -34,7 +34,20 @@ import {
   hasDuplicateNaturalKeys,
   hasEmptyIdentity,
 } from "../edit/entities";
-import { simpleError, validationError } from "../../shared/error-responses";
+import { AuthErrorMessages } from "../../shared/error-messages";
+import {
+  simpleError,
+  structuredError,
+  validationError,
+} from "../../shared/error-responses";
+
+function draftNotFound(draftId: string): ReturnType<typeof structuredError> {
+  return structuredError(
+    "draft_not_found",
+    { draft_id: draftId },
+    `Draft ${draftId} not found — it may be deleted or owned by a different account. Run \`localpulse drafts list --json\` to see available drafts.`,
+  );
+}
 import { isUuid } from "../../shared/uuid";
 import {
   deleteDraftInTransaction,
@@ -78,7 +91,7 @@ export function registerDraftCrudRoutes(
   // -------------------------------------------------------------------- list
   app.get("/api/drafts", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError("Not authenticated"), 401);
+    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
 
     const qs = Object.fromEntries(new URL(c.req.url).searchParams.entries());
     const parsed = QuerySchema.safeParse(qs);
@@ -101,12 +114,12 @@ export function registerDraftCrudRoutes(
   // --------------------------------------------------------------------- get
   app.get("/api/drafts/:draftId", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError("Not authenticated"), 401);
+    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
 
     const draftId = c.req.param("draftId");
-    if (!isUuid(draftId)) return c.json(simpleError("Draft not found"), 404);
+    if (!isUuid(draftId)) return c.json(draftNotFound(draftId), 404);
     const row = await getDraftById(deps.sql, draftId, user.email);
-    if (!row) return c.json(simpleError("Draft not found"), 404);
+    if (!row) return c.json(draftNotFound(draftId), 404);
 
     const payload = await serializeDraftRowWithPrimaryMedia(
       { storage: deps.storage, bucket: deps.draftsBucket },
@@ -122,7 +135,7 @@ export function registerDraftCrudRoutes(
     validateBody(DraftInputSchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
       const body = c.get("validatedBody") as z.infer<typeof DraftInputSchema>;
 
       // Fix 5: if caller passed a poster sha and we already have an
@@ -173,7 +186,12 @@ export function registerDraftCrudRoutes(
         throw err;
       }
       if (!row) {
-        return c.json(simpleError("Failed to create draft"), 500);
+        return c.json(
+          simpleError(
+            "Could not insert draft row — DB write returned no row (constraint or transient connection failure). Retry safe in 30s; the draft was not created.",
+          ),
+          500,
+        );
       }
       return c.json(serializeDraftBase(row));
     },
@@ -186,15 +204,20 @@ export function registerDraftCrudRoutes(
     validateBody(DraftInputSchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
       const draftId = c.req.param("draftId");
-      if (!isUuid(draftId)) return c.json(simpleError("Draft not found"), 404);
+      if (!isUuid(draftId)) return c.json(draftNotFound(draftId), 404);
       const body = c.get("validatedBody") as z.infer<typeof DraftInputSchema>;
 
       // Reject "no fields" as 400 — an empty body is user error, not an
       // idempotent no-op.
       if (Object.keys(body).length === 0) {
-        return c.json(simpleError("No fields to update"), 400);
+        return c.json(
+          simpleError(
+            "PATCH body has no fields. Pass at least one of: `urls`, `ticket_url`, `location_hint`, `extra_context`, `status`, `error_message`, `metadata`, `event_data`. Did you mean `POST /api/drafts/:id/media` for media changes?",
+          ),
+          400,
+        );
       }
 
       // Normalize server-side so all write paths agree on the canonical shape.
@@ -208,7 +231,7 @@ export function registerDraftCrudRoutes(
         if (normalized.some(hasEmptyIdentity)) {
           return c.json(
             simpleError(
-              "every entity must have non-empty name and entity_type after trim",
+              "Every entity must have a non-empty `name` and `entity_type` after trim. Free-form values are allowed but they must be non-empty strings.",
             ),
             400,
           );
@@ -216,7 +239,7 @@ export function registerDraftCrudRoutes(
         if (hasDuplicateNaturalKeys(normalized)) {
           return c.json(
             simpleError(
-              "duplicate entities (same name + entity_type, case/whitespace-insensitive)",
+              "Duplicate entities — two entries collide on (name, entity_type) after case/whitespace normalization. Each entity must be distinct on that pair.",
             ),
             400,
           );
@@ -236,7 +259,7 @@ export function registerDraftCrudRoutes(
         metadata: body.metadata,
         eventData: body.event_data as Record<string, unknown> | null | undefined,
       });
-      if (!row) return c.json(simpleError("Draft not found"), 404);
+      if (!row) return c.json(draftNotFound(draftId), 404);
       return c.json(serializeDraftBase(row));
     },
   );
@@ -244,16 +267,16 @@ export function registerDraftCrudRoutes(
   // ------------------------------------------------------------------ delete
   app.delete("/api/drafts/:draftId", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError("Not authenticated"), 401);
+    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
 
     const draftId = c.req.param("draftId");
-    if (!isUuid(draftId)) return c.json(simpleError("Draft not found"), 404);
+    if (!isUuid(draftId)) return c.json(draftNotFound(draftId), 404);
     const plan = await deleteDraftInTransaction(
       deps.sql,
       draftId,
       user.email,
     );
-    if (!plan) return c.json(simpleError("Draft not found"), 404);
+    if (!plan) return c.json(draftNotFound(draftId), 404);
 
     // Post-commit best-effort storage cleanup. Failures are logged and
     // swallowed — the DB is already consistent.

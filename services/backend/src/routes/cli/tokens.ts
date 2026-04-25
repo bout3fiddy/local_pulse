@@ -46,7 +46,12 @@ function toErrorResponse(err: unknown): ErrorResult {
       body: simpleError(err.issues[0]?.message ?? "Invalid request body"),
     };
   }
-  return { status: 500, body: simpleError("Internal server error") };
+  return {
+    status: 500,
+    body: simpleError(
+      "CLI-token management failed unexpectedly (see server logs). Retry safe in 30s; if persistent, this is an ops incident.",
+    ),
+  };
 }
 
 export function registerCliTokenRoutes(app: Hono<AppEnv>): void {

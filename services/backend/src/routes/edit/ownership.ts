@@ -31,6 +31,7 @@ import {
   type PosterMetadataRow,
 } from "../../services/edit/ownership";
 import { parseSearchBlob } from "../../services/edit/search-blob-adapter";
+import { AuthErrorMessages } from "../../shared/error-messages";
 import { simpleError } from "../../shared/error-responses";
 
 // ---------------------------------------------------------------------------
@@ -136,7 +137,7 @@ export function registerOwnershipRoutes(app: Hono<AppEnv>): void {
   // GET /api/my-posters
   app.get("/api/my-posters", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError("Not authenticated"), 401);
+    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
 
     try {
       const sql = getPool();
@@ -148,14 +149,19 @@ export function registerOwnershipRoutes(app: Hono<AppEnv>): void {
       return c.json(rows.map(buildPosterSummary));
     } catch (err) {
       console.error("Failed to fetch user posters", err);
-      return c.json(simpleError("Failed to fetch posters"), 500);
+      return c.json(
+        simpleError(
+          "Could not load your posters (DB read failed). Retry safe in 30s.",
+        ),
+        500,
+      );
     }
   });
 
   // GET /api/poster/:posterId/can-edit
   app.get("/api/poster/:posterId/can-edit", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError("Not authenticated"), 401);
+    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
     const posterId = c.req.param("posterId");
 
     try {
@@ -168,26 +174,48 @@ export function registerOwnershipRoutes(app: Hono<AppEnv>): void {
       );
     } catch (err) {
       console.error("Error checking edit permission", err);
-      return c.json(simpleError("Failed to check edit permission"), 500);
+      return c.json(
+        simpleError(
+          `Could not check edit permission for poster ${posterId} (DB read failed). Retry safe in 30s.`,
+        ),
+        500,
+      );
     }
   });
 
   // GET /api/poster/:posterId/status
   app.get("/api/poster/:posterId/status", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError("Not authenticated"), 401);
+    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
     const posterId = c.req.param("posterId");
 
     if (!isValidUuid(posterId)) {
-      return c.json(simpleError("Invalid poster ID format"), 400);
+      return c.json(
+        simpleError(
+          `Poster ID "${posterId}" is not a valid UUID — expected format: 8-4-4-4-12 hex chars (e.g. abc12345-...).`,
+        ),
+        400,
+      );
     }
 
     try {
       const sql = getPool();
       const row = await fetchPosterStatus(sql, posterId);
-      if (!row) return c.json(simpleError("Poster not found"), 404);
+      if (!row) {
+        return c.json(
+          simpleError(
+            `Poster ${posterId} not found — it may be deleted or never existed. Run \`localpulse search\` to find the correct poster_id.`,
+          ),
+          404,
+        );
+      }
       if (!ownsByEmail(row.uploaded_by, user.email)) {
-        return c.json(simpleError("Not authorized to view this poster"), 403);
+        return c.json(
+          simpleError(
+            `Poster ${posterId} is owned by another account — only the original publisher (or an admin) can view its private status. Run \`localpulse auth status\` to confirm which account is logged in.`,
+          ),
+          403,
+        );
       }
 
       const isRejected = row.is_safe === false;
@@ -205,7 +233,12 @@ export function registerOwnershipRoutes(app: Hono<AppEnv>): void {
       });
     } catch (err) {
       console.error("Error fetching poster status", err);
-      return c.json(simpleError("Failed to fetch poster status"), 500);
+      return c.json(
+        simpleError(
+          `Could not fetch status for poster ${posterId} (DB read failed). Retry safe in 30s.`,
+        ),
+        500,
+      );
     }
   });
 }

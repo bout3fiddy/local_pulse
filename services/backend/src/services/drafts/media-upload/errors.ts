@@ -3,21 +3,29 @@ import {
 } from "../../../shared/image-validator";
 import { VideoValidationError } from "../../../shared/video-validator";
 import { VideoTranscodeError } from "../../../shared/video-transcoder";
-import { simpleError } from "../../../shared/error-responses";
+import {
+  simpleError,
+  structuredError,
+} from "../../../shared/error-responses";
 import { DraftMediaLimitError } from "../media-limits";
 
 /** Thrown inside the tx closure when the draft disappeared between
- * pre-flight and the locked re-check. Mapped to 404 by {@link mapUploadError}.
+ * pre-flight and the locked re-check. Carries the `draftId` so
+ * {@link mapUploadError} can surface it in the 404 envelope.
  */
 export class DraftNotFoundInTxError extends Error {
-  constructor() {
-    super("Draft not found");
+  readonly draftId: string;
+  constructor(draftId: string) {
+    super(`Draft ${draftId} not found in tx`);
     this.name = "DraftNotFoundInTxError";
+    this.draftId = draftId;
   }
 }
 
 export interface UploadErrorResponse {
-  readonly body: ReturnType<typeof simpleError>;
+  readonly body:
+    | ReturnType<typeof simpleError>
+    | ReturnType<typeof structuredError>;
   readonly status: 400 | 404 | 413 | 500;
 }
 
@@ -40,7 +48,14 @@ export function mapUploadError(err: unknown): UploadErrorResponse | null {
     return { body: simpleError(err.message), status: 400 };
   }
   if (err instanceof DraftNotFoundInTxError) {
-    return { body: simpleError("Draft not found"), status: 404 };
+    return {
+      body: structuredError(
+        "draft_not_found",
+        { draft_id: err.draftId },
+        `Draft ${err.draftId} disappeared between media upload preflight and DB insert — likely a concurrent delete. Run \`localpulse drafts list --json\` and re-upload to a current draft.`,
+      ),
+      status: 404,
+    };
   }
   return null;
 }

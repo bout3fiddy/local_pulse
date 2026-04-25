@@ -30,6 +30,7 @@ import {
   defaultPosterStorage,
   type PosterStorage,
 } from "../../services/edit/poster-storage";
+import { AuthErrorMessages } from "../../shared/error-messages";
 import { simpleError } from "../../shared/error-responses";
 
 export interface RegisterDeleteOptions {
@@ -45,17 +46,26 @@ export function registerDeleteRoute(
 
   app.delete("/api/poster/:posterId", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError("Not authenticated"), 401);
+    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
     const posterId = c.req.param("posterId");
 
     try {
       const sql = getPool();
       const poster = await fetchPosterMetadata(sql, posterId);
-      if (!poster) return c.json(simpleError("Poster not found"), 404);
+      if (!poster) {
+        return c.json(
+          simpleError(
+            `Poster ${posterId} not found — it may already be deleted, or never existed. Run \`localpulse search\` to find the correct poster_id.`,
+          ),
+          404,
+        );
+      }
 
       if (!ownsByEmail(poster.uploaded_by, user.email)) {
         return c.json(
-          simpleError("You do not have permission to delete this poster"),
+          simpleError(
+            `Poster ${posterId} is owned by another account — only the original publisher (or an admin) can delete it. Run \`localpulse auth status\` to confirm which account is logged in.`,
+          ),
           403,
         );
       }
@@ -65,7 +75,12 @@ export function registerDeleteRoute(
       // its owner. The prior narrow `PUBLISHED_POSTER_STATUSES` check
       // rejected `enriched` with a 409 even though PATCH accepted it.
       if (!isPublishableStatus(poster.status)) {
-        return c.json(simpleError("Poster is not published yet"), 409);
+        return c.json(
+          simpleError(
+            `Poster ${posterId} is in state \`${poster.status ?? "unknown"}\` — only \`compiled\`/\`enriched\` posters can be deleted. Wait for the publish pipeline to finish, or check \`localpulse drafts list --json\` if this is still a draft.`,
+          ),
+          409,
+        );
       }
 
       const filePath = poster.file_path;
@@ -85,7 +100,14 @@ export function registerDeleteRoute(
       }
 
       const deleted = await deletePosterAndChildren(sql, posterId);
-      if (!deleted) return c.json(simpleError("Poster not found"), 404);
+      if (!deleted) {
+        return c.json(
+          simpleError(
+            `Poster ${posterId} disappeared between ownership check and delete — likely a concurrent deletion. Treat as already deleted.`,
+          ),
+          404,
+        );
+      }
 
       const mediaObjectPaths: string[] = [];
       for (const row of mediaRows) {
@@ -119,7 +141,12 @@ export function registerDeleteRoute(
       });
     } catch (err) {
       console.error("Error deleting poster", err);
-      return c.json(simpleError("Failed to delete poster"), 500);
+      return c.json(
+        simpleError(
+          `Could not delete poster ${posterId} (DB transaction failed). Retry safe in 30s; the poster was not deleted.`,
+        ),
+        500,
+      );
     }
   });
 }

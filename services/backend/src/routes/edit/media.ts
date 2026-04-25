@@ -39,6 +39,7 @@ import {
   type PosterStorage,
 } from "../../services/edit/poster-storage";
 import { getSettings } from "../../config/env";
+import { AuthErrorMessages } from "../../shared/error-messages";
 import { simpleError } from "../../shared/error-responses";
 import {
   ImageValidationError,
@@ -164,7 +165,7 @@ export function registerMediaRoutes(
   // ---------------------------------------------------------------- upload
   app.post("/api/poster/:posterId/media", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError("Not authenticated"), 401);
+    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
     const posterId = c.req.param("posterId");
 
     const owned = await requirePosterOwner(c, posterId, user.email);
@@ -196,7 +197,12 @@ export function registerMediaRoutes(
       });
     } catch (err) {
       console.error("Failed to upload poster media", err);
-      return c.json(simpleError("Failed to upload media"), 500);
+      return c.json(
+        simpleError(
+          `Storage write failed for poster ${posterId} new media (R2 PUT failed). Retry safe in 30s.`,
+        ),
+        500,
+      );
     }
 
     const sql = getPool();
@@ -231,7 +237,12 @@ export function registerMediaRoutes(
         return c.json(simpleError(err.message), 400);
       }
       console.error("Failed to persist poster media", err);
-      return c.json(simpleError("Failed to upload media"), 500);
+      return c.json(
+        simpleError(
+          `Storage upload succeeded but DB insert failed for poster ${posterId} media — orphaned object cleaned up. Retry safe in 30s.`,
+        ),
+        500,
+      );
     }
   });
 
@@ -241,7 +252,7 @@ export function registerMediaRoutes(
     authRequired(),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
       const posterId = c.req.param("posterId");
       const mediaId = c.req.param("mediaId");
 
@@ -276,7 +287,12 @@ export function registerMediaRoutes(
         });
       } catch (err) {
         console.error("Failed to upload replacement media", err);
-        return c.json(simpleError("Failed to upload media"), 500);
+        return c.json(
+          simpleError(
+            `Storage write failed for poster ${posterId} replacement media (R2 PUT failed). Retry safe in 30s.`,
+          ),
+          500,
+        );
       }
 
       const sql = getPool();
@@ -320,7 +336,12 @@ export function registerMediaRoutes(
         if (err instanceof MediaLimitError) return c.json(simpleError(err.message), 400);
         if (err instanceof MediaNotFoundError) return c.json(simpleError(err.message), 404);
         console.error("Failed to replace media", err);
-        return c.json(simpleError("Failed to upload media"), 500);
+        return c.json(
+          simpleError(
+            `Could not replace media ${mediaId} on poster ${posterId} (DB transaction failed; uploaded object cleaned up). Retry safe in 30s.`,
+          ),
+          500,
+        );
       }
     },
   );
@@ -332,7 +353,7 @@ export function registerMediaRoutes(
     validateBody(MediaListSyncSchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
       const posterId = c.req.param("posterId");
 
       const owned = await requirePosterOwner(c, posterId, user.email);
@@ -388,7 +409,12 @@ export function registerMediaRoutes(
         if (err instanceof MediaNotFoundError) return c.json(simpleError(err.message), 404);
         if (err instanceof SyncMismatchError) return c.json(simpleError(err.message), 400);
         console.error("Failed to sync media", err);
-        return c.json(simpleError("Failed to sync media"), 500);
+        return c.json(
+          simpleError(
+            `Could not sync media list for poster ${posterId} (DB transaction failed mid-update). Retry safe in 30s; the media list was not modified.`,
+          ),
+          500,
+        );
       }
     },
   );
@@ -399,7 +425,7 @@ export function registerMediaRoutes(
     authRequired(),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
       const posterId = c.req.param("posterId");
       const mediaId = c.req.param("mediaId");
 
@@ -409,7 +435,14 @@ export function registerMediaRoutes(
       try {
         const sql = getPool();
         const row = await deleteMediaRow(sql, mediaId, posterId);
-        if (!row) return c.json(simpleError("Media item not found"), 404);
+        if (!row) {
+          return c.json(
+            simpleError(
+              `Media ${mediaId} on poster ${posterId} not found — already deleted, or the id was never minted on this poster.`,
+            ),
+            404,
+          );
+        }
 
         for (const p of [row.storage_path, row.preview_path]) {
           if (!p) continue;
@@ -420,7 +453,12 @@ export function registerMediaRoutes(
         return c.json({ status: "success" });
       } catch (err) {
         console.error("Failed to delete media", err);
-        return c.json(simpleError("Failed to delete media"), 500);
+        return c.json(
+          simpleError(
+            `Could not delete media ${mediaId} from poster ${posterId} (DB write failed). Retry safe in 30s; the row was not removed.`,
+          ),
+          500,
+        );
       }
     },
   );

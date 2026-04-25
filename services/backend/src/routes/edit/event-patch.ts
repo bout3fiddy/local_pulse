@@ -36,6 +36,7 @@ import {
   parseSearchBlob,
 } from "../../services/edit/search-blob-adapter";
 import { getEventDetail } from "../../services/events/read-service";
+import { AuthErrorMessages } from "../../shared/error-messages";
 import { simpleError } from "../../shared/error-responses";
 import { requirePosterOwner } from "./ownership";
 
@@ -54,17 +55,17 @@ export const EventPatchBodySchema = EventPatchSchema.superRefine((val, ctx) => {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["ticketing_url"],
-          message: `Invalid ticketing URL: scheme '${url.protocol.replace(
+          message: `\`ticketing_url\` scheme "${url.protocol.replace(
             ":",
             "",
-          )}' not allowed. Only http/https permitted.`,
+          )}" not allowed — only http/https permitted (got: "${trimmed}").`,
         });
       }
     } catch {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["ticketing_url"],
-        message: "Invalid ticketing URL",
+        message: `\`ticketing_url\` is not a parseable URL (got: "${trimmed}"). Provide a full https:// URL or omit the field.`,
       });
     }
   }
@@ -79,13 +80,13 @@ export const EventPatchBodySchema = EventPatchSchema.superRefine((val, ctx) => {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["event_datetime"],
-        message: "event_datetime must include timezone information",
+        message: `\`event_datetime\` must include timezone information (got: "${val.event_datetime}"). Use the form "2026-05-15T22:00:00+02:00" or "...Z".`,
       });
     } else if (!isValidIsoDatetimeWithTz(val.event_datetime)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["event_datetime"],
-        message: "event_datetime must be a valid ISO-8601 datetime",
+        message: `\`event_datetime\` is not a valid ISO-8601 datetime (got: "${val.event_datetime}"). Check the date is calendar-real (no Feb 30) and time fields are in range.`,
       });
     }
   }
@@ -96,13 +97,13 @@ export const EventPatchBodySchema = EventPatchSchema.superRefine((val, ctx) => {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["event_datetimes", i],
-          message: `event_datetimes[${i}] must include timezone information`,
+          message: `\`event_datetimes[${i}]\` must include timezone information (got: "${v}"). Use the form "2026-05-15T22:00:00+02:00" or "...Z".`,
         });
       } else if (!isValidIsoDatetimeWithTz(v)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["event_datetimes", i],
-          message: `event_datetimes[${i}] must be a valid ISO-8601 datetime`,
+          message: `\`event_datetimes[${i}]\` is not a valid ISO-8601 datetime (got: "${v}"). Check the date is calendar-real and time fields are in range.`,
         });
       }
     });
@@ -170,14 +171,19 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
     validateBody(EventPatchBodySchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
       const posterId = c.req.param("posterId");
 
       const owned = await requirePosterOwner(c, posterId, user.email);
       if (!owned.ok) return owned.response;
       const poster = owned.row;
       if (poster.status && !isPublishableStatus(poster.status)) {
-        return c.json(simpleError("Poster is not ready for editing"), 409);
+        return c.json(
+          simpleError(
+            `Poster ${posterId} is in state \`${poster.status}\` — only \`compiled\`/\`ready\` posters can be edited. Wait for the publish pipeline to finish, or check \`localpulse drafts list --json\`.`,
+          ),
+          409,
+        );
       }
 
       const sql = getPool();
@@ -186,14 +192,24 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
       const patch = materializePatch(body);
 
       if (typeof patch.title === "string" && !patch.title.trim()) {
-        return c.json(simpleError("Title cannot be blank"), 400);
+        return c.json(
+          simpleError(
+            "`title` cannot be blank or whitespace-only. Provide a non-empty title, or omit the field to keep the current value.",
+          ),
+          400,
+        );
       }
       if (patch.event_datetime === "") patch.event_datetime = null;
 
       derivePatchDatetimes(patch);
 
       if (Object.keys(patch).length === 0) {
-        return c.json(simpleError("No fields to update"), 400);
+        return c.json(
+          simpleError(
+            "PATCH body has no editable fields after coercion. Pass at least one field from `EVENT_FIELD_REGISTRY` (see `/api/cli/events/:id/editable` for allowed keys). Did you mean `PUT /api/events/:id/entities` for entity changes?",
+          ),
+          400,
+        );
       }
 
       try {
@@ -228,7 +244,12 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
         });
       } catch (err) {
         console.error("Failed to patch event", err);
-        return c.json(simpleError("Failed to update event"), 500);
+        return c.json(
+          simpleError(
+            `Could not apply event patch for poster ${posterId} — DB transaction failed (likely a constraint violation or transient connection error). Retry safe in 30s; the event was not modified.`,
+          ),
+          500,
+        );
       }
 
       // Return refreshed detail after the UPDATE.

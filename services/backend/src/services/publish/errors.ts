@@ -4,7 +4,7 @@
  * Each error carries the HTTP status + error code that the route handler
  * maps to the response envelope. `PublishDuplicateError` is special: the
  * route layer converts it to a 409 with the structured
- * `{detail: {code: "duplicate", details: {poster_id}}}` envelope required
+ * `{detail: {code: "duplicate_event", message, details: {poster_id, event_url?}}}` envelope required
  * by the CLI and frontend (see `libs/api-contracts/src/drafts/publish.ts`).
  */
 
@@ -37,9 +37,16 @@ export class PublishError extends Error {
 }
 
 export class DraftNotFoundError extends PublishError {
-  constructor(message = "Draft not found") {
-    super(message, { statusCode: 404, errorCode: "draft_not_found" });
+  readonly draftId: string | null;
+  constructor(draftId: string | null = null, message?: string) {
+    const resolvedMessage =
+      message ??
+      (draftId
+        ? `Draft ${draftId} not found — it may be deleted or owned by a different account. Run \`localpulse drafts list --json\` to see available drafts.`
+        : "Draft not found — run `localpulse drafts list --json` to see available drafts.");
+    super(resolvedMessage, { statusCode: 404, errorCode: "draft_not_found" });
     this.name = "DraftNotFoundError";
+    this.draftId = draftId;
   }
 }
 
@@ -51,7 +58,9 @@ export class InvalidEventDataError extends PublishError {
 }
 
 export class MissingDraftMediaError extends PublishError {
-  constructor(message = "Draft has no media") {
+  constructor(
+    message = "Draft has no media attached — upload a poster via `POST /api/drafts/:id/media` (or `localpulse publish event.json poster.jpg` end-to-end) before publishing.",
+  ) {
     super(message, { statusCode: 422, errorCode: "missing_draft_media" });
     this.name = "MissingDraftMediaError";
   }
@@ -75,7 +84,10 @@ export class PublishDuplicateError extends PublishError {
     eventUrl?: string | null;
   }) {
     const eventUrl = args.eventUrl ?? null;
-    super("Duplicate event detected", {
+    const message = eventUrl
+      ? `This event matches existing event ${eventUrl} on venue + start_date + title (similarity ${args.similarity.toFixed(2)}). Skip the publish, or edit the existing event with \`localpulse edit ${args.posterId}\`.`
+      : `This event matches existing poster ${args.posterId} on venue + start_date + title (similarity ${args.similarity.toFixed(2)}). Skip the publish, or edit the existing event with \`localpulse edit ${args.posterId}\`.`;
+    super(message, {
       statusCode: 409,
       errorCode: "duplicate_event",
       details: {
