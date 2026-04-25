@@ -18,7 +18,7 @@ Guardrails:
 
 - Canonical charter: `libs/api-contracts/src/docs/draft-quality.md`. **Single source of truth.** Do not duplicate its content into AGENTS.md or help strings — Bun consumers (CLI, backend) load it via `import … with { type: "text" }` from `@localpulse/api-contracts/docs/charter-text`; the SPA loads it via Vite's `?raw` from `@localpulse/api-contracts/docs/draft-quality.md?raw`; the backend serves it at `/.well-known/localpulse/charter.md`. `drafts guide` prints it verbatim.
 - Agents read it via `localpulse drafts guide` (full) or `localpulse drafts guide --section <name>` (one section). Section names live in the header of the charter itself and are re-listed in `draftsGuideHelp()`.
-- When tightening a rule, edit the charter + (if structural) add a matching rule in `src/lib/event-draft-audit.ts`. Keep the audit action line pointing back at the right section via `--section`.
+- When tightening a rule, edit the charter + (if structural) add a matching rule in `src/lib/audit/event-draft-audit.ts`. Keep the audit action line pointing back at the right section via `--section`.
 
 ## Single source of truth for docs
 
@@ -43,11 +43,11 @@ Frontend imports CLI command metadata via the workspace path alias (`@localpulse
 | `localpulse drafts delete <id>` | Delete a draft. Used for local iteration rollback. |
 | `drafts create --help` / `publish --help` | Each carries a compact Quality checklist block and directs at `drafts guide`. |
 
-The post-create/post-publish summary card (paragraph count, entity / link ratio, embed count, top-3 audit nudges) lives in `src/lib/summary-card.ts`. `buildSummaryCard(data, findings?)` takes precomputed findings to avoid double-auditing — callers that already have the findings should pass them.
+The post-create/post-publish summary card (paragraph count, entity / link ratio, embed count, top-3 audit nudges) lives in `src/lib/audit/summary-card.ts`. `buildSummaryCard(data, findings?)` takes precomputed findings to avoid double-auditing — callers that already have the findings should pass them.
 
 ## Audit module
 
-`src/lib/event-draft-audit.ts` holds **~15 structural rules**, each a pure `(EventDraftData) => AuditFinding[]`:
+`src/lib/audit/event-draft-audit.ts` holds **~15 structural rules**, each a pure `(EventDraftData) => AuditFinding[]`:
 
 - Core: title / venue / date-in-future placeholders; discoverability; content presence; pricing coherence; lineup presence; entity quality.
 - Editorial: paragraph sentence count, word count, char count; description/paragraph duplication (char overlap) + semantic overlap (token-set Jaccard); logistics duplication vs `lineup_text`; banned-voice regex on prose; under-linked entities; entity/performer ratio; embed presence; tag echo of venue/title; inline-separator detection (`·|–—•/`); biographical density (year tokens, repeated performer names); pricing-in-`lineup_text`; multiple-embeds.

@@ -4,7 +4,12 @@ import { stdin, stdout, stderr } from "node:process";
 import { formatUserCodeForDisplay } from "@localpulse/api-contracts";
 
 import { EXIT } from "../docs/flags";
-import { hasOption, readStringOption, type parseArgv } from "../lib/argv";
+import {
+  hasOption,
+  readStringOption,
+  type ResolvedEnv,
+  type parseArgv,
+} from "../lib/runtime";
 import {
   AuthFormatError,
   authLoginNextAction,
@@ -12,14 +17,17 @@ import {
   type FailureEnvelope,
   type SuccessEnvelope,
 } from "../lib/emit";
-import { buildPairingAwareAuthEnvelope } from "../lib/auth-remedy";
-import { getCredentialsPath, deleteCredentials, resolveToken } from "../lib/credentials";
-import { loginWithDeviceFlow } from "../lib/device-flow";
-import { loginWithToken } from "../lib/login";
-import { deletePendingDevice } from "../lib/pending-device";
-import { isLikelyCliToken } from "../lib/token";
-import { verifyCliToken } from "../lib/upload-client";
-import type { ResolvedEnv } from "../lib/config";
+import {
+  buildPairingAwareAuthEnvelope,
+  deleteCredentials,
+  deletePendingDevice,
+  getCredentialsPath,
+  isLikelyCliToken,
+  loginWithDeviceFlow,
+  loginWithToken,
+  resolveToken,
+} from "../lib/auth";
+import { verifyCliToken } from "../lib/wire";
 import { authHelp, authLoginHelp } from "../help";
 
 // Every auth failure flows through the shared classifier or through

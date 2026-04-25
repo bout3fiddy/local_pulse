@@ -2,14 +2,28 @@ import { stdout } from "node:process";
 
 import { CHARTER_MD, CHARTER_SECTIONS, extractCharterSection } from "../docs/charter-text";
 import { EXIT } from "../docs/flags";
-import { hasOption, readStringArrayOption, readStringOption, type parseArgv } from "../lib/argv";
+import {
+  hasOption,
+  parseSetFlags,
+  readStringArrayOption,
+  readStringOption,
+  reportDraftNotFound,
+  type ResolvedEnv,
+  type parseArgv,
+} from "../lib/runtime";
 import { emitError, emitSchemaInvalid, type FailureEnvelope } from "../lib/emit";
-import { ensureAuthenticatedToken } from "../lib/ensure-auth";
-import { toFrontendBaseUrl } from "../lib/api-url";
-import { fetchDraft, fetchDrafts, patchDraft } from "../lib/cli-read-client";
-import { DRAFT_STATUSES } from "../lib/cli-read-types";
-import type { DraftListItem, DraftStatus } from "../lib/cli-read-types";
-import type { ResolvedEnv } from "../lib/config";
+import { ensureAuthenticatedToken } from "../lib/auth";
+import {
+  CliApiError,
+  DRAFT_STATUSES,
+  deleteDraft,
+  fetchDraft,
+  fetchDrafts,
+  patchDraft,
+  toFrontendBaseUrl,
+  type DraftListItem,
+  type DraftStatus,
+} from "../lib/wire";
 import {
   draftsHelp,
   draftsListHelp,
@@ -22,9 +36,11 @@ import {
 import {
   auditEmbedUrlLiveness,
   auditEventDraftData,
+  buildSummaryCard,
   formatAuditFindings,
+  formatSummaryCard,
   type AuditFinding,
-} from "../lib/event-draft-audit";
+} from "../lib/audit";
 import {
   DraftInputSchema,
   EventDraftDataSchema,
@@ -34,10 +50,6 @@ import {
   type DraftInput,
   type EventDraftData,
 } from "@localpulse/api-contracts";
-import { reportDraftNotFound } from "../lib/not-found";
-import { parseSetFlags } from "../lib/set-flags";
-import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
-import { CliApiError, deleteDraft } from "../lib/upload-client";
 import { buildAuditSummary, runCreateAndUpload, type AuditSummary } from "./_shared";
 
 /**

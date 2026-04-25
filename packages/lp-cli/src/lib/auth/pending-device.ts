@@ -17,7 +17,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { isMissingFileError } from "./credentials";
-import { emitWarning } from "./emit";
+import { emitWarning } from "../emit";
 
 export type PendingDevice = {
   device_code: string;

@@ -2,11 +2,15 @@ import { stdout } from "node:process";
 
 import { CLI_TIME_INTENTS, type CliTimeIntent } from "@localpulse/api-contracts";
 
-import { hasOption, readNumberOption, readStringOption, type parseArgv } from "../lib/argv";
+import {
+  hasOption,
+  readNumberOption,
+  readStringOption,
+  type ResolvedEnv,
+  type parseArgv,
+} from "../lib/runtime";
 import type { SuccessEnvelope } from "../lib/emit";
-import { searchCliEvents } from "../lib/cli-read-client";
-import type { SearchEventCard } from "../lib/cli-read-types";
-import type { ResolvedEnv } from "../lib/config";
+import { searchCliEvents, type SearchEventCard } from "../lib/wire";
 import { searchHelp } from "../help";
 
 export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {

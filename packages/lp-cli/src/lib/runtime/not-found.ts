@@ -2,8 +2,8 @@
 // callers can return without writing to a different draft ID the
 // backend happens to own.
 
-import { EXIT } from "../docs/flags";
-import { emitError, type FailureEnvelope } from "./emit";
+import { EXIT } from "../../docs/flags";
+import { emitError, type FailureEnvelope } from "../emit";
 
 export type ReportDraftNotFoundOptions = {
   jsonOutput: boolean;

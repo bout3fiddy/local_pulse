@@ -1,7 +1,14 @@
 import { stdout } from "node:process";
 
-import { hasOption, type parseArgv } from "../lib/argv";
-import { deleteConfig, getConfigPath, loadConfig, resolveEnvContext, saveConfig } from "../lib/config";
+import {
+  deleteConfig,
+  getConfigPath,
+  hasOption,
+  loadConfig,
+  resolveEnvContext,
+  saveConfig,
+  type parseArgv,
+} from "../lib/runtime";
 import type { SuccessEnvelope } from "../lib/emit";
 import { configHelp } from "../help";
 

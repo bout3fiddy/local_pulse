@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { CliApiError } from "./api-response";
+import { CliApiError } from "./wire/api-response";
 import {
   AuthFormatError,
   classifyError,
@@ -11,7 +11,7 @@ import {
   emitWarning,
   type FailureEnvelope,
 } from "./emit";
-import { setJsonOutput } from "./output-mode";
+import { setJsonOutput } from "./runtime/output-mode";
 import { StreamCollector } from "./test-fixtures";
 
 let previousExitCode: number | undefined;

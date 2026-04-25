@@ -19,8 +19,8 @@ import {
   formatLoc,
   readBackendCode,
   readBackendDetails,
-} from "../api-response";
-import { annotateFindings } from "../schema-finding-actions";
+} from "../wire/api-response";
+import { annotateFindings } from "../audit/schema-finding-actions";
 import { AuthFormatError, DevicePairingError } from "./errors";
 import { authLoginNextAction } from "./prose";
 import { lookupRemedy, type Remedy } from "./remedies";

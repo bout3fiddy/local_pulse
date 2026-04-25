@@ -8,7 +8,7 @@
  * `drafts lint` never calls this path (no network); only publish and
  * drafts create invoke it.
  */
-import { buildApiUrl } from "./api-url";
+import { buildApiUrl } from "../wire/api-url";
 import {
   finding,
   type AuditFinding,

@@ -9,7 +9,7 @@ import {
   resolveApiUrl,
   saveCredentials,
 } from "./credentials";
-import { normalizeApiUrl } from "./api-url";
+import { normalizeApiUrl } from "../wire/api-url";
 
 const ORIGINAL_ENV = { ...process.env };
 

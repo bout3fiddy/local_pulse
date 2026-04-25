@@ -15,8 +15,8 @@
  * `auth_required` envelope pointing at `auth login --device`.
  */
 
-import { EXIT } from "../docs/flags";
-import { authLoginNextAction, type FailureEnvelope } from "./emit";
+import { EXIT } from "../../docs/flags";
+import { authLoginNextAction, type FailureEnvelope } from "../emit";
 import { loadPendingDevice, type PendingDevice } from "./pending-device";
 
 const PAIRING_REQUIRED_MESSAGE =

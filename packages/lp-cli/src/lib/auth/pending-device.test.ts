@@ -9,7 +9,7 @@ import {
   savePendingDevice,
   type PendingDevice,
 } from "./pending-device";
-import { captureStderr, setupTempXdgHome, type TempXdgHome } from "./test-fixtures";
+import { captureStderr, setupTempXdgHome, type TempXdgHome } from "../test-fixtures";
 
 const ORIGINAL_ENV = { ...process.env };
 let xdg: TempXdgHome;

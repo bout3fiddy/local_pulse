@@ -2,8 +2,8 @@ import { chmod, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { DEFAULT_API_URL, normalizeApiUrl } from "./api-url";
-import { emitWarning } from "./emit";
+import { DEFAULT_API_URL, normalizeApiUrl } from "../wire/api-url";
+import { emitWarning } from "../emit";
 
 export type StoredCredentials = {
   token?: string;

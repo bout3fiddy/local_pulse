@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { CliApiError } from "../lib/api-response";
+import { CliApiError } from "../lib/wire";
 import { classifyError } from "../lib/emit";
 
 /**
