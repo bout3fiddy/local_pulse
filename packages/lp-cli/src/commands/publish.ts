@@ -11,10 +11,9 @@ import { runCreateAndUpload } from "./_shared";
 
 // Per-command `NextAction` vocabulary. The shared layer only guarantees
 // `{action: string}` exists on failure envelopes; each command declares
-// its own tight union so adding a new variant is a local change. The
-// `duplicate_already_published` envelope is now produced by
-// `lib/emit/remedies.ts#duplicate_event` (consumed via classifyError)
-// rather than built inline here.
+// its own tight union so adding a new variant is a local change.
+// `duplicate_already_published` flows through the shared classifier via
+// `lib/emit/remedies.ts`.
 export type PublishNextAction =
   | { action: "fix_poster"; reason: "too_small" | "placeholder_hash" | "low_entropy" }
   | {
@@ -47,10 +46,9 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
     jsonOutput,
     humanText: "Publishing...\n",
   });
-  // 409 duplicate, 5xx, auth, etc. all bubble up to the runner's
-  // `classifyError` path — `lib/emit/remedies.ts` produces the canonical
-  // failure envelope (including `duplicate_already_published` with the
-  // `published_new: false` redundancy mirror).
+  // 409 duplicate, 5xx, auth, etc. all bubble up to the shared
+  // classifier in `lib/emit`, which builds the canonical failure
+  // envelope from `remedies.ts`.
   const publishResult = await publishDraft(
     result.apiUrl,
     result.token,

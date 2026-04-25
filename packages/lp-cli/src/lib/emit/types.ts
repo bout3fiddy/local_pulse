@@ -67,7 +67,25 @@ export const FAILURE_CODES: readonly FailureCode[] = [
   "api_error_other",
 ] as const;
 
-export type NextAction = { action: string } & Record<string, unknown>;
+/**
+ * Vocabulary for `next_action.action`. Per-command unions in
+ * `commands/*.ts` use the same string-literal subset; the shared layer
+ * pins the universe so `prose.ts#describeAction` gets exhaustiveness
+ * checking and a typo (`"fix_audh"`) is a compile error rather than a
+ * silent fall-through to the default branch.
+ */
+export type NextActionType =
+  | "skip"
+  | "fix_input"
+  | "fix_poster"
+  | "fix_audit"
+  | "fix_auth"
+  | "fix_file"
+  | "pair_device"
+  | "retry"
+  | "ask_human";
+
+export type NextAction = { action: NextActionType } & Record<string, unknown>;
 
 export type SuccessEnvelope = {
   status: "success";

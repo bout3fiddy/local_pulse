@@ -2,8 +2,7 @@
 //
 // Dispatches in this order:
 //   1. AuthFormatError (CLI-side auth-format violation, no HTTP).
-//   2. CliApiError with a backend `code` field — consults `remedies.ts`
-//      (post-WP-07 envelopes carry `code` on the wire).
+//   2. CliApiError with a backend `code` field — consults `remedies.ts`.
 //   3. CliApiError with `validation_issues[]` — promotes 422 to
 //      `schema_invalid` with per-finding `next_action`.
 //   4. CliApiError fallback by httpStatus class — covers legacy bodies
@@ -18,16 +17,13 @@ import {
   CliApiError,
   extractApiErrorMessage,
   formatLoc,
+  readBackendCode,
+  readBackendDetails,
 } from "../api-response";
 import { annotateFindings } from "../schema-finding-actions";
 import { AuthFormatError, DevicePairingError } from "./errors";
 import { authLoginNextAction } from "./prose";
-import {
-  lookupRemedy,
-  readBackendCode,
-  readBackendDetails,
-  type Remedy,
-} from "./remedies";
+import { lookupRemedy, type Remedy } from "./remedies";
 import type { FailureEnvelope } from "./types";
 
 export function classifyError(error: unknown): FailureEnvelope {
@@ -72,8 +68,8 @@ export function classifyError(error: unknown): FailureEnvelope {
 }
 
 function classifyCliApiError(error: CliApiError): FailureEnvelope {
-  // 1. Backend code path — preferred when WP-07-era backend sites
-  //    populated `code` in the envelope.
+  // 1. Backend code path — preferred when the backend populates `code`
+  //    on the wire envelope.
   const backendCode = readBackendCode(error.body);
   if (backendCode) {
     const remedy = lookupRemedy(backendCode);

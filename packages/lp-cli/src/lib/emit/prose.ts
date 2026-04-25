@@ -30,13 +30,11 @@ export function authLoginNextAction(): NextAction {
  */
 export function renderNextActionProse(envelope: FailureEnvelope): string {
   const na = envelope.next_action;
-  const action = typeof na.action === "string" ? na.action : "";
-  const detail = describeAction(na, action);
-  return `Error: ${envelope.message}\n  -> ${detail}\n`;
+  return `Error: ${envelope.message}\n  -> ${describeAction(na)}\n`;
 }
 
-function describeAction(na: NextAction, action: string): string {
-  switch (action) {
+function describeAction(na: NextAction): string {
+  switch (na.action) {
     case "skip": {
       const url = typeof na.existing_url === "string" ? na.existing_url : null;
       const reason = typeof na.reason === "string" ? na.reason : "skip";
@@ -86,7 +84,12 @@ function describeAction(na: NextAction, action: string): string {
       const reason = typeof na.reason === "string" ? na.reason : "read_error";
       return `Cannot read ${path} (${reason}). Fix the file and rerun.`;
     }
-    default:
+    default: {
+      // Exhaustiveness check: TypeScript flags any new NextActionType
+      // that isn't handled above.
+      const _exhaustive: never = na.action;
+      void _exhaustive;
       return `See \`next_action\` for the next step.`;
+    }
   }
 }

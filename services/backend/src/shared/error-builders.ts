@@ -7,7 +7,7 @@
  * impossible.
  */
 
-import { structuredError } from "./error-responses";
+import { codedError, structuredError } from "./error-responses";
 
 /**
  * 404 envelope for "draft does not exist (deleted, never minted, or
@@ -59,4 +59,39 @@ export function draftMediaNotFound(
  */
 export function uuidFormatErrorMessage(label: string, value: string): string {
   return `${label} "${value}" is not a valid UUID — expected format: 8-4-4-4-12 hex chars (e.g. abc12345-...).`;
+}
+
+/** 404 envelope for "poster not found" — used by edit / cli / posters routes. */
+export function posterNotFound(
+  posterId: string,
+): ReturnType<typeof codedError> {
+  return codedError(
+    `Poster ${posterId} not found — it may already be deleted, or never existed.`,
+    "poster_not_found",
+  );
+}
+
+/** 403 envelope for "caller doesn't own this poster". */
+export function posterOwnerMismatch(
+  posterId: string,
+): ReturnType<typeof codedError> {
+  return codedError(
+    `Poster ${posterId} is owned by another account — only the original publisher (or an admin) can edit it.`,
+    "poster_owner_mismatch",
+  );
+}
+
+/**
+ * 409 envelope for "poster is in a non-editable state". `state` names
+ * the actual status (`pending_enrichment`, `failed`, etc.) so the caller
+ * can wait for the right transition.
+ */
+export function posterNotEditableState(
+  posterId: string,
+  state: string | null | undefined,
+): ReturnType<typeof codedError> {
+  return codedError(
+    `Poster ${posterId} is in state \`${state ?? "unknown"}\` — only \`compiled\`/\`enriched\` posters can be edited.`,
+    "poster_not_editable_state",
+  );
 }

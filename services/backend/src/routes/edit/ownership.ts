@@ -32,6 +32,10 @@ import {
 } from "../../services/edit/ownership";
 import { parseSearchBlob } from "../../services/edit/search-blob-adapter";
 import { AuthErrorMessages } from "../../shared/error-messages";
+import {
+  posterNotFound,
+  posterOwnerMismatch,
+} from "../../shared/error-builders";
 import { codedError, simpleError } from "../../shared/error-responses";
 
 // ---------------------------------------------------------------------------
@@ -57,10 +61,7 @@ export async function requirePosterOwner(
   if (!row || !ownsByEmail(row.uploaded_by, userEmail)) {
     return {
       ok: false,
-      response: c.json(
-        codedError(OWNERSHIP_ERROR_MESSAGE, "poster_owner_mismatch"),
-        403,
-      ),
+      response: c.json(posterOwnerMismatch(posterId), 403),
     };
   }
   return { ok: true, row };
@@ -204,23 +205,9 @@ export function registerOwnershipRoutes(app: Hono<AppEnv>): void {
     try {
       const sql = getPool();
       const row = await fetchPosterStatus(sql, posterId);
-      if (!row) {
-        return c.json(
-          codedError(
-            `Poster ${posterId} not found — it may be deleted or never existed.`,
-            "poster_not_found",
-          ),
-          404,
-        );
-      }
+      if (!row) return c.json(posterNotFound(posterId), 404);
       if (!ownsByEmail(row.uploaded_by, user.email)) {
-        return c.json(
-          codedError(
-            `Poster ${posterId} is owned by another account — only the original publisher (or an admin) can view its private status.`,
-            "poster_owner_mismatch",
-          ),
-          403,
-        );
+        return c.json(posterOwnerMismatch(posterId), 403);
       }
 
       const isRejected = row.is_safe === false;

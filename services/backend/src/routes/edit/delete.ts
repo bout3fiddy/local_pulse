@@ -31,6 +31,11 @@ import {
   type PosterStorage,
 } from "../../services/edit/poster-storage";
 import { AuthErrorMessages } from "../../shared/error-messages";
+import {
+  posterNotEditableState,
+  posterNotFound,
+  posterOwnerMismatch,
+} from "../../shared/error-builders";
 import { codedError, simpleError } from "../../shared/error-responses";
 
 export interface RegisterDeleteOptions {
@@ -52,24 +57,10 @@ export function registerDeleteRoute(
     try {
       const sql = getPool();
       const poster = await fetchPosterMetadata(sql, posterId);
-      if (!poster) {
-        return c.json(
-          codedError(
-            `Poster ${posterId} not found — it may already be deleted, or never existed.`,
-            "poster_not_found",
-          ),
-          404,
-        );
-      }
+      if (!poster) return c.json(posterNotFound(posterId), 404);
 
       if (!ownsByEmail(poster.uploaded_by, user.email)) {
-        return c.json(
-          codedError(
-            `Poster ${posterId} is owned by another account — only the original publisher (or an admin) can delete it.`,
-            "poster_owner_mismatch",
-          ),
-          403,
-        );
+        return c.json(posterOwnerMismatch(posterId), 403);
       }
 
       // Delete must accept the same status set as PATCH: an `enriched`
@@ -77,13 +68,7 @@ export function registerDeleteRoute(
       // its owner. The prior narrow `PUBLISHED_POSTER_STATUSES` check
       // rejected `enriched` with a 409 even though PATCH accepted it.
       if (!isPublishableStatus(poster.status)) {
-        return c.json(
-          codedError(
-            `Poster ${posterId} is in state \`${poster.status ?? "unknown"}\` — only \`compiled\`/\`enriched\` posters can be deleted.`,
-            "poster_not_editable_state",
-          ),
-          409,
-        );
+        return c.json(posterNotEditableState(posterId, poster.status), 409);
       }
 
       const filePath = poster.file_path;
@@ -103,15 +88,7 @@ export function registerDeleteRoute(
       }
 
       const deleted = await deletePosterAndChildren(sql, posterId);
-      if (!deleted) {
-        return c.json(
-          codedError(
-            `Poster ${posterId} disappeared between ownership check and delete — likely a concurrent deletion.`,
-            "poster_not_found",
-          ),
-          404,
-        );
-      }
+      if (!deleted) return c.json(posterNotFound(posterId), 404);
 
       const mediaObjectPaths: string[] = [];
       for (const row of mediaRows) {

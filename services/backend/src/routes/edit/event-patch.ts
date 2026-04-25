@@ -37,6 +37,7 @@ import {
 } from "../../services/edit/search-blob-adapter";
 import { getEventDetail } from "../../services/events/read-service";
 import { AuthErrorMessages } from "../../shared/error-messages";
+import { posterNotEditableState } from "../../shared/error-builders";
 import { codedError, simpleError } from "../../shared/error-responses";
 import { requirePosterOwner } from "./ownership";
 
@@ -178,13 +179,7 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
       if (!owned.ok) return owned.response;
       const poster = owned.row;
       if (poster.status && !isPublishableStatus(poster.status)) {
-        return c.json(
-          codedError(
-            `Poster ${posterId} is in state \`${poster.status}\` — only \`compiled\`/\`enriched\` posters can be edited.`,
-            "poster_not_editable_state",
-          ),
-          409,
-        );
+        return c.json(posterNotEditableState(posterId, poster.status), 409);
       }
 
       const sql = getPool();
