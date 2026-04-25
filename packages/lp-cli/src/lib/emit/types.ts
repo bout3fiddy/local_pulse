@@ -35,6 +35,7 @@ export type SuccessCode =
 export type FailureCode =
   | "schema_invalid"
   | "audit_blocking"
+  | "poster_slop"
   | "duplicate_already_published"
   | "draft_not_found"
   | "not_found"
@@ -52,6 +53,7 @@ export type FailureCode =
 export const FAILURE_CODES: readonly FailureCode[] = [
   "schema_invalid",
   "audit_blocking",
+  "poster_slop",
   "duplicate_already_published",
   "draft_not_found",
   "not_found",

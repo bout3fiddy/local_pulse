@@ -72,6 +72,40 @@ describe("emitError", () => {
   });
 });
 
+describe("FAILURE_CODES vocabulary", () => {
+  test("includes the WP-01 poster_slop code", async () => {
+    const { FAILURE_CODES } = await import("./emit/types");
+    expect(FAILURE_CODES).toContain("poster_slop");
+  });
+
+  test("emitError accepts a poster_slop envelope and forwards the next_action", () => {
+    const stdout = new StreamCollector();
+    const envelope: FailureEnvelope = {
+      status: "failure",
+      code: "poster_slop",
+      message: "Poster rejected: 2 findings.",
+      next_action: {
+        action: "fix_poster",
+        reason: "too_small",
+        floor: { bytes: 20480 },
+      },
+      exit_code: 1,
+      file: "tiny.jpg",
+      findings: [
+        { field: "poster", vector: "file_size_floor", message: "x", action: "y" },
+      ],
+    };
+    emitError(envelope, { jsonOutput: true, stdout: stdout.asStream() });
+    const parsed = JSON.parse(stdout.text().trimEnd()) as Record<string, unknown>;
+    expect(parsed.code).toBe("poster_slop");
+    expect(parsed.next_action).toEqual({
+      action: "fix_poster",
+      reason: "too_small",
+      floor: { bytes: 20480 },
+    });
+  });
+});
+
 describe("classifyError", () => {
   test("CliApiError 401 → auth_token_invalid, exit 2", () => {
     const env = classifyError(new CliApiError("Unauthorized", { httpStatus: 401 }));

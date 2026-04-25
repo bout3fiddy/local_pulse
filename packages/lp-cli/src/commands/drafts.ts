@@ -36,10 +36,14 @@ import {
 import {
   auditEmbedUrlLiveness,
   auditEventDraftData,
+  auditPosterContent,
   buildSummaryCard,
   formatAuditFindings,
   formatSummaryCard,
+  readRecentPosterHashes,
+  resolvePosterFile,
   type AuditFinding,
+  type PosterAuditFinding,
 } from "../lib/audit";
 import {
   DraftInputSchema,
@@ -318,7 +322,44 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     : { pass: true, findings: [] as AuditFinding[], warnings: [] as AuditFinding[] };
   const allFindings = [...baseAudit.findings, ...livenessAudit.findings];
   const linkWarnings = livenessAudit.warnings ?? [];
-  const pass = baseAudit.pass && livenessAudit.pass;
+
+  // Optional poster-content audit: `--poster <path>` runs the same
+  // structural gate that `publish` / `drafts create` apply, offline. No
+  // network — the session-reuse vector reads the local recent-hash log
+  // (still a no-op if the log is missing).
+  const posterPath = readStringOption(parsed, "poster");
+  let posterFindings: PosterAuditFinding[] = [];
+  if (posterPath) {
+    try {
+      const resolved = await resolvePosterFile(posterPath, true);
+      const recentHashes = await readRecentPosterHashes();
+      const posterAudit = await auditPosterContent([resolved], { recentHashes });
+      posterFindings = posterAudit.findings;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const next_action: DraftsLintNextAction = {
+        action: "fix_file",
+        path: posterPath,
+        reason: "read_error",
+      };
+      const envelope: FailureEnvelope = {
+        status: "failure",
+        code: "schema_invalid",
+        message: `Failed to read poster ${posterPath}: ${message}`,
+        next_action,
+        exit_code: EXIT.general,
+        file: posterPath,
+        stage: "read",
+        error: message,
+      };
+      emitError(envelope, {
+        jsonOutput,
+        humanText: `Failed to read poster ${posterPath}: ${message}\n`,
+      });
+      return;
+    }
+  }
+  const pass = baseAudit.pass && livenessAudit.pass && posterFindings.length === 0;
   const card = buildSummaryCard(eventData, allFindings);
 
   if (jsonOutput) {
@@ -330,6 +371,7 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
         file: path,
         audit_pass: pass,
         findings: allFindings,
+        poster_findings: posterFindings,
         link_check_warnings: linkWarnings,
         link_check_ran: checkLinks,
         summary: card,
@@ -345,11 +387,20 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     stdout.write(`Link check warnings (non-blocking):\n`);
     stdout.write(formatAuditFindings(linkWarnings));
   }
-  if (allFindings.length === 0) {
+  if (posterFindings.length > 0) {
+    stdout.write(`Poster content findings (non-blocking):\n`);
+    for (const f of posterFindings) {
+      stdout.write(`  [${f.vector}] ${f.file}: ${f.message}\n`);
+      stdout.write(`    -> ${f.action}\n`);
+    }
+  }
+  if (allFindings.length === 0 && posterFindings.length === 0) {
     stdout.write(`Audit: clean${checkLinks ? " (link check passed)" : ""}\n`);
     return;
   }
-  stdout.write(formatAuditFindings(allFindings));
+  if (allFindings.length > 0) {
+    stdout.write(formatAuditFindings(allFindings));
+  }
 }
 
 async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {

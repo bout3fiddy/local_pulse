@@ -122,7 +122,7 @@ describe("localpulse", () => {
 
   it("dry-runs a valid event JSON via publish", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
-    const { exitCode, stdout } = runCli("publish", eventFile, "../../README.md", "--dry-run");
+    const { exitCode, stdout } = runCli("publish", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Dry run passed");
     expect(stdout).toContain("Title:  Omar Souleyman");
@@ -134,7 +134,7 @@ describe("localpulse", () => {
     const { exitCode, stdout } = runCli(
       "publish",
       eventFile,
-      "../../README.md",
+      "test-fixtures/posters/good-poster.jpg",
       "--dry-run",
       "--json",
     );
@@ -149,7 +149,7 @@ describe("localpulse", () => {
 
   it("rejects an invalid event JSON before any upload", async () => {
     const eventFile = await writeEventJson({ title: "missing venue" });
-    const { exitCode, stderr } = runCli("publish", eventFile, "../../README.md");
+    const { exitCode, stderr } = runCli("publish", eventFile, "test-fixtures/posters/good-poster.jpg");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("failed validation");
   });
@@ -159,7 +159,7 @@ describe("localpulse", () => {
     const { exitCode, stdout, stderr } = runCli(
       "publish",
       eventFile,
-      "../../README.md",
+      "test-fixtures/posters/good-poster.jpg",
       "--json",
     );
     expect(exitCode).toBe(1);
@@ -182,7 +182,7 @@ describe("localpulse", () => {
     const { exitCode, stdout, stderr } = runCli(
       "publish",
       eventFile,
-      "../../README.md",
+      "test-fixtures/posters/good-poster.jpg",
       "--dry-run",
       "--json",
     );
@@ -204,7 +204,7 @@ describe("localpulse", () => {
 
   it("publish blocks on audit failure and points at the scoped dismissal flags", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
-    const { exitCode, stderr } = runCli("publish", eventFile, "../../README.md", "--dry-run");
+    const { exitCode, stderr } = runCli("publish", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Audit:");
     // Remedy text in the blocking message guides callers toward the
@@ -222,7 +222,7 @@ describe("localpulse", () => {
       "drafts",
       "create",
       eventFile,
-      "../../README.md",
+      "test-fixtures/posters/good-poster.jpg",
       "--dry-run",
       "--force",
     );
@@ -241,7 +241,7 @@ describe("localpulse", () => {
       "drafts",
       "create",
       eventFile,
-      "../../README.md",
+      "test-fixtures/posters/good-poster.jpg",
       "--dry-run",
       "--json",
     );
@@ -379,14 +379,14 @@ describe("localpulse", () => {
 
   it("drafts create dry-run validates and shows audit warnings", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
-    const { exitCode, stdout } = runCli("drafts", "create", eventFile, "../../README.md", "--dry-run");
+    const { exitCode, stdout } = runCli("drafts", "create", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Dry run passed");
   });
 
   it("drafts create dry-run does not block on audit failure", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
-    const { exitCode, stdout, stderr } = runCli("drafts", "create", eventFile, "../../README.md", "--dry-run");
+    const { exitCode, stdout, stderr } = runCli("drafts", "create", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     // drafts create does NOT block on audit — just warns
     expect(exitCode).toBe(0);
     expect(stderr).toContain("Audit:");
@@ -417,6 +417,127 @@ describe("localpulse", () => {
     const { exitCode, stderr } = runCli("drafts", "guide", "--section", "bogus");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Unknown guide section");
+  });
+
+  it("drafts guide --section poster-media exposes the WP-01 charter section", () => {
+    const { exitCode, stdout } = runCli("drafts", "guide", "--section", "poster-media");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("## poster-media");
+    expect(stdout).toContain("≥ 20 KB");
+    expect(stdout).toContain("placeholder-hash blocklist");
+  });
+
+  // ---------------------------------------------------------------------------
+  // WP-01 poster-content audit (publish blocks; drafts create warns)
+  // ---------------------------------------------------------------------------
+
+  it("publish --json hard-blocks on a known-placeholder poster (poster_slop envelope)", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout, stderr } = runCli(
+      "publish",
+      eventFile,
+      "test-fixtures/posters/tiny-grayscale.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(1);
+    expect(stderr).toBe("");
+    const env = JSON.parse(stdout);
+    expect(env).toMatchObject({
+      status: "failure",
+      code: "poster_slop",
+      exit_code: 1,
+      next_action: { action: "fix_poster" },
+    });
+    // The findings[] block carries one entry per failed vector with a
+    // structured `vector` name agents can dispatch on.
+    const vectors = (env.findings as Array<{ vector: string }>).map((f) => f.vector);
+    expect(vectors).toContain("file_size_floor");
+    expect(vectors).toContain("placeholder_hash");
+    expect(vectors).toContain("dimension_floor");
+    // Dominant reason is `placeholder_hash` (highest priority among the
+    // vectors that fired on the tiny grayscale fixture).
+    expect(env.next_action.reason).toBe("placeholder_hash");
+  });
+
+  it("publish --json on a 400×600 poster reports dimension_floor", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout } = runCli(
+      "publish",
+      eventFile,
+      "test-fixtures/posters/small-grayscale.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(1);
+    const env = JSON.parse(stdout);
+    expect(env.code).toBe("poster_slop");
+    const vectors = (env.findings as Array<{ vector: string }>).map((f) => f.vector);
+    expect(vectors).toContain("dimension_floor");
+  });
+
+  it("publish dry-run on a good poster does not block on poster content", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout } = runCli(
+      "publish",
+      eventFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(0);
+    const env = JSON.parse(stdout);
+    expect(env.code).toBe("dry_run_valid");
+  });
+
+  it("drafts create on a slop poster warns but does not block", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stderr } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "test-fixtures/posters/tiny-grayscale.jpg",
+      "--dry-run",
+    );
+    // Dry-run drafts create exits 0 even with poster warnings.
+    expect(exitCode).toBe(0);
+    expect(stderr).toContain("Poster content warnings");
+    expect(stderr).toContain("file_size_floor");
+  });
+
+  it("drafts lint --poster surfaces poster findings offline", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout } = runCli(
+      "drafts",
+      "lint",
+      eventFile,
+      "--poster",
+      "test-fixtures/posters/tiny-grayscale.jpg",
+      "--json",
+    );
+    // drafts lint exits 0 even with findings (it's a report, not a gate).
+    expect(exitCode).toBe(0);
+    const env = JSON.parse(stdout);
+    expect(env.code).toBe("lint_findings");
+    const vectors = (env.poster_findings as Array<{ vector: string }>).map(
+      (f) => f.vector,
+    );
+    expect(vectors).toContain("placeholder_hash");
+    expect(vectors).toContain("file_size_floor");
+  });
+
+  it("--reuse-poster requires a 20+ char reason", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stderr } = runCli(
+      "publish",
+      eventFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--reuse-poster=short",
+      "--dry-run",
+    );
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("--reuse-poster");
+    expect(stderr).toContain("at least 20");
   });
 
   // ---------------------------------------------------------------------------

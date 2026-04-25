@@ -36,7 +36,8 @@ export const PUBLISH_COMMAND: Command = {
     {
       name: "poster.jpg",
       required: true,
-      description: "Primary poster image. JPEG / PNG / WebP / MP4 (video).",
+      description:
+        "Primary poster image. JPEG / PNG / WebP / MP4 (video). ≥20 KB, ≥600×600 px, aspect ≤4:1; known-placeholder hashes and intra-session reuse are rejected. See the poster-media section in `localpulse drafts guide`.",
     },
     {
       name: "extra1..2",
@@ -54,6 +55,11 @@ export const PUBLISH_COMMAND: Command = {
       name: "--dismiss-entities-warning",
       description:
         'Waive the "missing performers / entities" audit finding. Required value is a written reason of ≥20 chars: `--dismiss-entities-warning="<reason>"`. Recorded on the event audit trail.',
+    },
+    {
+      name: "--reuse-poster",
+      description:
+        'Waive the intra-session poster-reuse finding (e.g. recurring residency that legitimately reuses one master poster). Required value is a written reason of ≥20 chars: `--reuse-poster="<reason>"`. Does not waive other poster-content findings (size, dimension, placeholder hash).',
     },
     { name: "--json", description: "Print structured JSON to stdout instead of human text." },
     { name: "--help", description: "Show this help." },
@@ -183,7 +189,8 @@ export const DRAFTS_CREATE_COMMAND: Command = {
     {
       name: "poster.jpg",
       required: true,
-      description: "Primary poster image. JPEG / PNG / WebP / MP4 (video).",
+      description:
+        "Primary poster image. JPEG / PNG / WebP / MP4 (video). ≥20 KB, ≥600×600 px, aspect ≤4:1; known-placeholder hashes and intra-session reuse are rejected. See the poster-media section in `localpulse drafts guide`.",
     },
     {
       name: "extra1..2",
@@ -201,6 +208,11 @@ export const DRAFTS_CREATE_COMMAND: Command = {
       name: "--dismiss-entities-warning",
       description:
         'Waive the "missing performers / entities" warning: `--dismiss-entities-warning="<reason>"` (reason ≥20 chars).',
+    },
+    {
+      name: "--reuse-poster",
+      description:
+        'Acknowledge intra-session poster reuse (drafts create warns; this flag annotates the warning with a written reason of ≥20 chars: `--reuse-poster="<reason>"`).',
     },
     { name: "--json", description: "Print structured JSON to stdout instead of human text." },
     { name: "--help", description: "Show this help." },
@@ -283,7 +295,7 @@ export const DRAFTS_GUIDE_COMMAND: Command = {
       name: "--section",
       value: "<name>",
       description:
-        "Print only one section. Names: architecture, venue, specificity, paragraphs, description, rhythm, mining, voice, entities, embeds, performers, lineup, tags, pricing, translation, integrity, workflow.",
+        "Print only one section. Names: architecture, venue, specificity, paragraphs, description, rhythm, mining, voice, entities, embeds, performers, lineup, tags, pricing, translation, integrity, poster-media, workflow.",
     },
     { name: "--help", description: "Show this help." },
   ],
@@ -320,6 +332,12 @@ export const DRAFTS_LINT_COMMAND: Command = {
       description:
         `Probe each shape-valid ${MUSIC_PROVIDERS_SLASHED} URL against the provider's oEmbed endpoint (when available). Catches fabricated IDs that pass shape validation. Adds network calls.`,
     },
+    {
+      name: "--poster",
+      value: "<path>",
+      description:
+        "Run the poster-content audit (size floor, dimension floor, placeholder-hash blocklist, aspect-ratio sanity, intra-session reuse) on the given poster file offline.",
+    },
     { name: "--json", description: "Print a structured JSON report to stdout." },
     { name: "--help", description: "Show this help." },
   ],
@@ -327,6 +345,7 @@ export const DRAFTS_LINT_COMMAND: Command = {
     { command: "localpulse drafts lint event.json" },
     { command: "cat event.json | localpulse drafts lint -" },
     { command: "localpulse drafts lint event.json --check-links" },
+    { command: "localpulse drafts lint event.json --poster poster.jpg" },
     { command: "localpulse drafts lint event.json --json | jq '.findings'" },
   ],
   auditRef: true,

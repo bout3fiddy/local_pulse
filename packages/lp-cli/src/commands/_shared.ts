@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { stdout } from "node:process";
 
 import { EXIT } from "../docs/flags";
@@ -13,9 +12,16 @@ import { ensureAuthenticatedToken } from "../lib/auth";
 import {
   auditEmbedUrlLiveness,
   auditEventDraftData,
+  auditPosterContent,
   checkVenueWithPlaces,
   formatAuditFindings,
+  readRecentPosterHashes,
+  recordPostAuditSession,
+  resolvePosterFile,
   type AuditFinding,
+  type PosterAuditFinding,
+  type PosterAuditResult,
+  type ResolvedPosterFile,
 } from "../lib/audit";
 import { readEventDraftDataFile, validateEventDraftData, type EventDraftData } from "@localpulse/api-contracts";
 import {
@@ -83,14 +89,17 @@ const DISMISSAL_REASON_MIN_LENGTH = 20;
 interface Dismissals {
   readonly embeds?: string;
   readonly entities?: string;
+  readonly reusePoster?: string;
 }
 
 function readDismissals(parsed: ReturnType<typeof parseArgv>): Dismissals {
   const embedsReason = readStringOption(parsed, "dismiss-embeds-warning");
   const entitiesReason = readStringOption(parsed, "dismiss-entities-warning");
+  const reusePosterReason = readStringOption(parsed, "reuse-poster");
   for (const [flag, reason] of [
     ["--dismiss-embeds-warning", embedsReason],
     ["--dismiss-entities-warning", entitiesReason],
+    ["--reuse-poster", reusePosterReason],
   ] as const) {
     if (reason !== undefined && reason.trim().length < DISMISSAL_REASON_MIN_LENGTH) {
       throw new Error(
@@ -101,6 +110,7 @@ function readDismissals(parsed: ReturnType<typeof parseArgv>): Dismissals {
   return {
     embeds: embedsReason?.trim(),
     entities: entitiesReason?.trim(),
+    reusePoster: reusePosterReason?.trim(),
   };
 }
 
@@ -133,8 +143,6 @@ function partitionDismissible(
   }
   return { blocking, dismissed };
 }
-
-const MIN_MEDIA_FILE_SIZE = 100;
 
 function reportFindings(
   findings: AuditFinding[],
@@ -184,36 +192,100 @@ function reportFindings(
   return "continue";
 }
 
-async function readFileAndHash(path: string): Promise<{ bytes: Buffer; sha256Hex: string }> {
-  const { readFile } = await import("node:fs/promises");
-  const bytes = await readFile(path);
-  const sha256Hex = createHash("sha256").update(bytes).digest("hex");
-  return { bytes, sha256Hex };
-}
-
-export async function validateMediaFilePaths(primary: string, extras: string[]): Promise<void> {
-  const { stat } = await import("node:fs/promises");
+export async function resolveMediaFiles(
+  primary: string,
+  extras: string[],
+): Promise<ResolvedPosterFile[]> {
   if (extras.length > 2) {
     throw new Error("At most 2 extra media files allowed.");
   }
-  const check = async (path: string, label: string) => {
-    if (!path?.trim()) {
-      throw new Error(`${label} path is empty`);
-    }
-    let info;
-    try {
-      info = await stat(path);
-    } catch {
-      throw new Error(`File not found: ${path} (${label})`);
-    }
-    if (info.size < MIN_MEDIA_FILE_SIZE) {
-      throw new Error(`${label} file is too small (${info.size} bytes, minimum ${MIN_MEDIA_FILE_SIZE}): ${path}`);
-    }
-  };
-  await check(primary, "poster");
-  for (const [i, p] of extras.entries()) {
-    await check(p, `extra-media[${i}]`);
+  const out: ResolvedPosterFile[] = [];
+  out.push(await resolvePosterFile(primary, true));
+  for (const path of extras) {
+    out.push(await resolvePosterFile(path, false));
   }
+  return out;
+}
+
+/** Format a poster-content `findings[]` block into a brick-wall stderr
+ *  block. Each finding gets a labelled vector + observed/threshold lines
+ *  so a human reader can trace which check fired. */
+function formatPosterFindings(findings: readonly PosterAuditFinding[]): string {
+  const lines: string[] = [];
+  for (const f of findings) {
+    lines.push(`  [${f.vector}] ${f.file}: ${f.message}`);
+    lines.push(`    -> ${f.action}`);
+  }
+  return lines.length > 0 ? lines.join("\n") + "\n" : "";
+}
+
+/**
+ * Wire poster-audit findings into the v2 failure envelope. `publish`
+ * blocks (returns "block"); `drafts create` warns to stderr and stays
+ * on the happy path.
+ *
+ * The dominant `next_action.reason` is picked by `auditPosterContent`
+ * so every blocking finding still appears in `findings[]`, and the
+ * top-level `next_action` carries the most actionable remediation.
+ */
+function reportPosterAudit(
+  audit: PosterAuditResult,
+  reusePosterReason: string | undefined,
+  opts: { jsonOutput: boolean; blocks: boolean },
+): { outcome: "continue" | "block"; dismissed: PosterAuditFinding[] } {
+  // When the caller passes `--reuse-poster=<reason>`, the session-reuse
+  // finding becomes a recorded dismissal rather than a block.
+  const dismissed: PosterAuditFinding[] = [];
+  const blocking: PosterAuditFinding[] = [];
+  for (const f of audit.findings) {
+    if (f.reason === "session_reuse" && reusePosterReason) {
+      dismissed.push(f);
+      continue;
+    }
+    blocking.push(f);
+  }
+  if (dismissed.length > 0 && !opts.jsonOutput) {
+    const lines = dismissed
+      .map((d) => `  [dismissed:reuse_poster] ${d.file}: ${d.message} — reason: ${reusePosterReason}`)
+      .join("\n");
+    process.stderr.write(`Poster reuse dismissed:\n${lines}\n`);
+  }
+  if (blocking.length === 0) return { outcome: "continue", dismissed };
+  if (!opts.blocks) {
+    // Non-blocking warn (drafts create) — surface findings on stderr so
+    // an agent or human iterating sees the same text the publish path
+    // would brick-wall on. The `--json` caller folds the findings into
+    // its own response document; keep stderr noise off in that mode.
+    if (!opts.jsonOutput) {
+      process.stderr.write("Poster content warnings (non-blocking):\n");
+      process.stderr.write(formatPosterFindings(blocking));
+    }
+    return { outcome: "continue", dismissed };
+  }
+  // Blocking path: publish gets the v2 failure envelope.
+  const dominantReason = audit.dominantReason ?? "too_small";
+  const dominantFile = audit.dominantFile ?? blocking[0]!.file;
+  const next_action: Record<string, unknown> = {
+    action: "fix_poster",
+    reason: dominantReason,
+  };
+  if (audit.floor) {
+    next_action.floor = audit.floor;
+  }
+  const envelope: FailureEnvelope = {
+    status: "failure",
+    code: "poster_slop",
+    message: `Poster rejected: ${blocking.length} finding${blocking.length === 1 ? "" : "s"}.`,
+    next_action: next_action as FailureEnvelope["next_action"],
+    exit_code: EXIT.general,
+    file: dominantFile,
+    findings: blocking,
+  };
+  emitError(envelope, {
+    jsonOutput: opts.jsonOutput,
+    humanText: `Poster rejected (${blocking.length} finding${blocking.length === 1 ? "" : "s"}):\n${formatPosterFindings(blocking)}`,
+  });
+  return { outcome: "block", dismissed };
 }
 
 export async function runCreateAndUpload(
@@ -261,7 +333,27 @@ export async function runCreateAndUpload(
   const eventData = validation.data!;
   const apiUrl = env.api_url;
 
-  await validateMediaFilePaths(primaryMedia, extraMedia);
+  // Resolve every poster path once — reading bytes + sha256 — so the
+  // poster-content audit and the upload step share a single read.
+  const resolved = await resolveMediaFiles(primaryMedia, extraMedia);
+
+  // Poster-content audit (file-size floor, placeholder hash, dimension
+  // floor, aspect ratio, intra-session reuse). `publish` blocks; `drafts
+  // create` warns. The session-reuse vector reads the persistent
+  // recent-hash log; failure to read it falls through to "no recent
+  // hashes" so the publish path never wedges on log IO.
+  const recentHashes = await readRecentPosterHashes();
+  const posterAudit = await auditPosterContent(resolved, {
+    recentHashes,
+    reusePosterReason: dismissals.reusePoster,
+  });
+  const posterReport = reportPosterAudit(posterAudit, dismissals.reusePoster, {
+    jsonOutput,
+    blocks: opts.auditBlocks,
+  });
+  if (posterReport.outcome === "block") {
+    return null;
+  }
 
   if (dryRun) {
     const dryRunAudit = auditEventDraftData(eventData);
@@ -339,10 +431,11 @@ export async function runCreateAndUpload(
   // callers format it into the summary card + JSON output.
   const findings: AuditFinding[] = blocking;
 
-  // Read + hash the primary poster once. Hash enables the backend's
-  // `(user, poster_sha256)` active-draft dedupe; bytes are reused for
-  // the media upload so we don't re-read a multi-MB video off disk.
-  const primary = await readFileAndHash(primaryMedia);
+  // The primary poster has already been read+hashed by the poster
+  // audit; reuse its bytes for the backend's `(user, poster_sha256)`
+  // active-draft dedupe and for the upload step (no second disk read).
+  const primaryResolved = resolved.find((r) => r.isPrimary)!;
+  const primary = { bytes: primaryResolved.bytes, sha256Hex: primaryResolved.sha256Hex };
 
   const progress = (
     event: string,
@@ -449,6 +542,12 @@ export async function runCreateAndUpload(
     }
     throw err;
   }
+
+  // Record the primary poster's hash to the persistent session log so a
+  // later invocation can detect reuse. Best-effort — the helper swallows
+  // IO errors; we don't want a state-dir hiccup to fail a successful
+  // publish.
+  await recordPostAuditSession(resolved);
 
   return {
     draftId: draft.id,

@@ -3,7 +3,7 @@ import { stdout } from "node:process";
 import { hasOption, type ResolvedEnv, type parseArgv } from "../lib/runtime";
 import { publishDraft, toFrontendBaseUrl } from "../lib/wire";
 import { emitProgress, type SuccessEnvelope } from "../lib/emit";
-import { buildSummaryCard, formatSummaryCard } from "../lib/audit";
+import { buildSummaryCard, formatSummaryCard, type PosterAuditReason } from "../lib/audit";
 import { publishHelp } from "../help";
 import { runCreateAndUpload } from "./_shared";
 
@@ -13,7 +13,11 @@ import { runCreateAndUpload } from "./_shared";
 // `duplicate_already_published` flows through the shared classifier via
 // `lib/emit/remedies.ts`.
 export type PublishNextAction =
-  | { action: "fix_poster"; reason: "too_small" | "placeholder_hash" | "low_entropy" }
+  | {
+      action: "fix_poster";
+      reason: PosterAuditReason;
+      floor?: { bytes?: number; width?: number; height?: number };
+    }
   | {
       action: "skip";
       reason: "duplicate";

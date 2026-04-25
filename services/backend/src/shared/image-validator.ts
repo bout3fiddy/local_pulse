@@ -20,6 +20,7 @@ import {
   IMAGE_MIME_TYPES,
   isImageMimeType,
   MAX_IMAGE_BYTES,
+  MIN_AVATAR_BYTES,
   MIN_IMAGE_BYTES,
 } from "@localpulse/api-contracts";
 import { fileTypeFromBuffer } from "file-type";
@@ -60,8 +61,18 @@ export const ALLOWED_IMAGE_EXTENSIONS: ReadonlySet<string> = new Set(
   IMAGE_EXTENSIONS,
 );
 
-/** Minimum size in bytes. */
+/**
+ * Minimum size in bytes for poster / draft uploads. Content-quality
+ * floor — rejects ImageMagick placeholder stubs and sub-poster images.
+ */
 export const MIN_IMAGE_SIZE = MIN_IMAGE_BYTES;
+
+/**
+ * Minimum size in bytes for avatar uploads. Truncation floor only —
+ * avatars do not share the poster content-quality floor because
+ * legitimate small portrait PNGs compress well below it.
+ */
+export const MIN_AVATAR_SIZE = MIN_AVATAR_BYTES;
 
 /** Maximum size in bytes — 20 MB. */
 export const MAX_IMAGE_SIZE = MAX_IMAGE_BYTES;
@@ -107,13 +118,20 @@ export function validateExtension(filename: string): string {
 }
 
 /**
- * Validate the content byte-length is within [MIN_IMAGE_SIZE, MAX_IMAGE_SIZE].
+ * Validate the content byte-length is within [minBytes, MAX_IMAGE_SIZE].
+ *
+ * `minBytes` defaults to the poster content-quality floor
+ * (`MIN_IMAGE_SIZE`). Avatar callers pass `MIN_AVATAR_SIZE` to keep the
+ * lower truncation-only floor.
  */
-export function validateFileSize(content: Uint8Array): void {
+export function validateFileSize(
+  content: Uint8Array,
+  minBytes: number = MIN_IMAGE_SIZE,
+): void {
   const size = content.byteLength;
-  if (size < MIN_IMAGE_SIZE) {
+  if (size < minBytes) {
     throw new ImageValidationError(
-      `File too small (${size} bytes). Minimum: ${MIN_IMAGE_SIZE} bytes.`,
+      `File too small (${size} bytes). Minimum: ${minBytes} bytes.`,
     );
   }
   if (size > MAX_IMAGE_SIZE) {
@@ -128,10 +146,13 @@ export function validateFileSize(content: Uint8Array): void {
 /**
  * Verify bytes are a valid image by reading the magic-byte header via
  * `file-type`. Covers the PNG/JPEG/GIF/WebP set exhaustively for the
- * accepted extensions.
+ * accepted extensions. `minBytes` is forwarded to `validateFileSize`.
  */
-export async function verifyImageContent(content: Uint8Array): Promise<void> {
-  validateFileSize(content);
+export async function verifyImageContent(
+  content: Uint8Array,
+  minBytes: number = MIN_IMAGE_SIZE,
+): Promise<void> {
+  validateFileSize(content, minBytes);
 
   const detected = await fileTypeFromBuffer(content);
   if (!detected || !isImageMimeType(detected.mime)) {

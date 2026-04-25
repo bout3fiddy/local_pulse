@@ -1,0 +1,236 @@
+/**
+ * Unit + integration tests for the poster-content audit (WP-01).
+ *
+ * Coverage:
+ *   - Pure-vector behaviour (size, hash, dimension, aspect, reuse).
+ *   - Composition: dominant reason + floor selection.
+ *   - The two incident-replay fixtures fail and the good-poster /
+ *     boundary fixtures pass.
+ *   - Header parsing: `readImageDimensions` for JPEG / PNG / GIF / WebP.
+ */
+
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+
+import { MEDIA_POLICY } from "@localpulse/api-contracts";
+
+import {
+  auditPosterContent,
+  readImageDimensions,
+  resolvePosterFile,
+  type ResolvedPosterFile,
+} from "./poster-content-audit";
+import { isKnownPlaceholderHash } from "./poster-placeholder-hashes";
+
+const FIXTURE_DIR = "test-fixtures/posters";
+const TINY_GRAYSCALE = `${FIXTURE_DIR}/tiny-grayscale.jpg`;
+const SMALL_GRAYSCALE = `${FIXTURE_DIR}/small-grayscale.jpg`;
+const GOOD_POSTER = `${FIXTURE_DIR}/good-poster.jpg`;
+const BOUNDARY_IMAGE = `${FIXTURE_DIR}/boundary-image.jpg`;
+
+let logTmpDir: string;
+beforeAll(async () => {
+  // Override the persistent recent-hash log path so tests don't write
+  // into the user's `~/.local/state` directory.
+  logTmpDir = await mkdtemp(join(tmpdir(), "lp-poster-log-"));
+  process.env.LP_POSTER_HASH_LOG = join(logTmpDir, "recent.jsonl");
+});
+afterAll(async () => {
+  delete process.env.LP_POSTER_HASH_LOG;
+  if (logTmpDir) await rm(logTmpDir, { recursive: true, force: true });
+});
+
+describe("readImageDimensions", () => {
+  test("parses JPEG headers", async () => {
+    const resolved = await resolvePosterFile(GOOD_POSTER, true);
+    expect(readImageDimensions(resolved.bytes)).toEqual({ width: 1200, height: 1800 });
+  });
+
+  test("parses tiny / small grayscale JPEG headers", async () => {
+    const tiny = await resolvePosterFile(TINY_GRAYSCALE, true);
+    const small = await resolvePosterFile(SMALL_GRAYSCALE, true);
+    expect(readImageDimensions(tiny.bytes)).toEqual({ width: 200, height: 200 });
+    expect(readImageDimensions(small.bytes)).toEqual({ width: 400, height: 600 });
+  });
+
+  test("parses a synthetic PNG IHDR", () => {
+    // Crafted PNG: signature + IHDR(800x600).
+    const bytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, // PNG signature
+      0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, // IHDR length + tag
+      0x00, 0x00, 0x03, 0x20, // width 800
+      0x00, 0x00, 0x02, 0x58, // height 600
+      0, 0, 0, 0, 0, 0, 0, 0,
+    ]);
+    expect(readImageDimensions(bytes)).toEqual({ width: 800, height: 600 });
+  });
+
+  test("parses a synthetic GIF89a header", () => {
+    const bytes = new Uint8Array([
+      0x47, 0x49, 0x46, 0x38, 0x39, 0x61, // GIF89a
+      0x40, 0x01, 0x90, 0x01, // 320 wide, 400 tall (LE)
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ]);
+    expect(readImageDimensions(bytes)).toEqual({ width: 320, height: 400 });
+  });
+
+  test("returns null for truncated or unrecognised bytes", () => {
+    expect(readImageDimensions(new Uint8Array([0xff]))).toBeNull();
+    expect(readImageDimensions(new Uint8Array(64).fill(0))).toBeNull();
+  });
+});
+
+describe("auditPosterContent — pure vectors", () => {
+  test("vector 1 fires on a tiny grayscale JPEG (file_size_floor)", async () => {
+    const resolved = await resolvePosterFile(TINY_GRAYSCALE, true);
+    const result = await auditPosterContent([resolved]);
+    expect(result.findings.some((f) => f.vector === "file_size_floor")).toBe(true);
+    const sizeFinding = result.findings.find((f) => f.vector === "file_size_floor")!;
+    expect(sizeFinding.observed).toBe(resolved.bytes.byteLength);
+    expect(sizeFinding.minimum).toBe(MEDIA_POLICY.minImageBytes);
+  });
+
+  test("vector 2 fires on a known-placeholder hash (placeholder_hash)", async () => {
+    const resolved = await resolvePosterFile(TINY_GRAYSCALE, true);
+    expect(isKnownPlaceholderHash(resolved.sha256Hex)).toBe(true);
+    const result = await auditPosterContent([resolved]);
+    expect(result.findings.some((f) => f.vector === "placeholder_hash")).toBe(true);
+  });
+
+  test("vector 3 fires on a 200×200 image (dimension_floor)", async () => {
+    const resolved = await resolvePosterFile(TINY_GRAYSCALE, true);
+    const result = await auditPosterContent([resolved]);
+    const dimFinding = result.findings.find((f) => f.vector === "dimension_floor");
+    expect(dimFinding).toBeDefined();
+    expect(dimFinding!.width).toBe(200);
+    expect(dimFinding!.height).toBe(200);
+  });
+
+  test("vector 3 also fires on a 400×600 image (short side 400 < 600)", async () => {
+    const resolved = await resolvePosterFile(SMALL_GRAYSCALE, true);
+    const result = await auditPosterContent([resolved]);
+    const dimFinding = result.findings.find((f) => f.vector === "dimension_floor");
+    expect(dimFinding).toBeDefined();
+    expect(dimFinding!.width).toBe(400);
+  });
+
+  test("vector 4 (aspect_ratio) does NOT fire on 200×200 or 400×600 (in-bounds aspect)", async () => {
+    const tiny = await resolvePosterFile(TINY_GRAYSCALE, true);
+    const small = await resolvePosterFile(SMALL_GRAYSCALE, true);
+    for (const resolved of [tiny, small]) {
+      const result = await auditPosterContent([resolved]);
+      expect(result.findings.some((f) => f.vector === "aspect_ratio")).toBe(false);
+    }
+  });
+
+  test("vector 5 (session_reuse) fires when the same hash is in the recent log", async () => {
+    const resolved = await resolvePosterFile(GOOD_POSTER, true);
+    const result = await auditPosterContent([resolved], {
+      recentHashes: [{ hash: resolved.sha256Hex, timestamp: Date.now(), path: "prior.jpg" }],
+    });
+    expect(result.findings.some((f) => f.vector === "session_reuse")).toBe(true);
+  });
+
+  test("vector 5 stays silent for the extra-media slot (only primary triggers)", async () => {
+    const resolved = await resolvePosterFile(GOOD_POSTER, false);
+    const result = await auditPosterContent([resolved], {
+      recentHashes: [{ hash: resolved.sha256Hex, timestamp: Date.now(), path: "prior.jpg" }],
+    });
+    expect(result.findings.some((f) => f.vector === "session_reuse")).toBe(false);
+  });
+});
+
+describe("auditPosterContent — composition + happy path", () => {
+  test("good-poster.jpg passes every blocking vector", async () => {
+    const resolved = await resolvePosterFile(GOOD_POSTER, true);
+    const result = await auditPosterContent([resolved]);
+    expect(result.findings).toEqual([]);
+    expect(result.dominantReason).toBeNull();
+  });
+
+  test("boundary-image.jpg (600×600) clears the dimension floor exactly", async () => {
+    const resolved = await resolvePosterFile(BOUNDARY_IMAGE, true);
+    const result = await auditPosterContent([resolved]);
+    expect(result.findings.some((f) => f.vector === "dimension_floor")).toBe(false);
+    expect(result.findings.some((f) => f.vector === "aspect_ratio")).toBe(false);
+  });
+
+  test("dominant reason ordering: placeholder_hash beats too_small", async () => {
+    const resolved = await resolvePosterFile(TINY_GRAYSCALE, true);
+    const result = await auditPosterContent([resolved]);
+    expect(result.dominantReason).toBe("placeholder_hash");
+  });
+
+  test("dominant reason includes a `floor` payload for size violations", async () => {
+    // Use a file that fails size but not placeholder hash by writing
+    // throwaway bytes to a temp path (sha256 won't be in the blocklist).
+    const tmpDir = await mkdtemp(join(tmpdir(), "lp-audit-"));
+    const path = join(tmpDir, "tiny.jpg");
+    // Minimal JPEG SOI + EOI markers so resolvePosterFile accepts it.
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    await writeFile(path, bytes);
+    try {
+      const resolved = await resolvePosterFile(path, true);
+      const result = await auditPosterContent([resolved]);
+      expect(result.dominantReason).toBe("too_small");
+      expect(result.floor).toEqual({ bytes: MEDIA_POLICY.minImageBytes });
+    } finally {
+      await rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  test("--reuse-poster reason downgrades vector 5 to a recorded dismissal", async () => {
+    const resolved = await resolvePosterFile(GOOD_POSTER, true);
+    const result = await auditPosterContent([resolved], {
+      recentHashes: [{ hash: resolved.sha256Hex, timestamp: Date.now(), path: "prior.jpg" }],
+      reusePosterReason: "weekly residency at the same venue",
+    });
+    const reuseFinding = result.findings.find((f) => f.vector === "session_reuse");
+    expect(reuseFinding).toBeDefined();
+    expect(reuseFinding!.message.toLowerCase()).toContain("dismissed");
+  });
+});
+
+describe("resolvePosterFile", () => {
+  test("rejects unsupported extensions", async () => {
+    expect(resolvePosterFile("README.md", true)).rejects.toThrow(
+      /Unsupported media extension/,
+    );
+  });
+
+  test("rejects missing files with a precise message", async () => {
+    expect(resolvePosterFile("/nope/does/not/exist.jpg", true)).rejects.toThrow(
+      /File not found/,
+    );
+  });
+
+  test("resolves bytes + sha256 + media kind for an image", async () => {
+    const resolved = await resolvePosterFile(GOOD_POSTER, true);
+    expect(resolved.kind).toBe("image");
+    expect(resolved.sha256Hex).toMatch(/^[0-9a-f]{64}$/);
+    expect(resolved.bytes.byteLength).toBeGreaterThan(0);
+    expect(resolved.isPrimary).toBe(true);
+  });
+});
+
+describe("isKnownPlaceholderHash", () => {
+  test("recognises the 2026-04-24 incident grayscale fixtures", async () => {
+    const tiny = await resolvePosterFile(TINY_GRAYSCALE, true);
+    const small = await resolvePosterFile(SMALL_GRAYSCALE, true);
+    expect(isKnownPlaceholderHash(tiny.sha256Hex)).toBe(true);
+    expect(isKnownPlaceholderHash(small.sha256Hex)).toBe(true);
+  });
+
+  test("ignores casing", () => {
+    const upper =
+      "6FD3B6EF23DB5963C8F9A193EF288C9E9765775B1BE306A6F6B1459548E11F31";
+    expect(isKnownPlaceholderHash(upper)).toBe(true);
+  });
+
+  test("rejects unrelated digests", () => {
+    expect(isKnownPlaceholderHash("0".repeat(64))).toBe(false);
+  });
+});

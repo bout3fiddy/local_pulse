@@ -173,6 +173,7 @@ describe("charter sections", () => {
       "pricing",
       "translation",
       "integrity",
+      "poster-media",
       "workflow",
     ];
     for (const name of known) {

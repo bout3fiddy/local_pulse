@@ -41,6 +41,12 @@ export const AUDIT_CHECKS: AuditCheck[] = [
     checks:
       "Spotify/YouTube/SoundCloud/Bandcamp/Instagram URLs must match the canonical resource path (e.g. `open.spotify.com/artist/<22-char ID>`). Search URLs (`/search/...`) and URLs with the wrong ID length or wrong host are rejected. Paste the real artist/album/track page, not a search result.",
   },
+  {
+    section: "Poster media content",
+    required: "real event poster image (≥20 KB, ≥600×600 px, aspect ≤4:1) or video (≥100 KB)",
+    checks:
+      "Posters must clear a structural quality floor: image bytes ≥20 KB / video bytes ≥100 KB, shorter side ≥600 px, aspect ratio ≤4:1, sha256 not in the known-placeholder blocklist, and not reused as the primary poster on another event in the last 7 days. Publish hard-blocks; `drafts create` warns. Failures emit `code: \"poster_slop\"` with `next_action: { action: \"fix_poster\", reason, floor }`.",
+  },
 ];
 
 export const AUDIT_DESCRIPTION =
@@ -55,7 +61,7 @@ export const AUDIT_EXAMPLE = `  venue_city
     -> Add links for DJ Nobu (e.g., [{"type": "instagram", "url": "..."}, {"type": "website", "url": "..."}]).`;
 
 export const AUDIT_JSON_NOTE =
-  'With `--json`, audit findings return `{ "audit_pass": false, "findings": [...] }` so agents can parse and fix findings programmatically.';
+  'With `--json`, audit findings return `{ "audit_pass": false, "findings": [...] }` so agents can parse and fix findings programmatically. Poster-content failures emit a separate envelope: `code: "poster_slop"` with `next_action: { action: "fix_poster", reason, floor }` and a `findings[]` block of `{ vector, observed, minimum, … }` records — branch on `code` to distinguish editorial-audit blocks from poster-content rejections.';
 
 export const PUBLISH_QUALITY_TIPS: string[] = [
   "Include every named performer as an entity with description, event_role, and at least one canonical link in links[] ({type, url}). A performers-only roster leaves People & Places empty.",

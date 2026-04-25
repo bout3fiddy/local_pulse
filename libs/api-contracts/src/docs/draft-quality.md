@@ -6,9 +6,10 @@ offline. The structural JSON schema is enforced elsewhere — this
 file is about editorial craft.
 
 Run `localpulse drafts guide --section <name>` to print one section.
-Section names: architecture, specificity, paragraphs, description,
-rhythm, mining, voice, entities, embeds, performers, lineup, tags,
-pricing, translation, integrity, workflow.
+Section names: architecture, venue, specificity, paragraphs,
+description, rhythm, mining, voice, entities, embeds, performers,
+lineup, tags, pricing, translation, integrity, poster-media,
+workflow.
 
 ## architecture
 
@@ -497,6 +498,44 @@ from the source you scraped.
   and note the ambiguity in `lineup_text`.
 - If the source is thin, the draft should be thin. Short and honest
   beats long and padded.
+
+## poster-media
+
+The poster is the event's image. The CLI rejects throwaway posters at
+`publish` time and warns on them at `drafts create` time. A poster
+must clear five structural checks:
+
+1. **File size ≥ 20 KB.** Real JPEG event posters at 1200×1800 land at
+   150–400 KB; WebP at the same dimensions at 60–150 KB. Anything
+   under 20 KB is either a stub (ImageMagick `canvas:gray`), an icon,
+   or a truncated upload — none of which represent the event.
+2. **Short side ≥ 600 px.** Instagram-style 1080×1080 flyers pass.
+   200×200 thumbnails and 400×600 scans do not. Upscaling a low-res
+   scan does not count — find a higher-resolution source.
+3. **Aspect ratio ≤ 4:1.** Stage banners (100×1800 strips) and
+   square icons (200×200) are not posters. Real posters cluster
+   around `1:1.5` (A-series paper) through `1:1.7` aspects.
+4. **Not in the placeholder-hash blocklist.** The CLI ships a seed
+   list of sha256 digests known to be throwaway content. The
+   2026-04-24 incident posted ~49 events with two ImageMagick stub
+   files; those bytes will never publish through the CLI again.
+5. **Not reused intra-session.** The CLI keeps a 7-day rolling log
+   of primary-poster sha256 digests. Reusing the same poster on a
+   different event blocks `publish` unless you pass
+   `--reuse-poster="<reason ≥20 chars>"` (recurring residency,
+   "Every Tuesday: Open Decks", etc.).
+
+If no real poster exists, **do not retry with another stub**. Return
+to the source and ask the human. An event without a real poster is
+not ready to publish.
+
+When `publish` blocks, the failure envelope carries `code:
+"poster_slop"` with `next_action: { action: "fix_poster", reason,
+floor }`. The dominant `reason` is the most actionable vector
+(`placeholder_hash` > `too_small` > `dimension_floor` >
+`aspect_ratio` > `session_reuse`); every blocking finding still
+appears in `findings[]` with its `vector` so an agent can render
+every problem at once.
 
 ## workflow
 

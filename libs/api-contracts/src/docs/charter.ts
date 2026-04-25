@@ -37,6 +37,7 @@ export const CHARTER_SECTIONS: CharterSection[] = [
   { id: "pricing", label: "pricing" },
   { id: "translation", label: "translation" },
   { id: "integrity", label: "integrity" },
+  { id: "poster-media", label: "poster-media" },
   { id: "workflow", label: "workflow" },
 ];
 

@@ -17,6 +17,7 @@ import sharp from "sharp";
 import { getSettings } from "../../config/env";
 import {
   ImageProcessingError,
+  MIN_AVATAR_SIZE,
   validateFileSize,
   verifyImageContent,
 } from "../../shared/image-validator";
@@ -94,8 +95,8 @@ export async function processAvatarUpload(
 ): Promise<AvatarProcessingResult> {
   validateAvatarUpload(fileBytes);
   // Magic-byte gate ensures we never feed sharp non-image payloads.
-  await verifyImageContent(fileBytes);
-  validateFileSize(fileBytes);
+  await verifyImageContent(fileBytes, MIN_AVATAR_SIZE);
+  validateFileSize(fileBytes, MIN_AVATAR_SIZE);
 
   try {
     // `rotate()` with no args applies EXIF orientation. `resize(..., cover)`

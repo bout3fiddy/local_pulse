@@ -18,14 +18,15 @@ import {
   verifyImageContent,
 } from "../../src/shared/image-validator";
 
-async function buildPngBytes(size = 64): Promise<Uint8Array> {
-  const buf = await sharp({
-    create: {
-      width: size,
-      height: size,
-      channels: 3,
-      background: { r: 10, g: 20, b: 30 },
-    },
+async function buildPngBytes(size = 256): Promise<Uint8Array> {
+  // Fill with cryptographically random bytes so the PNG encoder cannot
+  // compress the payload down past the WP-01 raised image floor
+  // (`MIN_IMAGE_BYTES = 20 KB`).
+  const noise = await import("node:crypto").then(({ randomBytes }) =>
+    randomBytes(size * size * 3),
+  );
+  const buf = await sharp(noise, {
+    raw: { width: size, height: size, channels: 3 },
   })
     .png()
     .toBuffer();
@@ -77,6 +78,16 @@ describe("verifyImageContent", () => {
   test("rejects non-image bytes", async () => {
     const payload = new Uint8Array(MIN_IMAGE_SIZE + 1).fill(120);
     expect(verifyImageContent(payload)).rejects.toThrow(/valid image/);
+  });
+
+  test("rejects an image at the old 100-byte floor (WP-01 raised floor regression)", async () => {
+    // The 2026-04-24 ingest incident published events with 1.3 KB / 3.9 KB
+    // grayscale stub JPEGs. With the raised floor in place, anything
+    // below `MIN_IMAGE_SIZE` (20 KB) must be rejected at the validator —
+    // the belt-and-braces guard for direct API calls that bypass the CLI.
+    const payload = new Uint8Array(4 * 1024).fill(120);
+    expect(verifyImageContent(payload)).rejects.toThrow(/too small/);
+    expect(MIN_IMAGE_SIZE).toBeGreaterThanOrEqual(20 * 1024);
   });
 
   test("accepts a real PNG payload", async () => {

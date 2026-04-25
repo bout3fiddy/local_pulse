@@ -64,16 +64,50 @@ export const EXTENSION_TO_CONTENT_TYPE: Readonly<Record<string, string>> = {
 // -- byte limits -------------------------------------------------------------
 
 const MB = 1024 * 1024;
+const KB = 1024;
 /** Maximum image bytes — 20 MB. */
 export const MAX_IMAGE_BYTES = 20 * MB;
-/** Minimum image bytes — rejects truncated / empty payloads. */
-export const MIN_IMAGE_BYTES = 100;
+/**
+ * Minimum image bytes — content-quality floor. The 2026-04-24 ingest
+ * incident pushed ~49 events through with ImageMagick grayscale stubs at
+ * 1.3 KB and 3.9 KB; raising this past those values closes the byte-shape
+ * loophole where any JPEG-magic-bytes header passed validation regardless
+ * of pixel content. A real 1200×1800 poster at JPEG quality 85 lands at
+ * 150–400 KB; a WebP at the same dims at 60–150 KB. 20 KB clears every
+ * legitimate poster we've seen and rejects every known placeholder stub.
+ */
+export const MIN_IMAGE_BYTES = 20 * KB;
 /** Maximum video bytes — 100 MB hard cap; env may lower this. */
 export const MAX_VIDEO_BYTES = 100 * MB;
-/** Minimum video bytes — rejects obviously-truncated payloads. */
-export const MIN_VIDEO_BYTES = 1024;
+/**
+ * Minimum video bytes — content-quality floor. A 3-second 320×240 H.264
+ * clip lands at ~150 KB; anything smaller is either truncated or a
+ * placeholder stub. The 100 KB floor catches the latter without
+ * rejecting low-bitrate legitimate clips.
+ */
+export const MIN_VIDEO_BYTES = 100 * KB;
+/**
+ * Minimum image dimension (shorter side, in pixels). Real event posters
+ * originate at 800–2400 px on the short side; the 200×200 / 400×600
+ * incident fixtures are well under. 600 px catches Instagram-style
+ * 1080×1080 flyers and rejects the placeholder stubs.
+ */
+export const MIN_IMAGE_DIMENSION = 600;
+/**
+ * Minimum video dimension (shorter frame side, in pixels). Currently
+ * mirrors `MIN_IMAGE_DIMENSION`; promote per `media_type` in a follow-up
+ * if Reels-style 480p verticals need an exception.
+ */
+export const MIN_VIDEO_DIMENSION = 600;
 /** Maximum avatar bytes — 5 MB. */
 export const MAX_AVATAR_BYTES = 5 * MB;
+/**
+ * Minimum avatar bytes — truncation floor only. Avatars do not share the
+ * raised poster content-quality floor: a small PNG portrait at 256×256
+ * legitimately compresses well below 20 KB, and avatars are not the
+ * editorial surface the poster floor is meant to police.
+ */
+export const MIN_AVATAR_BYTES = 100;
 
 // -- file-count limits -------------------------------------------------------
 
@@ -153,7 +187,10 @@ export const MEDIA_POLICY = {
   minImageBytes: MIN_IMAGE_BYTES,
   maxVideoBytes: MAX_VIDEO_BYTES,
   minVideoBytes: MIN_VIDEO_BYTES,
+  minImageDimension: MIN_IMAGE_DIMENSION,
+  minVideoDimension: MIN_VIDEO_DIMENSION,
   maxAvatarBytes: MAX_AVATAR_BYTES,
+  minAvatarBytes: MIN_AVATAR_BYTES,
   maxPosterMediaFiles: MAX_POSTER_MEDIA_FILES,
   maxPosterVideoFiles: MAX_POSTER_VIDEO_FILES,
 } as const;

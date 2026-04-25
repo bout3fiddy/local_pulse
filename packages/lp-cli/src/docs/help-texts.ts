@@ -206,6 +206,10 @@ A quality audit runs and prints warnings, but does not block draft creation.
 Arguments:
   event.json    Path to a JSON file matching the EventDraftData schema (or "-" for stdin).
   poster.jpg    Primary poster image. JPEG / PNG / WebP / MP4 (video).
+                Must be ≥20 KB, ≥600×600 px, aspect ≤4:1; known-placeholder
+                hashes and intra-session reuse are warnings here (publish
+                hard-blocks them). See the poster-media section in
+                \`localpulse drafts guide\`.
   extra1..2     Up to 2 additional media files (image or video).
 
 Options:
@@ -216,6 +220,9 @@ Options:
                                           reviewers can see why.
   --dismiss-entities-warning="<reason>"   Waive the "missing performers /
                                           entities" warning. Same rules.
+  --reuse-poster="<reason>"               Acknowledge intra-session poster
+                                          reuse with a written reason of
+                                          ≥20 chars (e.g. recurring residency).
   --json                                  Print structured JSON to stdout
                                           instead of human text.
   --help                                  Show this help.
@@ -308,7 +315,7 @@ Options:
                      architecture, venue, specificity, paragraphs,
                      description, rhythm, mining, voice, entities, embeds,
                      performers, lineup, tags, pricing, translation,
-                     integrity, workflow.
+                     integrity, poster-media, workflow.
   --help             Show this help.
 
 Start with \`architecture\` — it's the single most important rule
@@ -324,13 +331,19 @@ Examples:
   localpulse drafts guide --section specificity
   localpulse drafts guide --section voice
 `,
-  "drafts.lint": `Usage: localpulse drafts lint <event.json> [--check-links]
+  "drafts.lint": `Usage: localpulse drafts lint <event.json> [--check-links] [--poster <path>]
 
 Schema validate and run the quality audit on a local event JSON file.
 Offline by default (shape validation + quality audit, no network). Pass
 \`--check-links\` to additionally probe each ${MUSIC_PROVIDERS_SLASHED}
 URL against the provider's oEmbed endpoint (when available) — catches fabricated artist
 IDs that pass shape validation but don't resolve to a real resource.
+
+Pass \`--poster <path>\` to additionally run the poster-content audit
+(file-size floor, dimension floor, placeholder-hash blocklist,
+aspect-ratio sanity, intra-session reuse) on a local poster file. No
+network — failures appear under \`poster_findings\` alongside the
+event-data findings.
 
 Arguments:
   event.json    Path to a JSON file matching the EventDraftData schema
@@ -341,15 +354,17 @@ Exit codes:
   1    Schema invalid or file unreadable.
 
 Options:
-  --check-links Probe embed URLs against provider oEmbed endpoints. Adds
-                network calls. Recommended before \`publish\`.
-  --json        Print a structured JSON report to stdout.
-  --help        Show this help.
+  --check-links     Probe embed URLs against provider oEmbed endpoints. Adds
+                    network calls. Recommended before \`publish\`.
+  --poster <path>   Run the poster-content audit on this poster file offline.
+  --json            Print a structured JSON report to stdout.
+  --help            Show this help.
 
 Examples:
   localpulse drafts lint event.json
   cat event.json | localpulse drafts lint -
   localpulse drafts lint event.json --check-links
+  localpulse drafts lint event.json --poster poster.jpg
   localpulse drafts lint event.json --json | jq '.findings'
 `,
   "drafts.delete": `Usage: localpulse drafts delete <draft_id>
@@ -392,6 +407,9 @@ can be waived via \`--dismiss-embeds-warning\` or
 Arguments:
   event.json    Path to a JSON file matching the EventDraftData schema (or "-" for stdin).
   poster.jpg    Primary poster image. JPEG / PNG / WebP / MP4 (video).
+                Must be ≥20 KB, ≥600×600 px, aspect ≤4:1; known-placeholder
+                hashes and intra-session reuse hard-block publish. Failures
+                emit \`code: "poster_slop"\` with a \`fix_poster\` next_action.
   extra1..2     Up to 2 additional media files (image or video).
 
 Event JSON shape (all required fields must be present):
@@ -437,6 +455,12 @@ Options:
                                           server-side for reviewer audit.
   --dismiss-entities-warning="<reason>"   Waive the "missing performers /
                                           entities" finding. Same rules.
+  --reuse-poster="<reason>"               Waive the intra-session poster-reuse
+                                          finding (reason ≥20 chars; e.g. a
+                                          recurring residency that legitimately
+                                          shares one master poster). Does not
+                                          waive size / dimension / placeholder
+                                          hash findings.
   --json                                  Print structured JSON to stdout
                                           instead of human text.
   --help                                  Show this help.
@@ -454,6 +478,7 @@ Quality checklist (see \`localpulse drafts guide\` for the full charter):
     link. Never invent URLs — omit if uncertain.
   - ticketing_url: the real buy flow, not the event detail page.
   - tags: no venue names / rooms / event titles.
+  - poster: real event image, ≥20 KB, ≥600×600 px, aspect ≤4:1.
 
 Non-dismissible findings must be fixed before publish — use
 \`localpulse drafts lint event.json\` offline until clean.
