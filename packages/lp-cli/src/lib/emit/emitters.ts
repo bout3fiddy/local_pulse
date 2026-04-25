@@ -11,9 +11,11 @@ import { getJsonOutput } from "../runtime/output-mode";
 import { annotateFindings } from "../audit/schema-finding-actions";
 import { renderNextActionProse } from "./prose";
 import type {
+  DryRunTarget,
   EmitErrorOptions,
   FailureEnvelope,
   NextAction,
+  SuccessEnvelope,
 } from "./types";
 
 export function emitError(
@@ -104,6 +106,27 @@ export function emitProgress(
     return;
   }
   stderrStream.write(opts.humanText ?? `${event}\n`);
+}
+
+/**
+ * Build a `code: "dry_run_valid"` success envelope. All four dry-run
+ * call sites (publish/create pre-upload validation in `_shared.ts`,
+ * drafts edit, events edit, drafts delete) emit the same skeleton —
+ * `{ status, code, dry_run, target, …payload }` — so threading the
+ * payload through one builder keeps the envelope shape coherent and
+ * keeps the `target` discriminator typed.
+ */
+export function buildDryRunEnvelope(
+  target: DryRunTarget,
+  payload: Record<string, unknown>,
+): SuccessEnvelope {
+  return {
+    status: "success",
+    code: "dry_run_valid",
+    dry_run: true,
+    target,
+    ...payload,
+  };
 }
 
 /**

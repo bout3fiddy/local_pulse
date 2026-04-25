@@ -14,22 +14,24 @@ export const HELP_TEXTS: Record<string, string> = {
   root: `Usage: localpulse <command> [options]
 
 Commands:
-  publish        Publish an event (audit-blocking; run \`drafts lint\` first)
+  auth           Login and logout
   drafts list    List your submission drafts
   drafts create  Create a draft without publishing
   drafts edit    View or patch a draft's fields in place
   drafts guide   Print the editorial charter agents should write to
   drafts lint    Schema + quality audit on a local JSON (no network)
-  drafts delete  Delete a draft by ID
-  search         Search upcoming events
-  edit           View and update published event fields
-  auth           Login and logout
+  drafts delete  Delete a draft (single ID, or batch by --status / --older-than)
+  events publish Publish an event (audit-blocking; run \`drafts lint\` first)
+  events search  Search upcoming events
+  events edit    View and update published event fields
   config         View and change CLI configuration
 
 Options:
   --help     Show help
   --version  Show version
   --json     Output structured JSON (supported by all commands)
+  --quiet    One bare value per stdout line (IDs / URLs) for piping;
+             short form -q. JSON wins if both --json and --quiet are passed.
 
 Environment:
   LP_TOKEN    Override stored auth token
@@ -40,6 +42,15 @@ Behavior:
   device-code pairing and exit 4; forward the printed URL to a human,
   wait for approval, rerun. Interactive terminals get the existing
   blocking pairing prompt. See \`localpulse auth --help\`.
+
+Idempotency:
+  - \`drafts create\` is idempotent on the primary poster bytes: a
+    second invocation with the same poster reuses the existing draft
+    (\`code: "draft_reused"\`, \`created_new: false\`, exit 0).
+  - \`drafts delete --if-exists\` makes delete idempotent: a missing
+    ID returns \`code: "draft_already_absent"\`, exit 0.
+  - \`events publish\` uses event-metadata dedupe: a duplicate exits 5
+    with the canonical URL — do not retry, use the returned URL.
 
 Exit codes:
   0  success
@@ -66,18 +77,18 @@ fix_file). No single-field heuristic is safe.
 
 Quick start:
   localpulse auth login --token <token>
-  localpulse search "amsterdam"
-  localpulse publish event.json poster.jpg
+  localpulse events search "amsterdam"
+  localpulse events publish event.json poster.jpg
   localpulse drafts create event.json poster.jpg
   localpulse drafts list
   localpulse drafts guide
   localpulse drafts lint event.json
   localpulse drafts edit <draft_id>
-  localpulse edit <poster_id>
+  localpulse events edit <poster_id>
 
 Local dev:
   localpulse config set api-url http://localhost:8000
-  localpulse search "amsterdam"
+  localpulse events search "amsterdam"
   localpulse config reset
 `,
   auth: `Usage: localpulse auth <command>
@@ -145,7 +156,7 @@ Subcommands:
   edit     View or patch a draft's fields in place
   guide    Print the editorial quality charter (see \`--section\` for subset)
   lint     Schema validate + quality audit on a local JSON (no network)
-  delete   Delete a draft by ID
+  delete   Delete a draft (single ID, or batch by --status / --older-than)
 
 Run \`localpulse drafts <subcommand> --help\` for subcommand details.
 
@@ -167,12 +178,14 @@ Exit codes:
 Examples:
   localpulse drafts list
   localpulse drafts list --status failed
+  localpulse drafts list --quiet
   localpulse drafts guide
   localpulse drafts guide --section entities
   localpulse drafts lint event.json
   localpulse drafts create event.json poster.jpg
   localpulse drafts edit abc-123 --set title="New Title"
   localpulse drafts delete abc-123
+  localpulse drafts delete --status failed --dry-run
 `,
   "drafts.list": `Usage: localpulse drafts list [options]
 
@@ -181,6 +194,9 @@ List your event submission drafts and their status.
 Options:
   --status <uploading|processing|ready|failed>  Filter by status
   --json                Output structured JSON
+  --quiet               One draft ID per stdout line (no status, no URL).
+                        Short form -q. Pipes cleanly into
+                        \`xargs -n1 localpulse drafts delete\`.
   --help                Show this help
 
 Exit codes:
@@ -193,6 +209,8 @@ Exit codes:
 Examples:
   localpulse drafts list
   localpulse drafts list --status failed
+  localpulse drafts list --quiet
+  localpulse drafts list --status failed --quiet
   localpulse drafts list --json
   localpulse drafts list --json | jq '.counts'
 `,
@@ -202,6 +220,12 @@ Create an event draft without publishing. The draft is uploaded and set to
 "ready" status. You can review and publish it later via the web editor.
 
 A quality audit runs and prints warnings, but does not block draft creation.
+
+Idempotency:
+  Drafts are deduplicated server-side by (user, primary_poster_sha256).
+  A second invocation with the same primary poster bytes returns the
+  existing draft (\`code: "draft_reused"\`, \`created_new: false\`,
+  exit 0) — agents can retry safely without spawning duplicates.
 
 Arguments:
   event.json    Path to a JSON file matching the EventDraftData schema (or "-" for stdin).
@@ -216,6 +240,8 @@ Options:
   --dry-run                               Validate and audit locally; no upload.
   --json                                  Print structured JSON to stdout
                                           instead of human text.
+  --quiet                                 Print just the draft ID to stdout.
+                                          Short form -q.
   --help                                  Show this help.
 
 Quality checklist (see \`localpulse drafts guide\` for the full charter):
@@ -237,7 +263,7 @@ Iteration tip: run \`localpulse drafts lint event.json\` offline until
 the audit is clean before calling \`drafts create\`.
 
 Exit codes:
-  0  draft created (audit warnings are non-blocking)
+  0  draft created OR draft reused (audit warnings are non-blocking)
   1  schema validation failure or usage error
   2  authentication error (401/403)
   3  server error (5xx)
@@ -247,6 +273,7 @@ Examples:
   localpulse drafts create event.json poster.jpg
   localpulse drafts create event.json poster.jpg --dry-run
   localpulse drafts create event.json poster.jpg --json
+  localpulse drafts create event.json poster.jpg --quiet
 `,
   "drafts.edit": `Usage: localpulse drafts edit <draft_id> [options]
 
@@ -261,6 +288,9 @@ Arguments:
 
 Options:
   --set key=value         Set a field (repeatable for multiple fields).
+  --dry-run               Compute the merged draft locally and print the
+                          field diff (changes[]) without calling PATCH.
+                          Pairs with --set; on its own it's a no-op.
   --json                  Output structured JSON.
   --help                  Show this help.
 
@@ -292,6 +322,7 @@ Exit codes:
 Examples:
   localpulse drafts edit abc-123
   localpulse drafts edit abc-123 --set title="New Title"
+  localpulse drafts edit abc-123 --set title="New Title" --dry-run --json
   localpulse drafts edit abc-123 --set is_sold_out=true
   localpulse drafts edit abc-123 --set 'tags=["techno","house"]'
   localpulse drafts edit abc-123 --set status=failed --set error_message="manual"
@@ -347,7 +378,7 @@ Exit codes:
 
 Options:
   --check-links     Probe embed URLs against provider oEmbed endpoints. Adds
-                    network calls. Recommended before \`publish\`.
+                    network calls. Recommended before \`events publish\`.
   --poster <path>   Run the poster-content audit on this poster file offline.
   --json            Print a structured JSON report to stdout.
   --help            Show this help.
@@ -359,31 +390,75 @@ Examples:
   localpulse drafts lint event.json --poster poster.jpg
   localpulse drafts lint event.json --json | jq '.findings'
 `,
-  "drafts.delete": `Usage: localpulse drafts delete <draft_id>
+  "drafts.delete": `Usage: localpulse drafts delete [<draft_id>] [--status <s>] [--older-than <duration>] [--if-exists] [--dry-run]
 
-Delete an event draft by ID. Useful for clearing test drafts while
-iterating locally. Backed by DELETE /api/drafts/<id>.
+Delete an event draft by ID, or a batch matching --status / --older-than.
+
+Two modes:
+  Single  Pass a positional <draft_id>. Mutually exclusive with --status.
+  Batch   Pass --status <s> [--older-than <duration>]. Lists matching drafts
+          via the same server-side filter as \`drafts list --status\` and
+          deletes them one by one.
 
 Arguments:
-  draft_id      UUID of the draft to delete.
+  draft_id       UUID of the draft to delete (single mode).
 
 Options:
-  --json        Output structured JSON.
-  --help        Show this help.
+  --status <uploading|processing|ready|failed>
+                 Delete every draft matching this status.
+  --older-than <duration>
+                 Restrict the batch to drafts whose updated_at is older than
+                 the given duration. Examples: 1h, 24h, 7d, 30m.
+                 Requires --status.
+  --if-exists    Treat 'draft not found' as success
+                 (\`code: "draft_already_absent"\`, exit 0). Makes the
+                 delete idempotent.
+  --dry-run      Print the IDs that would be deleted (would_delete[])
+                 without calling DELETE. Pairs with --status / --older-than.
+  --json         Output structured JSON.
+  --quiet        One deleted ID per stdout line. Short form -q.
+  --help         Show this help.
 
 Exit codes:
-  0  deleted
-  1  usage error (missing draft_id)
+  0  deleted (or already absent under --if-exists)
+  1  usage error (missing target; conflicting arguments)
   2  authentication error (401/403)
   3  server error (5xx)
   4  pairing required (non-TTY, no credentials)
-  6  draft not found — the draft_id does not exist
+  6  draft not found — single-ID mode without --if-exists
 
 Examples:
   localpulse drafts delete 9c55138b-67bd-4e58-bbfe-42fd3624c645
-  localpulse drafts list --json | jq -r '.drafts[].id' | xargs -n1 localpulse drafts delete
+  localpulse drafts delete 9c55138b-67bd-4e58-bbfe-42fd3624c645 --if-exists
+  localpulse drafts delete --status failed --dry-run --json
+  localpulse drafts delete --status failed --older-than 24h
+  localpulse drafts list --quiet | xargs -n1 localpulse drafts delete
 `,
-  publish: `Usage: localpulse publish <event.json> <poster.jpg> [extra1] [extra2]
+  events: `Usage: localpulse events <publish|search|edit> [options]
+
+Subcommands:
+  publish  Publish an event to Local Pulse from event JSON + poster
+  search   Search upcoming events
+  edit     View and update published event fields
+
+Run \`localpulse events <subcommand> --help\` for subcommand details.
+
+Exit codes:
+  0  success
+  1  validation / usage / general error
+  2  authentication error (401/403)
+  3  server error (5xx)
+  4  pairing required (non-TTY, no credentials)
+  5  duplicate event — publish found an existing match; do not retry
+  6  event not found — edit targeted a missing poster_id
+
+Examples:
+  localpulse events publish event.json poster.jpg
+  localpulse events search "amsterdam"
+  localpulse events edit <poster_id>
+  localpulse events edit <poster_id> --set is_sold_out=true
+`,
+  "events.publish": `Usage: localpulse events publish <event.json> <poster.jpg> [extra1] [extra2]
 
 Publish an event to Local Pulse from a structured JSON file plus one or more
 media files. The event JSON maps 1:1 onto the rendered event page. Whatever
@@ -443,6 +518,8 @@ Options:
   --dry-run                               Validate and audit locally; no upload.
   --json                                  Print structured JSON to stdout
                                           instead of human text.
+  --quiet                                 Print just the published event URL.
+                                          Short form -q.
   --help                                  Show this help.
 
 Quality checklist (see \`localpulse drafts guide\` for the full charter):
@@ -486,13 +563,14 @@ Exit codes:
      use the returned URL or edit the existing event
 
 Examples:
-  localpulse publish event.json poster.jpg
-  localpulse publish event.json poster.jpg flyer.png clip.mp4
-  cat event.json | localpulse publish - poster.jpg
-  localpulse publish event.json poster.jpg --dry-run
-  localpulse publish event.json poster.jpg --json
+  localpulse events publish event.json poster.jpg
+  localpulse events publish event.json poster.jpg flyer.png clip.mp4
+  cat event.json | localpulse events publish - poster.jpg
+  localpulse events publish event.json poster.jpg --dry-run
+  localpulse events publish event.json poster.jpg --json
+  localpulse events publish event.json poster.jpg --quiet
 `,
-  search: `Usage: localpulse search <query> [options]
+  "events.search": `Usage: localpulse events search <query> [options]
 
 Search events on Local Pulse. Returns upcoming events by default.
 
@@ -505,6 +583,7 @@ Options:
   --tz <timezone>       IANA timezone (requires --date)
   --all                 Include past events
   --json                Output structured JSON
+  --quiet               One frontend URL per stdout line. Short form -q.
   --limit <n>           Results per page (1-25, default 10)
   --cursor <n>          Pagination offset
   --help                Show this help
@@ -517,14 +596,15 @@ Exit codes:
   4  pairing required (non-TTY, no credentials)
 
 Examples:
-  localpulse search "amsterdam"
-  localpulse search "techno" --city Amsterdam
-  localpulse search "festival" --date weekend --tz Europe/Amsterdam
-  localpulse search "amsterdam" --all
-  localpulse search "berlin" --json
-  localpulse search "amsterdam" --json | jq '.results[].frontend_url'
+  localpulse events search "amsterdam"
+  localpulse events search "techno" --city Amsterdam
+  localpulse events search "festival" --date weekend --tz Europe/Amsterdam
+  localpulse events search "amsterdam" --all
+  localpulse events search "berlin" --json
+  localpulse events search "amsterdam" --quiet
+  localpulse events search "amsterdam" --json | jq '.results[].frontend_url'
 `,
-  edit: `Usage: localpulse edit <poster_id> [options]
+  "events.edit": `Usage: localpulse events edit <poster_id> [options]
 
 View and update published event fields. Without --set, prints the current
 editable values. With --set, applies partial updates to the event.
@@ -533,11 +613,14 @@ Arguments:
   poster_id               Poster UUID of the published event
 
 View current fields:
-  localpulse edit <poster_id>              Show all editable fields
-  localpulse edit <poster_id> --json       Output as structured JSON
+  localpulse events edit <poster_id>          Show all editable fields
+  localpulse events edit <poster_id> --json   Output as structured JSON
 
 Update event fields:
   --set key=value         Set a field (repeatable for multiple fields)
+  --dry-run               Compute the merged event locally and print the
+                          field diff (changes[]) without calling PATCH.
+                          Pairs with --set; on its own it's a no-op.
   --json                  Output full updated event detail as JSON
 
   Values are auto-parsed: true/false → boolean, null → null,
@@ -560,26 +643,29 @@ Event fields:
 
 Examples:
   # View editable fields
-  localpulse edit abc-123
+  localpulse events edit abc-123
 
   # Update event title
-  localpulse edit abc-123 --set title="Updated Event Name"
+  localpulse events edit abc-123 --set title="Updated Event Name"
+
+  # Preview the diff before writing
+  localpulse events edit abc-123 --set title="X" --dry-run --json
 
   # Mark as sold out
-  localpulse edit abc-123 --set is_sold_out=true
+  localpulse events edit abc-123 --set is_sold_out=true
 
   # Update multiple fields
-  localpulse edit abc-123 --set title="New Name" --set is_cancelled=false
+  localpulse events edit abc-123 --set title="New Name" --set is_cancelled=false
 
   # Set tags (JSON array)
-  localpulse edit abc-123 --set 'tags=["techno","house"]'
+  localpulse events edit abc-123 --set 'tags=["techno","house"]'
 
   # Replace entities (atomic; one search-blob rebuild)
-  localpulse edit abc-123 --set 'entities=[{"name":"Iguana Death Cult","entity_type":"performer","links":[{"type":"spotify","url":"https://open.spotify.com/artist/3krOZK9c8q5QOdt9QSdEV8"}]}]'
+  localpulse events edit abc-123 --set 'entities=[{"name":"Iguana Death Cult","entity_type":"performer","links":[{"type":"spotify","url":"https://open.spotify.com/artist/3krOZK9c8q5QOdt9QSdEV8"}]}]'
 
   # JSON output for programmatic use
-  localpulse edit abc-123 --json
-  localpulse edit abc-123 --set title="X" --json
+  localpulse events edit abc-123 --json
+  localpulse events edit abc-123 --set title="X" --json
 
 Exit codes:
   0  success

@@ -21,11 +21,27 @@ const MUSIC_PROVIDERS_SLASHED = describeProvidersSlashed(
  * the matching HELP_TEXTS entry and vice versa.
  */
 
-export const PUBLISH_COMMAND: Command = {
-  id: "publish",
+export const EVENTS_PARENT_COMMAND: Command = {
+  id: "events",
+  label: "Events",
+  summary: "Publish, search, and edit events on Local Pulse",
+  usage: "localpulse events <publish|search|edit> [options]",
+  subcommands: ["events.publish", "events.search", "events.edit"],
+  examples: [
+    { command: "localpulse events publish event.json poster.jpg" },
+    { command: 'localpulse events search "amsterdam"' },
+    { command: "localpulse events edit <poster_id>" },
+    { command: "localpulse events edit <poster_id> --set is_sold_out=true" },
+  ],
+};
+
+export const EVENTS_PUBLISH_COMMAND: Command = {
+  id: "events.publish",
+  parentId: "events",
   label: "Publish",
+  navLabel: "Publish",
   summary: "Publish an event (audit-blocking; run `drafts lint` first)",
-  usage: "localpulse publish <event.json> <poster.jpg> [extra1] [extra2]",
+  usage: "localpulse events publish <event.json> <poster.jpg> [extra1] [extra2]",
   args: [
     {
       name: "event.json",
@@ -47,14 +63,20 @@ export const PUBLISH_COMMAND: Command = {
   flags: [
     { name: "--dry-run", description: "Validate and audit locally; no upload." },
     { name: "--json", description: "Print structured JSON to stdout instead of human text." },
+    {
+      name: "--quiet",
+      description:
+        "Print just the published event URL to stdout (one line). Short form: `-q`. JSON wins if both flags are passed.",
+    },
     { name: "--help", description: "Show this help." },
   ],
   examples: [
-    { command: "localpulse publish event.json poster.jpg" },
-    { command: "localpulse publish event.json poster.jpg flyer.png clip.mp4" },
-    { command: "cat event.json | localpulse publish - poster.jpg" },
-    { command: "localpulse publish event.json poster.jpg --dry-run" },
-    { command: "localpulse publish event.json poster.jpg --json" },
+    { command: "localpulse events publish event.json poster.jpg" },
+    { command: "localpulse events publish event.json poster.jpg flyer.png clip.mp4" },
+    { command: "cat event.json | localpulse events publish - poster.jpg" },
+    { command: "localpulse events publish event.json poster.jpg --dry-run" },
+    { command: "localpulse events publish event.json poster.jpg --json" },
+    { command: "localpulse events publish event.json poster.jpg --quiet" },
   ],
   modes: [
     {
@@ -111,12 +133,14 @@ export const DRAFTS_PARENT_COMMAND: Command = {
   examples: [
     { command: "localpulse drafts list" },
     { command: "localpulse drafts list --status failed" },
+    { command: "localpulse drafts list --quiet" },
     { command: "localpulse drafts guide" },
     { command: "localpulse drafts guide --section entities" },
     { command: "localpulse drafts lint event.json" },
     { command: "localpulse drafts create event.json poster.jpg" },
     { command: 'localpulse drafts edit abc-123 --set title="New Title"' },
     { command: "localpulse drafts delete abc-123" },
+    { command: "localpulse drafts delete --status failed --dry-run" },
   ],
 
 
@@ -137,11 +161,18 @@ export const DRAFTS_LIST_COMMAND: Command = {
       description: "Filter by status",
     },
     { name: "--json", description: "Output structured JSON" },
+    {
+      name: "--quiet",
+      description:
+        "Print one draft ID per line (no status, no URL). Short form: `-q`. Pipes cleanly into `xargs -n1 localpulse drafts delete`.",
+    },
     { name: "--help", description: "Show this help" },
   ],
   examples: [
     { command: "localpulse drafts list" },
     { command: "localpulse drafts list --status failed" },
+    { command: "localpulse drafts list --quiet" },
+    { command: "localpulse drafts list --status failed --quiet" },
     { command: "localpulse drafts list --json" },
     { command: "localpulse drafts list --json | jq '.counts'" },
   ],
@@ -175,12 +206,18 @@ export const DRAFTS_CREATE_COMMAND: Command = {
   flags: [
     { name: "--dry-run", description: "Validate and audit locally; no upload." },
     { name: "--json", description: "Print structured JSON to stdout instead of human text." },
+    {
+      name: "--quiet",
+      description:
+        "Print just the draft ID to stdout (one line). Short form: `-q`. Re-running with the same poster bytes is idempotent: a second invocation reuses the existing draft (`code:\"draft_reused\"`, `created_new:false`) instead of creating a duplicate.",
+    },
     { name: "--help", description: "Show this help." },
   ],
   examples: [
     { command: "localpulse drafts create event.json poster.jpg" },
     { command: "localpulse drafts create event.json poster.jpg --dry-run" },
     { command: "localpulse drafts create event.json poster.jpg --json" },
+    { command: "localpulse drafts create event.json poster.jpg --quiet" },
   ],
   auditBlocks: false,
   schemaRef: true,
@@ -215,6 +252,11 @@ export const DRAFTS_EDIT_COMMAND: Command = {
   ],
   flags: [
     { name: "--set", value: "key=value", description: "Set a field (repeatable for multiple fields)" },
+    {
+      name: "--dry-run",
+      description:
+        "Compute the merged draft locally and print the field diff (`changes[]`) without calling PATCH. Pairs with `--set`; on its own it's a no-op.",
+    },
     { name: "--json", description: "Output structured JSON" },
     { name: "--help", description: "Show this help" },
   ],
@@ -223,6 +265,10 @@ export const DRAFTS_EDIT_COMMAND: Command = {
     {
       label: "Update event_data fields",
       command: 'localpulse drafts edit abc-123 --set title="New Title"',
+    },
+    {
+      label: "Preview the diff before writing",
+      command: 'localpulse drafts edit abc-123 --set title="New Title" --dry-run --json',
     },
     {
       label: "Set tags (JSON array)",
@@ -320,32 +366,73 @@ export const DRAFTS_DELETE_COMMAND: Command = {
   parentId: "drafts",
   label: "Delete draft",
   navLabel: "Delete",
-  summary: "Delete a draft by ID (used for local iteration rollback)",
-  usage: "localpulse drafts delete <draft_id>",
+  summary: "Delete a draft by ID, or a batch matching --status / --older-than",
+  usage: "localpulse drafts delete [<draft_id>] [--status <s>] [--older-than <duration>] [--if-exists] [--dry-run]",
   args: [
     {
       name: "draft_id",
-      required: true,
-      description: "UUID of the draft to delete.",
+      description:
+        "UUID of the draft to delete. Mutually exclusive with `--status` / `--older-than` (use one or the other).",
     },
   ],
   flags: [
+    {
+      name: "--status",
+      value: "<uploading|processing|ready|failed>",
+      description:
+        "Delete every draft matching this status. Drafts are listed via the same server-side filter as `drafts list --status` and deleted one by one.",
+    },
+    {
+      name: "--older-than",
+      value: "<duration>",
+      description:
+        "Restrict the batch to drafts whose `updated_at` is older than the given duration. Examples: `1h`, `24h`, `7d`. Requires `--status`.",
+    },
+    {
+      name: "--if-exists",
+      description:
+        "Treat 'draft not found' as success (`code:\"draft_already_absent\"`, exit 0). Makes the delete idempotent.",
+    },
+    {
+      name: "--dry-run",
+      description:
+        "Print the IDs that would be deleted (`would_delete[]`) without calling DELETE. Pairs with `--status` / `--older-than`; on a single ID it just describes that one row.",
+    },
     { name: "--json", description: "Output structured JSON." },
+    {
+      name: "--quiet",
+      description:
+        "Print one deleted ID per line. Short form: `-q`. JSON wins if both flags are passed.",
+    },
     { name: "--help", description: "Show this help." },
   ],
   examples: [
     { command: "localpulse drafts delete 9c55138b-67bd-4e58-bbfe-42fd3624c645" },
     {
-      command: "localpulse drafts list --json | jq -r '.drafts[].id' | xargs -n1 localpulse drafts delete",
+      label: "Idempotent delete",
+      command: "localpulse drafts delete 9c55138b-67bd-4e58-bbfe-42fd3624c645 --if-exists",
+    },
+    {
+      label: "Preview a batch",
+      command: "localpulse drafts delete --status failed --dry-run --json",
+    },
+    {
+      label: "Drop every failed draft older than a day",
+      command: "localpulse drafts delete --status failed --older-than 24h",
+    },
+    {
+      command: "localpulse drafts list --quiet | xargs -n1 localpulse drafts delete --if-exists",
     },
   ],
 };
 
-export const SEARCH_COMMAND: Command = {
-  id: "search",
+export const EVENTS_SEARCH_COMMAND: Command = {
+  id: "events.search",
+  parentId: "events",
   label: "Search",
+  navLabel: "Search",
   summary: "Search upcoming events",
-  usage: "localpulse search <query> [options]",
+  usage: "localpulse events search <query> [options]",
   args: [
     { name: "query", required: true, description: "Free-text search query" },
   ],
@@ -359,49 +446,66 @@ export const SEARCH_COMMAND: Command = {
     { name: "--tz", value: "<timezone>", description: "IANA timezone (requires --date)" },
     { name: "--all", description: "Include past events" },
     { name: "--json", description: "Output structured JSON" },
+    {
+      name: "--quiet",
+      description:
+        "Print one frontend URL per stdout line (no titles, no separators). Short form: `-q`.",
+    },
     { name: "--limit", value: "<n>", description: "Results per page (1-25, default 10)" },
     { name: "--cursor", value: "<n>", description: "Pagination offset" },
     { name: "--help", description: "Show this help" },
   ],
   examples: [
-    { command: 'localpulse search "amsterdam"' },
-    { command: 'localpulse search "techno" --city Amsterdam' },
-    { command: 'localpulse search "festival" --date weekend --tz Europe/Amsterdam' },
-    { command: 'localpulse search "amsterdam" --all' },
-    { command: 'localpulse search "berlin" --json' },
-    { command: `localpulse search "amsterdam" --json | jq '.results[].frontend_url'` },
+    { command: 'localpulse events search "amsterdam"' },
+    { command: 'localpulse events search "techno" --city Amsterdam' },
+    { command: 'localpulse events search "festival" --date weekend --tz Europe/Amsterdam' },
+    { command: 'localpulse events search "amsterdam" --all' },
+    { command: 'localpulse events search "berlin" --json' },
+    { command: `localpulse events search "amsterdam" --quiet` },
+    { command: `localpulse events search "amsterdam" --json | jq '.results[].frontend_url'` },
   ],
 };
 
-export const EDIT_COMMAND: Command = {
-  id: "edit",
+export const EVENTS_EDIT_COMMAND: Command = {
+  id: "events.edit",
+  parentId: "events",
   label: "Edit",
+  navLabel: "Edit",
   summary: "View and update published event fields",
-  usage: "localpulse edit <poster_id> [options]",
+  usage: "localpulse events edit <poster_id> [options]",
   args: [
     { name: "poster_id", required: true, description: "Poster UUID of the published event" },
   ],
   flags: [
     { name: "--set", value: "key=value", description: "Set a field (repeatable for multiple fields)" },
+    {
+      name: "--dry-run",
+      description:
+        "Compute the merged event locally and print the field diff (`changes[]`) without calling PATCH. Pairs with `--set`; on its own it's a no-op.",
+    },
     { name: "--json", description: "Output structured JSON" },
     { name: "--help", description: "Show this help" },
   ],
   examples: [
-    { label: "View editable fields", command: "localpulse edit abc-123" },
-    { label: "Update event title", command: 'localpulse edit abc-123 --set title="Updated Event Name"' },
-    { label: "Mark as sold out", command: "localpulse edit abc-123 --set is_sold_out=true" },
+    { label: "View editable fields", command: "localpulse events edit abc-123" },
+    { label: "Update event title", command: 'localpulse events edit abc-123 --set title="Updated Event Name"' },
+    {
+      label: "Preview the diff before writing",
+      command: 'localpulse events edit abc-123 --set title="X" --dry-run --json',
+    },
+    { label: "Mark as sold out", command: "localpulse events edit abc-123 --set is_sold_out=true" },
     {
       label: "Update multiple fields",
-      command: 'localpulse edit abc-123 --set title="New Name" --set is_cancelled=false',
+      command: 'localpulse events edit abc-123 --set title="New Name" --set is_cancelled=false',
     },
-    { label: "Set tags (JSON array)", command: `localpulse edit abc-123 --set 'tags=["techno","house"]'` },
+    { label: "Set tags (JSON array)", command: `localpulse events edit abc-123 --set 'tags=["techno","house"]'` },
     {
       label: "Replace entities (atomic bulk-replace; one search-blob rebuild)",
       command:
-        'localpulse edit abc-123 --set \'entities=[{"name":"Artist","entity_type":"performer","links":[{"type":"spotify","url":"https://open.spotify.com/artist/..."}]}]\'',
+        'localpulse events edit abc-123 --set \'entities=[{"name":"Artist","entity_type":"performer","links":[{"type":"spotify","url":"https://open.spotify.com/artist/..."}]}]\'',
     },
-    { label: "JSON output for programmatic use", command: "localpulse edit abc-123 --json" },
-    { command: 'localpulse edit abc-123 --set title="X" --json' },
+    { label: "JSON output for programmatic use", command: "localpulse events edit abc-123 --json" },
+    { command: 'localpulse events edit abc-123 --set title="X" --json' },
   ],
   editableFieldsRef: true,
 };
@@ -531,19 +635,15 @@ export const ROOT_COMMAND: Command = {
   flags: GLOBAL_FLAGS,
   examples: [
     { command: "localpulse auth login --token <token>" },
-    { command: 'localpulse search "amsterdam"' },
-    { command: "localpulse publish event.json poster.jpg" },
+    { command: 'localpulse events search "amsterdam"' },
+    { command: "localpulse events publish event.json poster.jpg" },
     { command: "localpulse drafts create event.json poster.jpg" },
     { command: "localpulse drafts list" },
     { command: "localpulse drafts guide" },
     { command: "localpulse drafts lint event.json" },
     { command: "localpulse drafts edit <draft_id>" },
-    { command: "localpulse edit <poster_id>" },
+    { command: "localpulse events edit <poster_id>" },
   ],
-
-
-
-
 };
 
 /**
@@ -559,9 +659,7 @@ export const ROOT_COMMAND: Command = {
 export const TOP_LEVEL_COMMANDS: Command[] = [
   AUTH_PARENT_COMMAND,
   DRAFTS_PARENT_COMMAND,
-  PUBLISH_COMMAND,
-  SEARCH_COMMAND,
-  EDIT_COMMAND,
+  EVENTS_PARENT_COMMAND,
   CONFIG_PARENT_COMMAND,
 ];
 
@@ -578,9 +676,10 @@ export const COMMANDS: Command[] = [
   DRAFTS_GUIDE_COMMAND,
   DRAFTS_LINT_COMMAND,
   DRAFTS_DELETE_COMMAND,
-  PUBLISH_COMMAND,
-  SEARCH_COMMAND,
-  EDIT_COMMAND,
+  EVENTS_PARENT_COMMAND,
+  EVENTS_PUBLISH_COMMAND,
+  EVENTS_SEARCH_COMMAND,
+  EVENTS_EDIT_COMMAND,
   CONFIG_PARENT_COMMAND,
   CONFIG_SET_COMMAND,
   CONFIG_RESET_COMMAND,

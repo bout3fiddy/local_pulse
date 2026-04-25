@@ -3,16 +3,19 @@ import { stdout } from "node:process";
 import { CHARTER_MD, CHARTER_SECTIONS, extractCharterSection } from "../docs/charter-text";
 import { EXIT } from "../docs/flags";
 import {
+  computeFieldChanges,
+  formatDryRunValue,
   hasOption,
   parseSetFlags,
   readStringArrayOption,
   readStringOption,
   reportDraftNotFound,
   validateFlags,
+  type FieldChange,
   type ResolvedEnv,
   type parseArgv,
 } from "../lib/runtime";
-import { emitError, emitSchemaInvalid, type FailureEnvelope } from "../lib/emit";
+import { buildDryRunEnvelope, emitError, emitSchemaInvalid, type FailureEnvelope } from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/auth";
 import {
   CliApiError,
@@ -111,9 +114,37 @@ type DraftsLintNextAction =
   | { action: "fix_file"; path: string; reason: "read_error" | "parse_error" };
 
 type DraftsDeleteNextAction =
-  | { action: "ask_human"; reason: "id_unknown" }
+  | { action: "ask_human"; reason: "id_unknown" | "usage" }
   | { action: "retry"; retry_after_seconds?: number }
-  | { action: "fix_auth"; command: string };
+  | { action: "fix_auth"; command: string }
+  | { action: "skip"; reason: "already_absent" };
+
+type DeleteOptions = {
+  ifExists: boolean;
+  dryRun: boolean;
+  jsonOutput: boolean;
+  quietOutput: boolean;
+};
+
+const DURATION_PATTERN = /^(\d+)([smhd])$/;
+const DURATION_UNIT_MS: Record<string, number> = {
+  s: 1_000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
+
+function parseOlderThan(raw: string): number {
+  const match = DURATION_PATTERN.exec(raw.trim());
+  if (!match) {
+    throw new Error(
+      `\`--older-than\` must be a duration like \`1h\`, \`24h\`, \`7d\`, or \`30m\`. Got: \`${raw}\`.`,
+    );
+  }
+  const amount = Number(match[1]);
+  const unit = match[2]!;
+  return amount * DURATION_UNIT_MS[unit]!;
+}
 
 const VALID_DRAFT_STATUSES: ReadonlySet<string> = new Set<DraftStatus>(DRAFT_STATUSES);
 
@@ -163,6 +194,7 @@ async function runDraftsList(parsed: ReturnType<typeof parseArgv>, env: Resolved
   validateFlags(parsed, "drafts/list", "drafts list");
 
   const jsonOutput = hasOption(parsed, "json");
+  const quietOutput = !jsonOutput && hasOption(parsed, "quiet");
   const statusFilter = readStringOption(parsed, "status");
 
   if (statusFilter && !VALID_DRAFT_STATUSES.has(statusFilter)) {
@@ -181,6 +213,13 @@ async function runDraftsList(parsed: ReturnType<typeof parseArgv>, env: Resolved
     stdout.write(
       `${JSON.stringify({ status: "success", code: "drafts_listed", total: drafts.length, counts, drafts }, null, 2)}\n`,
     );
+    return;
+  }
+
+  if (quietOutput) {
+    for (const draft of drafts) {
+      stdout.write(`${draft.id}\n`);
+    }
     return;
   }
 
@@ -213,15 +252,21 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
   if (!result) return;
 
   const jsonOutput = hasOption(parsed, "json");
+  const quietOutput = !jsonOutput && hasOption(parsed, "quiet");
   const baseUrl = toFrontendBaseUrl(result.apiUrl);
   const summary = buildSummaryCard(result.eventData, result.findings);
+  // Backend dedupe via `(user_email, primary_poster_sha256)` partial
+  // unique index — `collided` means we reused, not created.
+  const code = result.collided ? "draft_reused" : "draft_created";
+  const createdNew = !result.collided;
 
   if (jsonOutput) {
     const auditSummary = buildAuditSummary({ findings: result.findings });
     stdout.write(
       `${JSON.stringify({
         status: "success",
-        code: "draft_created",
+        code,
+        created_new: createdNew,
         draft_id: result.draftId,
         draft_status: "ready",
         edit_url: `${baseUrl}/publish/edit/${result.draftId}`,
@@ -231,12 +276,20 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
         check_warnings: result.checkWarnings,
       })}\n`,
     );
-  } else {
-    stdout.write(`Draft created: ${result.draftId}\n`);
-    stdout.write(`Status: ready (not published)\n`);
-    stdout.write(`Edit:   ${baseUrl}/publish/edit/${result.draftId}\n`);
-    stdout.write(formatSummaryCard(summary));
+    return;
   }
+  if (quietOutput) {
+    stdout.write(`${result.draftId}\n`);
+    return;
+  }
+  stdout.write(
+    result.collided
+      ? `Draft reused: ${result.draftId} (existing match by poster hash)\n`
+      : `Draft created: ${result.draftId}\n`,
+  );
+  stdout.write(`Status: ready (not published)\n`);
+  stdout.write(`Edit:   ${baseUrl}/publish/edit/${result.draftId}\n`);
+  stdout.write(formatSummaryCard(summary));
 }
 
 function runDraftsGuide(parsed: ReturnType<typeof parseArgv>): void {
@@ -444,39 +497,93 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
   }
   validateFlags(parsed, "drafts/delete", "drafts delete");
 
-  const draftId = parsed.positionals[0];
-  if (!draftId?.trim()) {
-    throw new Error("Usage: localpulse drafts delete <draft_id>");
+  const draftId = parsed.positionals[0]?.trim() || undefined;
+  const statusFilter = readStringOption(parsed, "status");
+  const olderThanRaw = readStringOption(parsed, "older-than");
+  const ifExists = hasOption(parsed, "if-exists");
+  const dryRun = hasOption(parsed, "dry-run");
+  const jsonOutput = hasOption(parsed, "json");
+  const quietOutput = !jsonOutput && hasOption(parsed, "quiet");
+
+  if (draftId && statusFilter) {
+    throw new Error(
+      "Pass either <draft_id> or `--status <s>`, not both. The positional ID names a specific draft; `--status` selects a batch.",
+    );
+  }
+  if (olderThanRaw && !statusFilter) {
+    throw new Error(
+      "`--older-than` requires `--status`. Combine them, e.g. `localpulse drafts delete --status failed --older-than 24h`.",
+    );
+  }
+  if (!draftId && !statusFilter) {
+    throw new Error(
+      "Usage: localpulse drafts delete <draft_id> | --status <uploading|processing|ready|failed> [--older-than <duration>] [--if-exists] [--dry-run]",
+    );
+  }
+  if (statusFilter && !VALID_DRAFT_STATUSES.has(statusFilter)) {
+    const allowed = DRAFT_STATUSES.map((s) => `\`${s}\``).join(", ");
+    throw new Error(`\`--status\` must be one of: ${allowed}.`);
   }
 
-  const jsonOutput = hasOption(parsed, "json");
   const apiUrl = env.api_url;
   const token = await ensureAuthenticatedToken(env, parsed);
+
+  if (statusFilter) {
+    await runDraftsBatchDelete(apiUrl, token, {
+      status: statusFilter as DraftStatus,
+      olderThanRaw,
+      ifExists,
+      dryRun,
+      jsonOutput,
+      quietOutput,
+    });
+    return;
+  }
+
+  await runDraftsSingleDelete(apiUrl, token, draftId!, {
+    ifExists,
+    dryRun,
+    jsonOutput,
+    quietOutput,
+  });
+}
+
+async function runDraftsSingleDelete(
+  apiUrl: string,
+  token: string,
+  draftId: string,
+  opts: DeleteOptions,
+): Promise<void> {
+  const { ifExists, dryRun, jsonOutput, quietOutput } = opts;
+
+  if (dryRun) {
+    if (jsonOutput) {
+      stdout.write(
+        `${JSON.stringify(
+          buildDryRunEnvelope("drafts.delete", { would_delete: [{ id: draftId }] }),
+        )}\n`,
+      );
+    } else if (quietOutput) {
+      stdout.write(`${draftId}\n`);
+    } else {
+      stdout.write(`Dry run — would delete draft ${draftId}.\n`);
+    }
+    return;
+  }
 
   try {
     await deleteDraft(apiUrl, token, draftId);
   } catch (err) {
     if (err instanceof CliApiError) {
       if (err.httpStatus === 404) {
+        if (ifExists) {
+          emitDraftAlreadyAbsent(draftId, { jsonOutput, quietOutput });
+          return;
+        }
         reportDraftNotFound(draftId, { jsonOutput });
         return;
       }
-      const message = `Delete failed (status ${err.httpStatus}): ${err.message}`;
-      const isServer = err.httpStatus >= 500;
-      const exitCode = isServer ? EXIT.server : EXIT.general;
-      const next_action: DraftsDeleteNextAction = isServer
-        ? { action: "retry", retry_after_seconds: 30 }
-        : { action: "ask_human", reason: "id_unknown" };
-      const envelope: FailureEnvelope = {
-        status: "failure",
-        code: isServer ? "server_error_5xx" : "api_error_other",
-        message,
-        next_action,
-        exit_code: exitCode,
-        http_status: err.httpStatus,
-        draft_id: draftId,
-      };
-      emitError(envelope, { jsonOutput });
+      emitDeleteApiError(err, draftId, jsonOutput);
       return;
     }
     throw err;
@@ -486,9 +593,145 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
     stdout.write(
       `${JSON.stringify({ status: "success", code: "draft_deleted", deleted: draftId, api_url: apiUrl })}\n`,
     );
+  } else if (quietOutput) {
+    stdout.write(`${draftId}\n`);
   } else {
     stdout.write(`Deleted draft ${draftId}.\n`);
   }
+}
+
+async function runDraftsBatchDelete(
+  apiUrl: string,
+  token: string,
+  opts: DeleteOptions & { status: DraftStatus; olderThanRaw?: string },
+): Promise<void> {
+  const { status, olderThanRaw, ifExists, dryRun, jsonOutput, quietOutput } = opts;
+  const olderThanMs = olderThanRaw ? parseOlderThan(olderThanRaw) : null;
+  const cutoff = olderThanMs !== null ? Date.now() - olderThanMs : null;
+
+  const candidates = await fetchDrafts(apiUrl, token, status);
+  const selected = cutoff === null
+    ? candidates
+    : candidates.filter((d) => Date.parse(d.updated_at) <= cutoff);
+
+  const targets = selected.map((d) => ({
+    id: d.id,
+    status: d.status,
+    title: d.metadata?.event_title ?? null,
+    updated_at: d.updated_at,
+  }));
+
+  if (dryRun) {
+    if (jsonOutput) {
+      stdout.write(
+        `${JSON.stringify(
+          buildDryRunEnvelope("drafts.delete", {
+            selector: { status, ...(olderThanRaw ? { older_than: olderThanRaw } : {}) },
+            would_delete: targets,
+          }),
+        )}\n`,
+      );
+    } else if (quietOutput) {
+      for (const t of targets) stdout.write(`${t.id}\n`);
+    } else {
+      stdout.write(
+        `Dry run — would delete ${targets.length} draft${targets.length === 1 ? "" : "s"} matching status=${status}${olderThanRaw ? `, older-than=${olderThanRaw}` : ""}.\n`,
+      );
+      for (const t of targets) {
+        stdout.write(`  ${t.id}  ${t.updated_at}  ${t.title ? `"${t.title}"` : ""}\n`);
+      }
+    }
+    return;
+  }
+
+  const deleted: string[] = [];
+  const skipped: Array<{ id: string; reason: "already_absent" }> = [];
+  for (const target of targets) {
+    try {
+      await deleteDraft(apiUrl, token, target.id);
+      deleted.push(target.id);
+    } catch (err) {
+      if (err instanceof CliApiError && err.httpStatus === 404 && ifExists) {
+        skipped.push({ id: target.id, reason: "already_absent" });
+        continue;
+      }
+      if (err instanceof CliApiError && err.httpStatus === 404) {
+        reportDraftNotFound(target.id, { jsonOutput });
+        return;
+      }
+      if (err instanceof CliApiError) {
+        emitDeleteApiError(err, target.id, jsonOutput);
+        return;
+      }
+      throw err;
+    }
+  }
+
+  if (jsonOutput) {
+    stdout.write(
+      `${JSON.stringify({
+        status: "success",
+        code: "drafts_batch_deleted",
+        selector: { status, ...(olderThanRaw ? { older_than: olderThanRaw } : {}) },
+        deleted,
+        skipped,
+        deleted_count: deleted.length,
+        skipped_count: skipped.length,
+      })}\n`,
+    );
+    return;
+  }
+  if (quietOutput) {
+    for (const id of deleted) stdout.write(`${id}\n`);
+    return;
+  }
+  stdout.write(
+    `Deleted ${deleted.length} draft${deleted.length === 1 ? "" : "s"} matching status=${status}${olderThanRaw ? `, older-than=${olderThanRaw}` : ""}.\n`,
+  );
+  if (skipped.length > 0) {
+    stdout.write(`Skipped ${skipped.length} (already absent).\n`);
+  }
+}
+
+function emitDraftAlreadyAbsent(
+  draftId: string,
+  opts: Pick<DeleteOptions, "jsonOutput" | "quietOutput">,
+): void {
+  const { jsonOutput, quietOutput } = opts;
+  if (jsonOutput) {
+    stdout.write(
+      `${JSON.stringify({
+        status: "success",
+        code: "draft_already_absent",
+        draft_id: draftId,
+        next_action: { action: "skip", reason: "already_absent" },
+      })}\n`,
+    );
+    return;
+  }
+  if (quietOutput) {
+    stdout.write(`${draftId}\n`);
+    return;
+  }
+  stdout.write(`Draft ${draftId} already absent (no-op).\n`);
+}
+
+function emitDeleteApiError(err: CliApiError, draftId: string, jsonOutput: boolean): void {
+  const isServer = err.httpStatus >= 500;
+  const exitCode = isServer ? EXIT.server : EXIT.general;
+  const next_action: DraftsDeleteNextAction = isServer
+    ? { action: "retry", retry_after_seconds: 30 }
+    : { action: "ask_human", reason: "id_unknown" };
+  const envelope: FailureEnvelope = {
+    status: "failure",
+    code: isServer ? "server_error_5xx" : "api_error_other",
+    message: `Delete failed (status ${err.httpStatus}): ${err.message}`,
+    next_action,
+    exit_code: exitCode,
+    http_status: err.httpStatus,
+    draft_id: draftId,
+  };
+  emitError(envelope, { jsonOutput });
 }
 
 // Derived from the Zod schemas so the allowlists can't drift.
@@ -536,6 +779,7 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
   }
 
   const jsonOutput = hasOption(parsed, "json");
+  const dryRun = hasOption(parsed, "dry-run");
   const apiUrl = env.api_url;
   const token = await ensureAuthenticatedToken(env, parsed);
 
@@ -559,10 +803,18 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
 
     const body: Record<string, unknown> = { ...topLevel };
     let mergedEventData: EventDraftData | null = null;
+    // Fetch the draft only when something actually needs it: the merge
+    // path needs the current `event_data` to compose the patch body, and
+    // the dry-run path needs the current top-level + event_data state to
+    // build the diff. A pure top-level update without `--dry-run` writes
+    // straight through.
+    let draftBefore: Draft | null = null;
+    if (Object.keys(eventDataOverrides).length > 0 || dryRun) {
+      draftBefore = await fetchDraft(apiUrl, token, draftId);
+    }
 
-    if (Object.keys(eventDataOverrides).length > 0) {
-      const draft = await fetchDraft(apiUrl, token, draftId);
-      const raw = (draft.event_data ?? {}) as Record<string, unknown>;
+    if (Object.keys(eventDataOverrides).length > 0 && draftBefore) {
+      const raw = (draftBefore.event_data ?? {}) as Record<string, unknown>;
       const current = filterKnownEventDataKeys(raw);
       const merged = { ...current, ...eventDataOverrides };
       body.event_data = merged;
@@ -570,6 +822,17 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
       // skip the client-side audit/summary rather than audit an invalid shape.
       const validation = validateEventDraftData(merged);
       mergedEventData = validation.ok ? validation.data! : null;
+    }
+
+    if (dryRun) {
+      reportDryRunEdit({
+        draftBefore,
+        topLevel,
+        eventDataOverrides,
+        mergedEventData,
+        jsonOutput,
+      });
+      return;
     }
 
     const patched = await patchDraft(apiUrl, token, draftId, body);
@@ -669,4 +932,52 @@ function printDraftListItem(draft: DraftListItem, baseUrl: string): void {
     stdout.write(`  Error: ${draft.error_message}\n`);
   }
   stdout.write(`  ${baseUrl}/publish/edit/${draft.id}\n`);
+}
+
+function reportDryRunEdit(args: {
+  draftBefore: Draft | null;
+  topLevel: Partial<DraftInput>;
+  eventDataOverrides: Partial<EventDraftData>;
+  mergedEventData: EventDraftData | null;
+  jsonOutput: boolean;
+}): void {
+  const { draftBefore, topLevel, eventDataOverrides, mergedEventData, jsonOutput } = args;
+  const currentTop = (draftBefore ?? {}) as unknown as Record<string, unknown>;
+  const currentEventData =
+    draftBefore?.event_data
+      ? filterKnownEventDataKeys(draftBefore.event_data as Record<string, unknown>)
+      : {};
+  const topChanges = computeFieldChanges(currentTop, topLevel as Record<string, unknown>);
+  const eventChanges = computeFieldChanges(
+    currentEventData,
+    eventDataOverrides as Record<string, unknown>,
+  );
+  const changes: FieldChange[] = [...topChanges, ...eventChanges];
+
+  const auditFindings: AuditFinding[] = mergedEventData
+    ? auditEventDraftData(mergedEventData).findings
+    : [];
+
+  if (jsonOutput) {
+    stdout.write(
+      `${JSON.stringify(
+        buildDryRunEnvelope("draft", {
+          changes,
+          audit: buildEditAuditSummary(mergedEventData, auditFindings),
+        }),
+      )}\n`,
+    );
+    return;
+  }
+
+  stdout.write(`Dry run — would update draft ${draftBefore?.id ?? "(unknown)"}.\n`);
+  for (const change of changes) {
+    const marker = change.changed ? "*" : " ";
+    stdout.write(
+      `  ${marker} ${change.field}: ${formatDryRunValue(change.before)} -> ${formatDryRunValue(change.after)}\n`,
+    );
+  }
+  if (auditFindings.length > 0) {
+    process.stderr.write(formatAuditFindings(auditFindings));
+  }
 }

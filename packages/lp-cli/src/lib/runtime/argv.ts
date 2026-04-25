@@ -23,6 +23,11 @@ export function parseArgv(argv: string[]): ParsedArgv {
       continue;
     }
 
+    if (token === "-q") {
+      appendOption(options, "quiet", true);
+      continue;
+    }
+
     if (!token.startsWith("--")) {
       positionals.push(token);
       continue;

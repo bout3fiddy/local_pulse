@@ -88,18 +88,29 @@ const MINIMAL_EVENT_PAYLOAD = {
 // ---------------------------------------------------------------------------
 
 describe("localpulse", () => {
-  it("shows root help with publish, drafts list, drafts create", () => {
+  it("shows root help with events publish, drafts list, drafts create", () => {
     const { exitCode, stdout } = runCli("--help");
     expect(exitCode).toBe(0);
-    expect(stdout).toContain("publish");
+    expect(stdout).toContain("events publish");
+    expect(stdout).toContain("events search");
+    expect(stdout).toContain("events edit");
     expect(stdout).toContain("drafts list");
     expect(stdout).toContain("drafts create");
-    expect(stdout).toContain("search");
     expect(stdout).toContain("auth");
     expect(stdout).toContain("--json");
+    expect(stdout).toContain("--quiet");
     expect(stdout).toContain("Quick start:");
     // ingest must be gone:
     expect(stdout).not.toContain("ingest");
+  });
+
+  it("rejects legacy root verbs publish/search/edit with a redirect to events <verb>", () => {
+    for (const legacy of ["publish", "search", "edit"]) {
+      const { exitCode, stderr } = runCli(legacy);
+      expect(exitCode).toBe(1);
+      expect(stderr).toContain("moved under `events`");
+      expect(stderr).toContain(`events ${legacy}`);
+    }
   });
 
   it("shows version", () => {
@@ -113,7 +124,7 @@ describe("localpulse", () => {
   // ---------------------------------------------------------------------------
 
   it("shows publish help with --dry-run, --json, and no dismiss / reuse flags (WP-05)", () => {
-    const { exitCode, stdout } = runCli("publish", "--help");
+    const { exitCode, stdout } = runCli("events", "publish", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("event.json");
     expect(stdout).toContain("poster.jpg");
@@ -132,14 +143,14 @@ describe("localpulse", () => {
   });
 
   it("requires both event JSON and a poster file for publish", () => {
-    const { exitCode, stderr } = runCli("publish", "event.json");
+    const { exitCode, stderr } = runCli("events", "publish", "event.json");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Usage:");
   });
 
   it("dry-runs a valid event JSON via publish", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
-    const { exitCode, stdout } = runCli("publish", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
+    const { exitCode, stdout } = runCli("events", "publish", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Dry run passed");
     expect(stdout).toContain("Title:  Omar Souleyman");
@@ -149,6 +160,7 @@ describe("localpulse", () => {
   it("outputs structured dry-run JSON for publish", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
     const { exitCode, stdout } = runCli(
+      "events",
       "publish",
       eventFile,
       "test-fixtures/posters/good-poster.jpg",
@@ -166,7 +178,7 @@ describe("localpulse", () => {
 
   it("rejects an invalid event JSON before any upload", async () => {
     const eventFile = await writeEventJson({ title: "missing venue" });
-    const { exitCode, stderr } = runCli("publish", eventFile, "test-fixtures/posters/good-poster.jpg");
+    const { exitCode, stderr } = runCli("events", "publish", eventFile, "test-fixtures/posters/good-poster.jpg");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("failed validation");
   });
@@ -174,6 +186,7 @@ describe("localpulse", () => {
   it("publish --json on an invalid event JSON emits schema_invalid envelope to stdout, exit 1", async () => {
     const eventFile = await writeEventJson({ title: "missing venue" });
     const { exitCode, stdout, stderr } = runCli(
+      "events",
       "publish",
       eventFile,
       "test-fixtures/posters/good-poster.jpg",
@@ -197,6 +210,7 @@ describe("localpulse", () => {
   it("publish --json blocked by audit emits audit_blocking envelope, exit 1", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
     const { exitCode, stdout, stderr } = runCli(
+      "events",
       "publish",
       eventFile,
       "test-fixtures/posters/good-poster.jpg",
@@ -221,7 +235,7 @@ describe("localpulse", () => {
 
   it("publish blocks on audit failure and points at the declarative is_music_event fix", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
-    const { exitCode, stderr } = runCli("publish", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
+    const { exitCode, stderr } = runCli("events", "publish", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Audit:");
     // Remedy text in the blocking message names the declarative fix
@@ -258,7 +272,7 @@ describe("localpulse", () => {
   const removedDismissFlagCases = [
     {
       label: "publish --dismiss-embeds-warning",
-      command: ["publish"],
+      command: ["events", "publish"],
       flag: "--dismiss-embeds-warning=No canonical artist socials on the venue page",
       expected: "--dismiss-embeds-warning has been removed",
     },
@@ -300,6 +314,7 @@ describe("localpulse", () => {
     };
     const musicFile = await writeEventJson(musicNoEmbed);
     const blocked = runCli(
+      "events",
       "publish",
       musicFile,
       "test-fixtures/posters/good-poster.jpg",
@@ -314,6 +329,7 @@ describe("localpulse", () => {
     const nonMusic = { ...musicNoEmbed, is_music_event: false };
     const nonMusicFile = await writeEventJson(nonMusic);
     const cleared = runCli(
+      "events",
       "publish",
       nonMusicFile,
       "test-fixtures/posters/good-poster.jpg",
@@ -375,7 +391,7 @@ describe("localpulse", () => {
   // ---------------------------------------------------------------------------
 
   it("shows search help with --date, --all, --json, and examples", () => {
-    const { exitCode, stdout } = runCli("search", "--help");
+    const { exitCode, stdout } = runCli("events", "search", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("--date");
     expect(stdout).toContain("--city");
@@ -441,7 +457,7 @@ describe("localpulse", () => {
   });
 
   it("publish --help contains the Quality checklist and points at drafts lint", () => {
-    const { exitCode, stdout } = runCli("publish", "--help");
+    const { exitCode, stdout } = runCli("events", "publish", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Quality checklist");
     expect(stdout).toContain("localpulse drafts lint");
@@ -449,7 +465,7 @@ describe("localpulse", () => {
     expect(stdout).toContain("Any finding blocks");
   });
 
-  it("root --help publish line mentions audit-blocking", () => {
+  it("root --help events publish line mentions audit-blocking", () => {
     const { exitCode, stdout } = runCli("--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("audit-blocking");
@@ -532,6 +548,7 @@ describe("localpulse", () => {
   it("publish --json hard-blocks on a known-placeholder poster (poster_slop envelope)", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
     const { exitCode, stdout, stderr } = runCli(
+      "events",
       "publish",
       eventFile,
       "test-fixtures/posters/tiny-grayscale.jpg",
@@ -561,6 +578,7 @@ describe("localpulse", () => {
   it("publish --json on a 400×600 poster reports dimension_floor", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
     const { exitCode, stdout } = runCli(
+      "events",
       "publish",
       eventFile,
       "test-fixtures/posters/small-grayscale.jpg",
@@ -577,6 +595,7 @@ describe("localpulse", () => {
   it("publish dry-run on a good poster does not block on poster content", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
     const { exitCode, stdout } = runCli(
+      "events",
       "publish",
       eventFile,
       "test-fixtures/posters/good-poster.jpg",
@@ -632,6 +651,7 @@ describe("localpulse", () => {
   it("--reuse-poster is rejected as a removed flag (WP-05)", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
     const { exitCode, stderr } = runCli(
+      "events",
       "publish",
       eventFile,
       "test-fixtures/posters/good-poster.jpg",
@@ -742,7 +762,7 @@ describe("localpulse", () => {
   });
 
   it("requires a query for search", () => {
-    const { exitCode, stderr } = runCli("search");
+    const { exitCode, stderr } = runCli("events", "search");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Search query is required");
   });
@@ -751,7 +771,7 @@ describe("localpulse", () => {
   // (`localpulse search foo --bogus`) silently no-ops instead of
   // surfacing the mistake.
   it("rejects unknown flags on `search` with the accepted-list", () => {
-    const { exitCode, stderr } = runCli("search", "foo", "--bogus");
+    const { exitCode, stderr } = runCli("events", "search", "foo", "--bogus");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Unknown flag");
     expect(stderr).toContain("--bogus");
@@ -760,6 +780,7 @@ describe("localpulse", () => {
 
   it("rejects unknown flags on `publish`", () => {
     const { exitCode, stderr } = runCli(
+      "events",
       "publish",
       "test-fixtures/event.json",
       "test-fixtures/posters/good-poster.jpg",
@@ -772,7 +793,7 @@ describe("localpulse", () => {
   });
 
   it("rejects flags placed before the command with a helpful pointer", () => {
-    const { exitCode, stderr } = runCli("--json", "search", "foo");
+    const { exitCode, stderr } = runCli("--json", "events", "search", "foo");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Unknown command: --json");
     expect(stderr).toContain("Flags must follow the command name");

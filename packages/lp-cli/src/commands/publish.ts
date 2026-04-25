@@ -35,10 +35,10 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
     stdout.write(publishHelp());
     return;
   }
-  validateFlags(parsed, "publish", "publish");
+  validateFlags(parsed, "events/publish", "events publish");
 
   const result = await runCreateAndUpload(parsed, env, {
-    commandName: "publish",
+    commandName: "events publish",
     auditBlocks: true,
   });
   if (!result) return;
@@ -75,9 +75,14 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
     };
     stdout.write(`${JSON.stringify(envelope)}\n`);
   } else {
-    stdout.write(`Published: ${publishResult.poster_id}\n`);
     const baseUrl = toFrontendBaseUrl(result.apiUrl);
-    stdout.write(`Event: ${baseUrl}${publishResult.event_url}\n`);
+    const fullEventUrl = `${baseUrl}${publishResult.event_url}`;
+    if (hasOption(parsed, "quiet")) {
+      stdout.write(`${fullEventUrl}\n`);
+      return;
+    }
+    stdout.write(`Published: ${publishResult.poster_id}\n`);
+    stdout.write(`Event: ${fullEventUrl}\n`);
     if (publishResult.is_duplicate) {
       stdout.write("(Duplicate of an existing event — server returned the canonical URL.)\n");
     }

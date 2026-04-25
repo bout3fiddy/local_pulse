@@ -15,10 +15,13 @@
 export type SuccessCode =
   | "published"
   | "draft_created"
+  | "draft_reused"
   | "draft_read"
   | "draft_edited"
   | "draft_deleted"
+  | "draft_already_absent"
   | "drafts_listed"
+  | "drafts_batch_deleted"
   | "lint_clean"
   | "lint_findings"
   | "edit_read"
@@ -31,6 +34,15 @@ export type SuccessCode =
   | "config_updated"
   | "config_reset"
   | "dry_run_valid";
+
+/**
+ * Discriminator on `code: "dry_run_valid"` envelopes. `"draft"` and
+ * `"event"` carry `changes[]` from the edit dry-run; `"drafts.delete"`
+ * carries `would_delete[]`. `"drafts.create"` is the publish/create
+ * pre-upload validation envelope (richer payload — `audit`,
+ * `publishable`, `title`, etc.).
+ */
+export type DryRunTarget = "draft" | "event" | "drafts.delete" | "drafts.create";
 
 export type FailureCode =
   | "schema_invalid"

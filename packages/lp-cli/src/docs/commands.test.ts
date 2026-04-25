@@ -10,8 +10,9 @@ import {
   commandsSupportingJson,
   CONFIG_PARENT_COMMAND,
   DRAFTS_PARENT_COMMAND,
+  EVENTS_PARENT_COMMAND,
+  EVENTS_PUBLISH_COMMAND,
   maybeCommandById,
-  PUBLISH_COMMAND,
   TOP_LEVEL_COMMANDS,
 } from "./commands";
 import { EXIT_CODES, GLOBAL_FLAGS } from "./flags";
@@ -67,6 +68,12 @@ describe("COMMANDS registry", () => {
   test("commandById throws for unknown id", () => {
     expect(() => commandById("nonexistent")).toThrow();
   });
+
+  test("legacy root verbs (publish/search/edit) are not registered as top-level ids", () => {
+    expect(maybeCommandById("publish")).toBeUndefined();
+    expect(maybeCommandById("search")).toBeUndefined();
+    expect(maybeCommandById("edit")).toBeUndefined();
+  });
 });
 
 describe("flag drift guards", () => {
@@ -120,18 +127,18 @@ describe("onboarding order", () => {
     const firstWord = commandLines
       .map((l) => l.trim().split(/\s+/)[0])
       .filter((w) => w && w.length > 0);
-    // Onboarding order: publish → drafts list/create/edit/guide/lint/delete → search → edit → auth → config
+    // Onboarding order: auth → drafts list/create/edit/guide/lint/delete → events publish/search/edit → config
     expect(firstWord).toEqual([
-      "publish",
-      "drafts",
-      "drafts",
-      "drafts",
-      "drafts",
-      "drafts",
-      "drafts",
-      "search",
-      "edit",
       "auth",
+      "drafts",
+      "drafts",
+      "drafts",
+      "drafts",
+      "drafts",
+      "drafts",
+      "events",
+      "events",
+      "events",
       "config",
     ]);
   });
@@ -194,16 +201,16 @@ describe("JSON output coverage", () => {
   test("every command that supports --json is discoverable via commandsSupportingJson()", () => {
     const ids = new Set(commandsSupportingJson().map((c) => c.id));
     // Every command we ship today advertises --json in its flags (except the
-    // pure parent dispatchers `drafts` and `auth`, which list --json via their
-    // subcommands, and ROOT which lists it as a global).
-    expect(ids.has("publish")).toBe(true);
+    // pure parent dispatchers `drafts` / `events` / `auth`, which list --json
+    // via their subcommands, and ROOT which lists it as a global).
+    expect(ids.has("events.publish")).toBe(true);
+    expect(ids.has("events.search")).toBe(true);
+    expect(ids.has("events.edit")).toBe(true);
     expect(ids.has("drafts.list")).toBe(true);
     expect(ids.has("drafts.create")).toBe(true);
     expect(ids.has("drafts.edit")).toBe(true);
     expect(ids.has("drafts.lint")).toBe(true);
     expect(ids.has("drafts.delete")).toBe(true);
-    expect(ids.has("search")).toBe(true);
-    expect(ids.has("edit")).toBe(true);
     expect(ids.has("auth.login")).toBe(true);
     expect(ids.has("auth.status")).toBe(true);
     expect(ids.has("auth.logout")).toBe(true);
@@ -212,11 +219,19 @@ describe("JSON output coverage", () => {
 });
 
 describe("key command shape", () => {
-  test("PUBLISH_COMMAND declares audit-blocking and schema+audit refs", () => {
-    expect(PUBLISH_COMMAND.auditBlocks).toBe(true);
-    expect(PUBLISH_COMMAND.schemaRef).toBe(true);
-    expect(PUBLISH_COMMAND.auditRef).toBe(true);
-    expect(PUBLISH_COMMAND.charterRef).toBe(true);
+  test("EVENTS_PUBLISH_COMMAND declares audit-blocking and schema+audit refs", () => {
+    expect(EVENTS_PUBLISH_COMMAND.auditBlocks).toBe(true);
+    expect(EVENTS_PUBLISH_COMMAND.schemaRef).toBe(true);
+    expect(EVENTS_PUBLISH_COMMAND.auditRef).toBe(true);
+    expect(EVENTS_PUBLISH_COMMAND.charterRef).toBe(true);
+  });
+
+  test("EVENTS_PARENT_COMMAND.subcommands covers publish/search/edit", () => {
+    expect(EVENTS_PARENT_COMMAND.subcommands).toEqual([
+      "events.publish",
+      "events.search",
+      "events.edit",
+    ]);
   });
 
   test("DRAFTS_PARENT_COMMAND.subcommands covers list/create/edit/guide/lint/delete", () => {

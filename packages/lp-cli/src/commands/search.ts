@@ -19,11 +19,11 @@ export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: Resol
     stdout.write(searchHelp());
     return;
   }
-  validateFlags(parsed, "search", "search");
+  validateFlags(parsed, "events/search", "events search");
 
   const query = parsed.positionals.join(" ").trim();
   if (!query) {
-    throw new Error("Search query is required.\n  localpulse search \"amsterdam\"\n  localpulse search --help");
+    throw new Error("Search query is required.\n  localpulse events search \"amsterdam\"\n  localpulse events search --help");
   }
 
   const jsonOutput = hasOption(parsed, "json");
@@ -47,6 +47,14 @@ export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: Resol
     return;
   }
 
+  const quietOutput = hasOption(parsed, "quiet");
+  if (quietOutput) {
+    for (const card of result.results) {
+      stdout.write(`${card.frontend_url}\n`);
+    }
+    return;
+  }
+
   if (result.results.length === 0) {
     stdout.write("No events found.\n");
     return;
@@ -57,7 +65,7 @@ export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: Resol
   }
 
   if (result.next_cursor !== null) {
-    stdout.write(`\n(more results: localpulse search "${query}" --cursor ${result.next_cursor})\n`);
+    stdout.write(`\n(more results: localpulse events search "${query}" --cursor ${result.next_cursor})\n`);
   }
 }
 

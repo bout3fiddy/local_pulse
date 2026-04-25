@@ -6,6 +6,7 @@
 // become a stable public surface.
 
 export type {
+  DryRunTarget,
   EmitErrorOptions,
   Envelope,
   FailureCode,
@@ -19,6 +20,7 @@ export { FAILURE_CODES } from "./types";
 export { AuthFormatError, DevicePairingError } from "./errors";
 
 export {
+  buildDryRunEnvelope,
   emitError,
   emitProgress,
   emitSchemaInvalid,

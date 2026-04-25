@@ -6,7 +6,7 @@ import {
   type ResolvedEnv,
   type parseArgv,
 } from "../lib/runtime";
-import { emitError, emitProgress, emitSchemaInvalid, type FailureEnvelope } from "../lib/emit";
+import { buildDryRunEnvelope, emitError, emitProgress, emitSchemaInvalid, type FailureEnvelope } from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/auth";
 import {
   auditEmbedUrlLiveness,
@@ -45,6 +45,13 @@ export type CreateAndUploadResult = {
    * can surface them as `check_warnings[]` instead of silently dropping
    * them when stderr isn't being read. */
   checkWarnings: AuditFinding[];
+  /** True when the backend's `(user, primary_poster_sha256)` partial unique
+   * index dedup-collided and we reused an existing draft instead of
+   * inserting a new row. `drafts create` flips this into the success
+   * envelope as `code:"draft_reused"` + `created_new:false` so retries
+   * are observably idempotent without the agent having to inspect a
+   * progress event. */
+  collided: boolean;
 };
 
 export type AuditSummary = {
@@ -173,7 +180,7 @@ function reportPosterAudit(
 export async function runCreateAndUpload(
   parsed: ReturnType<typeof parseArgv>,
   env: ResolvedEnv,
-  opts: { commandName: "publish" | "drafts create"; auditBlocks: boolean; draftStatus?: string },
+  opts: { commandName: "events publish" | "drafts create"; auditBlocks: boolean; draftStatus?: string },
 ): Promise<CreateAndUploadResult | null> {
   if (parsed.positionals.length < 2) {
     throw new Error(
@@ -233,10 +240,7 @@ export async function runCreateAndUpload(
       return null;
     }
     const auditSummary = buildAuditSummary({ findings: dryRunAudit.findings });
-    const summary = {
-      status: "success" as const,
-      code: "dry_run_valid" as const,
-      dry_run: true as const,
+    const summary = buildDryRunEnvelope("drafts.create", {
       valid: true,
       event_json: eventJsonPath,
       primary_media: primaryMedia,
@@ -246,7 +250,7 @@ export async function runCreateAndUpload(
       api_url: env.api_url,
       audit: auditSummary,
       publishable: auditSummary.pass,
-    };
+    });
     if (jsonOutput) {
       stdout.write(`${JSON.stringify(summary)}\n`);
     } else {
@@ -430,5 +434,6 @@ export async function runCreateAndUpload(
     token,
     findings,
     checkWarnings,
+    collided,
   };
 }

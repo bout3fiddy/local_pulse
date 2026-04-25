@@ -16,11 +16,13 @@ export const authHelp = (): string => renderHelpById("auth");
 
 export const authLoginHelp = (): string => renderHelpById("auth.login");
 
-export const publishHelp = (): string => renderHelpById("publish");
+export const eventsHelp = (): string => renderHelpById("events");
 
-export const searchHelp = (): string => renderHelpById("search");
+export const publishHelp = (): string => renderHelpById("events.publish");
 
-export const editHelp = (): string => renderHelpById("edit");
+export const searchHelp = (): string => renderHelpById("events.search");
+
+export const editHelp = (): string => renderHelpById("events.edit");
 
 export const draftsHelp = (): string => renderHelpById("drafts");
 

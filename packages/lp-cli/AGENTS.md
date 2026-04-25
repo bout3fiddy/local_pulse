@@ -94,17 +94,25 @@ Check current target: `localpulse config` (or `localpulse config --json`).
 
 | Command | Purpose | Key flags |
 |---------|---------|-----------|
-| `publish <event.json> <poster> [extra...]` | Publish event + media | `--dry-run`, `--json` |
-| `drafts list` | List submission drafts | `--status <uploading\|ready\|failed>`, `--json` |
-| `drafts create <event.json> <poster> [extra...]` | Create draft without publishing | `--dry-run`, `--json` |
-| `search <query>` | Search upcoming events | `--city`, `--date`, `--all`, `--limit`, `--json` |
-| `edit <poster_id>` | View/update published event (incl. entities) | `--set key=value` (repeatable), `--json` |
+| `events publish <event.json> <poster> [extra...]` | Publish event + media | `--dry-run`, `--json`, `--quiet` |
+| `events search <query>` | Search upcoming events | `--city`, `--date`, `--all`, `--limit`, `--json`, `--quiet` |
+| `events edit <poster_id>` | View/update published event (incl. entities) | `--set key=value` (repeatable), `--dry-run`, `--json` |
+| `drafts list` | List submission drafts | `--status <uploading\|ready\|failed>`, `--json`, `--quiet` |
+| `drafts create <event.json> <poster> [extra...]` | Create draft without publishing | `--dry-run`, `--json`, `--quiet` |
+| `drafts edit <draft_id>` | View/update a draft's fields in place | `--set key=value`, `--dry-run`, `--json` |
+| `drafts delete [<draft_id>]` | Single delete OR batch via selector | `--status`, `--older-than`, `--if-exists`, `--dry-run`, `--json`, `--quiet` |
 | `auth login --token <token>` | Authenticate | `auth status`, `auth logout` |
 | `config` | Show/change config | `set api-url <url>`, `reset` |
 
-All commands accept `--json` for structured output.
+All commands accept `--json` for structured output and `--quiet` (`-q`) for one bare value per stdout line on the success path. JSON wins on conflict and the override surfaces as a `warning.flag_conflict` event on stderr.
 
-A quality audit runs before `publish` (blocks on any finding) and `drafts create` (warns only). There is no per-invocation override for music-specific gates (embeds, performers/entities) — declare `is_music_event: false` in the JSON for non-music events instead.
+A quality audit runs before `events publish` (blocks on any finding) and `drafts create` (warns only). There is no per-invocation override for music-specific gates (embeds, performers/entities) — declare `is_music_event: false` in the JSON for non-music events instead.
+
+**Idempotency.**
+- `drafts create` is idempotent on the primary poster bytes. The backend dedupes via `(user_email, primary_poster_sha256)` (partial unique index). A second invocation with the same poster reuses the existing draft, returning `code: "draft_reused"`, `created_new: false`, exit 0.
+- `drafts delete --if-exists` swallows a 404 into `code: "draft_already_absent"`, exit 0.
+- `drafts delete --status <s> [--older-than <duration>]` lists matching drafts via the same server-side filter as `drafts list` and deletes them client-side; combine with `--dry-run` for a `would_delete[]` preview.
+- `events publish` exits 5 (`duplicate_already_published`) on a metadata match — do not retry, use the returned URL.
 
 ## `--json` envelope contract (since 0.12.0)
 
@@ -128,6 +136,27 @@ Three independent fields (`status`, `code`, `next_action.action`) all redundantl
 
 **`code` taxonomy** (stable across commands):
 
+**Success codes** (always `status: "success"`, exit 0):
+
+| `code` | Where | Notes |
+|---|---|---|
+| `published` | `events publish` | Carries `publish_status`, `published_new`, summary, `check_warnings[]`. |
+| `draft_created` | `drafts create` | New draft inserted. `created_new: true`. |
+| `draft_reused` | `drafts create` | Server returned an existing draft via poster-SHA collision. `created_new: false`. Retries are observably idempotent. |
+| `draft_read` / `draft_edited` | `drafts edit` | View / update path. |
+| `draft_deleted` | `drafts delete` (single) | One row removed. |
+| `draft_already_absent` | `drafts delete --if-exists` | 404 swallowed into success; `next_action: skip` (reason: `already_absent`). |
+| `drafts_batch_deleted` | `drafts delete --status` | Batch result. Carries `deleted[]`, `skipped[]`, counts, selector echo. |
+| `drafts_listed` | `drafts list` | Carries `total`, `counts`, `drafts[]`. |
+| `lint_clean` / `lint_findings` | `drafts lint` | (`lint_findings` ships as a `failure` envelope in JSON mode — see below.) |
+| `edit_read` / `edit_applied` | `events edit` | View / update path. |
+| `dry_run_valid` | `--dry-run` paths | `dry_run: true`. Schema variants by `target`: `"draft" \| "event" \| "drafts.delete"`. Edit dry-runs carry `changes[]`; delete dry-runs carry `would_delete[]`. |
+| `search_results` | `events search` | Carries `results[]`, `next_cursor`. |
+| `auth_ok` / `auth_anonymous` / `auth_logged_out` | `auth …` | |
+| `config_printed` / `config_updated` / `config_reset` | `config …` | |
+
+**Failure codes** (always `status: "failure"`):
+
 | `code` | Exit | Default `next_action.action` | Meaning |
 |---|---|---|---|
 | `schema_invalid` | 1 | `fix_input` (per-finding) | Schema validation failed. Carries `findings[]` with per-row `next_action`. `stage: "schema" \| "read" \| "server"`. |
@@ -150,17 +179,18 @@ Three independent fields (`status`, `code`, `next_action.action`) all redundantl
 
 | Command | Success `code` values | `action` values emitted |
 |---|---|---|
-| `publish` | `published` | `skip`, `fix_poster`, `fix_input`, `fix_audit`, `fix_auth`, `retry`, `ask_human` |
-| `drafts create` | `draft_created` | same as `publish` minus `skip` |
+| `events publish` | `published` | `skip`, `fix_poster`, `fix_input`, `fix_audit`, `fix_auth`, `retry`, `ask_human` |
+| `events search` | `search_results` | (no command-local failures) |
+| `events edit` | `edit_read`, `edit_applied`, `dry_run_valid` | `fix_input`, `ask_human`, `fix_auth`, `retry` |
+| `drafts create` | `draft_created`, `draft_reused` | same as `events publish` minus `skip` |
 | `drafts list` | `drafts_listed` | (no command-local failures) |
 | `drafts lint` | `lint_clean`, `lint_findings` | `fix_input`, `fix_file` |
-| `drafts delete` | `draft_deleted` | `ask_human`, `retry`, `fix_auth` |
-| `drafts edit` / `edit` | `draft_read`, `draft_edited`, `edit_read`, `edit_applied` | `fix_input`, `ask_human`, `fix_auth`, `retry` |
-| `search` | `search_results` | (no command-local failures) |
+| `drafts delete` | `draft_deleted`, `draft_already_absent`, `drafts_batch_deleted`, `dry_run_valid` | `skip` (`already_absent`), `ask_human`, `retry`, `fix_auth` |
+| `drafts edit` | `draft_read`, `draft_edited`, `dry_run_valid` | `fix_input`, `ask_human`, `fix_auth`, `retry` |
 | `auth login` / `auth status` | `auth_ok`, `auth_anonymous` | `pair_device`, `fix_auth`, `retry`, `ask_human` |
 | `auth logout` | `auth_logged_out` | — |
 | `config` | `config_printed`, `config_updated`, `config_reset` | (usage errors only) |
-| `_shared` dry-run | `dry_run_valid` | `fix_audit`, `fix_input` |
+| `_shared` dry-run (events publish / drafts create) | `dry_run_valid` | `fix_audit`, `fix_input` |
 
 **Progress events** (stderr) use `event:` instead of `status:` to mark non-terminal signals. Publish emits `draft_creating`, `draft_created`/`draft_reused`, `media_uploading`, `event_data_saving`, `publishing`, plus `draft_cleanup_*` / `collision_upload_failed` on failure. Device-flow login emits `device_code_issued` with `next_steps`. These never carry `status` or `next_action` — they describe progress, not outcomes.
 

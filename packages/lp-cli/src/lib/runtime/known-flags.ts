@@ -1,11 +1,11 @@
 /**
  * Per-command flag whitelist derived from `docs/commands.ts`. Used by
  * `assertNoUnknownFlags` (in `argv.ts`) so an unknown flag like
- * `localpulse search foo --bogus` is rejected with a clear error instead
- * of being silently ignored.
+ * `localpulse events search foo --bogus` is rejected with a clear error
+ * instead of being silently ignored.
  *
- * The map is keyed by command ID (`"publish"`, `"drafts.create"`,
- * `"auth.login"`, …) and built once at import time. Flags from the
+ * The map is keyed by command ID (`"events/publish"`, `"drafts/create"`,
+ * `"auth/login"`, …) and built once at import time. Flags from the
  * structured metadata are stripped of their `--` prefix.
  *
  * Universal flags accepted on every command stay in `UNIVERSAL_FLAGS`.
@@ -30,9 +30,10 @@ import {
   DRAFTS_LINT_COMMAND,
   DRAFTS_LIST_COMMAND,
   DRAFTS_PARENT_COMMAND,
-  EDIT_COMMAND,
-  PUBLISH_COMMAND,
-  SEARCH_COMMAND,
+  EVENTS_EDIT_COMMAND,
+  EVENTS_PARENT_COMMAND,
+  EVENTS_PUBLISH_COMMAND,
+  EVENTS_SEARCH_COMMAND,
 } from "../../docs/commands";
 import type { Command, Flag } from "../../docs/types";
 import { assertNoUnknownFlags, type ParsedArgv } from "./argv";
@@ -46,9 +47,10 @@ import { assertNoUnknownFlags, type ParsedArgv } from "./argv";
  * runtime "no whitelist registered" error.
  */
 export type CommandKey =
-  | "publish"
-  | "search"
-  | "edit"
+  | "events"
+  | "events/publish"
+  | "events/search"
+  | "events/edit"
   | "drafts"
   | "drafts/list"
   | "drafts/create"
@@ -64,8 +66,13 @@ export type CommandKey =
   | "config/set"
   | "config/reset";
 
-/** Flags accepted on every command — `--help` and `--json` are universal. */
-const UNIVERSAL_FLAGS: ReadonlySet<string> = new Set(["help", "json"]);
+/**
+ * Flags accepted on every command. `--help` and `--json` are universal
+ * by construction; `--quiet` is a piping-friendly stdout projection
+ * supported on every output-producing command (it's a no-op where the
+ * command emits no records).
+ */
+const UNIVERSAL_FLAGS: ReadonlySet<string> = new Set(["help", "json", "quiet"]);
 
 /**
  * Flags that were intentionally removed in past releases. When a caller
@@ -107,17 +114,17 @@ function stripPrefix(name: string): string {
 
 /**
  * Per-command flag whitelist. The key shape is:
- *  - `"publish"`, `"search"`, `"edit"` for top-level commands
- *  - `"drafts/<sub>"` for `localpulse drafts <sub>` (matches the
- *    routing in `runDraftsRouter`)
+ *  - `"events/<sub>"` for `localpulse events <sub>` (publish/search/edit)
+ *  - `"drafts/<sub>"` for `localpulse drafts <sub>`
  *  - `"auth/<sub>"` for `localpulse auth <sub>`
  *  - `"config"` for the bare `localpulse config` listing
- *  - `"config/set"`, `"config/reset"` for config subcommands
+ *  - `"config/<sub>"` for config subcommands
  */
 export const KNOWN_FLAGS: ReadonlyMap<CommandKey, ReadonlySet<string>> = new Map([
-  ["publish", flagNamesFor(PUBLISH_COMMAND)],
-  ["search", flagNamesFor(SEARCH_COMMAND)],
-  ["edit", flagNamesFor(EDIT_COMMAND)],
+  ["events", flagNamesFor(EVENTS_PARENT_COMMAND)],
+  ["events/publish", flagNamesFor(EVENTS_PUBLISH_COMMAND)],
+  ["events/search", flagNamesFor(EVENTS_SEARCH_COMMAND)],
+  ["events/edit", flagNamesFor(EVENTS_EDIT_COMMAND)],
   ["drafts", flagNamesFor(DRAFTS_PARENT_COMMAND)],
   ["drafts/list", flagNamesFor(DRAFTS_LIST_COMMAND)],
   ["drafts/create", flagNamesFor(DRAFTS_CREATE_COMMAND)],

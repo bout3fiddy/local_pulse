@@ -20,9 +20,12 @@ export {
   saveConfig,
 } from "./config";
 
-export { getJsonOutput, setJsonOutput } from "./output-mode";
+export { getJsonOutput, getQuietOutput, setJsonOutput, setQuietOutput } from "./output-mode";
 
 export { parseFieldValue, parseSetFlags } from "./set-flags";
+
+export type { FieldChange } from "./diff-fields";
+export { computeFieldChanges, formatDryRunValue } from "./diff-fields";
 
 export type { ReportDraftNotFoundOptions } from "./not-found";
 export { reportDraftNotFound, reportEventNotFound } from "./not-found";

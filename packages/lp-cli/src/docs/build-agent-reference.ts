@@ -9,9 +9,9 @@ import {
   DRAFTS_GUIDE_COMMAND,
   DRAFTS_LINT_COMMAND,
   DRAFTS_LIST_COMMAND,
-  EDIT_COMMAND,
-  PUBLISH_COMMAND,
-  SEARCH_COMMAND,
+  EVENTS_EDIT_COMMAND,
+  EVENTS_PUBLISH_COMMAND,
+  EVENTS_SEARCH_COMMAND,
 } from "./commands";
 import { EXIT_CODES } from "./flags";
 import { EDITABLE_EVENT_FIELDS, SCHEMA_SECTIONS } from "./schema";
@@ -31,9 +31,11 @@ export function buildAgentReference(): string {
   return [
     `CLI: localpulse (v${CLI_VERSION})`,
     "",
-    "  Publish:",
-    `    ${PUBLISH_COMMAND.usage}`,
-    ...flagLines(PUBLISH_COMMAND),
+    "  Events:",
+    `    ${EVENTS_PUBLISH_COMMAND.usage}`,
+    ...flagLines(EVENTS_PUBLISH_COMMAND),
+    `    ${EVENTS_SEARCH_COMMAND.usage}`,
+    `    ${EVENTS_EDIT_COMMAND.usage}`,
     "",
     "  Drafts:",
     `    ${DRAFTS_LIST_COMMAND.usage}`,
@@ -41,12 +43,6 @@ export function buildAgentReference(): string {
     `    ${DRAFTS_GUIDE_COMMAND.usage}`,
     `    ${DRAFTS_LINT_COMMAND.usage}`,
     `    ${DRAFTS_DELETE_COMMAND.usage}`,
-    "",
-    "  Search:",
-    `    ${SEARCH_COMMAND.usage}`,
-    "",
-    "  Edit:",
-    `    ${EDIT_COMMAND.usage}`,
     "",
     "  Auth:",
     `    ${AUTH_LOGIN_COMMAND.usage}`,
@@ -70,7 +66,7 @@ export function buildAgentReference(): string {
         `  ${check.section}: required ${stripBackticks(check.required)} — ${stripBackticks(check.checks)}`,
     ),
     "",
-    "Editable fields (localpulse edit --set):",
+    "Editable fields (localpulse events edit --set):",
     ...EDITABLE_EVENT_FIELDS.map(
       (field) =>
         `  ${field.field}: ${field.type}${field.constraint ? ` (${field.constraint})` : ""}`,
@@ -82,7 +78,7 @@ export function buildAgentReference(): string {
     "  Env vars: LP_TOKEN (auth override), LP_API_URL (endpoint override)",
     "",
     `Exit codes: ${EXIT_CODES.map((e) => `${e.code}=${shortExitMeaning(e.meaning)}`).join(", ")}`,
-    "All commands accept `--json` for structured output. The flag must follow the command name (e.g. `localpulse publish event.json poster.jpg --json`).",
+    "All commands accept `--json` for structured output. The flag must follow the command name (e.g. `localpulse events publish event.json poster.jpg --json`). `--quiet` (`-q`) collapses success stdout to one bare value per line for piping.",
   ].join("\n");
 }
 

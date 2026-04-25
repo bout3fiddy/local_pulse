@@ -3,11 +3,14 @@ import { stdout } from "node:process";
 import { EventPatchSchema } from "@localpulse/api-contracts";
 
 import {
+  computeFieldChanges,
+  formatDryRunValue,
   hasOption,
   parseSetFlags,
   readStringArrayOption,
   reportEventNotFound,
   validateFlags,
+  type FieldChange,
   type ResolvedEnv,
   type parseArgv,
 } from "../lib/runtime";
@@ -19,6 +22,7 @@ import {
   type EditableResult,
   type ReplaceEntitiesResult,
 } from "../lib/wire";
+import { buildDryRunEnvelope } from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/auth";
 import { editHelp } from "../help";
 
@@ -89,15 +93,16 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
     stdout.write(editHelp());
     return;
   }
-  validateFlags(parsed, "edit", "edit");
+  validateFlags(parsed, "events/edit", "events edit");
 
   const subcommand = parsed.positionals[0];
 
   if (!subcommand) {
-    throw new Error("Usage: localpulse edit <poster_id> [options]. Run `localpulse edit --help` for details.");
+    throw new Error("Usage: localpulse events edit <poster_id> [options]. Run `localpulse events edit --help` for details.");
   }
 
   const jsonOutput = hasOption(parsed, "json");
+  const dryRun = hasOption(parsed, "dry-run");
   const apiUrl = env.api_url;
   const token = await ensureAuthenticatedToken(env, parsed);
   const posterId = subcommand;
@@ -109,6 +114,12 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
     if (setValues && setValues.length > 0) {
       const fields = parseSetFlags(setValues);
       const { flat, entities } = splitEditSetFields(fields);
+
+      if (dryRun) {
+        const editable = await fetchEditable(apiUrl, token, posterId);
+        reportDryRunEventEdit({ editable, flat, entities, jsonOutput });
+        return;
+      }
 
       // Flat PATCH first so a bad title fails before an entities payload
       // ever reaches the DB.
@@ -148,6 +159,45 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
       return;
     }
     throw err;
+  }
+}
+
+function reportDryRunEventEdit(args: {
+  editable: EditableResult;
+  flat: Record<string, unknown>;
+  entities: unknown[] | null;
+  jsonOutput: boolean;
+}): void {
+  const { editable, flat, entities, jsonOutput } = args;
+  const currentEvent = editable.event as unknown as Record<string, unknown>;
+  const flatChanges = computeFieldChanges(currentEvent, flat);
+  const changes: FieldChange[] = [...flatChanges];
+  if (entities) {
+    changes.push({
+      field: "entities",
+      before: editable.event.entities ?? [],
+      after: entities,
+      changed: true,
+    });
+  }
+
+  if (jsonOutput) {
+    stdout.write(
+      `${JSON.stringify(
+        buildDryRunEnvelope("event", { poster_id: editable.poster_id, changes }),
+        null,
+        2,
+      )}\n`,
+    );
+    return;
+  }
+
+  stdout.write(`Dry run — would update event ${editable.poster_id}.\n`);
+  for (const change of changes) {
+    const marker = change.changed ? "*" : " ";
+    stdout.write(
+      `  ${marker} ${change.field}: ${formatDryRunValue(change.before)} -> ${formatDryRunValue(change.after)}\n`,
+    );
   }
 }
 
