@@ -644,6 +644,14 @@ describe("localpulse", () => {
     );
     expect(vectors).toContain("placeholder_hash");
     expect(vectors).toContain("file_size_floor");
+    // Regression (Bugbot P2): when the failure is poster-only (no
+    // schema/liveness findings), `next_action` must point at the
+    // poster file via `fix_poster`, not at a JSON field via
+    // `fix_input`. The earlier shape `{ action: "fix_input",
+    // target_field: "poster" }` told agents the editorial JSON was
+    // wrong when only the binary was.
+    expect(env.next_action.action).toBe("fix_poster");
+    expect(env.next_action.reason).toBe("placeholder_hash");
   });
 
   // WP-05: `--reuse-poster` was removed. The flag is now in

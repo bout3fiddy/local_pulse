@@ -48,6 +48,7 @@ import {
   resolvePosterFile,
   type AuditFinding,
   type PosterAuditFinding,
+  type PosterAuditReason,
 } from "../lib/audit";
 import {
   DraftInputSchema,
@@ -111,7 +112,12 @@ export function filterKnownEventDataKeys(
 // owns its own union.
 type DraftsLintNextAction =
   | { action: "fix_input"; target_field: string; charter_section?: string }
-  | { action: "fix_file"; path: string; reason: "read_error" | "parse_error" };
+  | { action: "fix_file"; path: string; reason: "read_error" | "parse_error" }
+  | {
+      action: "fix_poster";
+      reason: PosterAuditReason;
+      floor?: { bytes?: number; width?: number; height?: number };
+    };
 
 type DraftsDeleteNextAction =
   | { action: "ask_human"; reason: "id_unknown" | "usage" }
@@ -391,12 +397,16 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
   // (still a no-op if the log is missing).
   const posterPath = readStringOption(parsed, "poster");
   let posterFindings: PosterAuditFinding[] = [];
+  let posterDominantReason: PosterAuditReason | null = null;
+  let posterFloor: { bytes?: number; width?: number; height?: number } | null = null;
   if (posterPath) {
     try {
       const resolved = await resolvePosterFile(posterPath, true);
       const recentHashes = await readRecentPosterHashes();
       const posterAudit = await auditPosterContent([resolved], { recentHashes });
       posterFindings = posterAudit.findings;
+      posterDominantReason = posterAudit.dominantReason ?? null;
+      posterFloor = posterAudit.floor ?? null;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const next_action: DraftsLintNextAction = {
@@ -448,10 +458,22 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     // body. Mirrors eslint / prettier / mypy. Ordinary publish-flow
     // findings still flow through the `audit_blocking` envelope; poster
     // and read errors keep their own envelope codes.
+    //
+    // Steer `next_action` at the actual failure surface: schema/liveness
+    // findings → `fix_input` on the offending JSON field; otherwise a
+    // poster-only failure → `fix_poster` carrying the dominant reason +
+    // floor so agents touch the binary, not the JSON. Bugbot flagged the
+    // earlier `{ action: "fix_input", target_field: "poster" }` shape
+    // because it told agents the JSON was wrong when only the poster
+    // file was.
     const firstFinding = allFindings[0];
     const next_action: DraftsLintNextAction = firstFinding
       ? { action: "fix_input", target_field: firstFinding.field }
-      : { action: "fix_input", target_field: "poster" };
+      : {
+          action: "fix_poster",
+          reason: posterDominantReason ?? "too_small",
+          ...(posterFloor ? { floor: posterFloor } : {}),
+        };
     const envelope: FailureEnvelope = {
       status: "failure",
       code: "audit_blocking",
