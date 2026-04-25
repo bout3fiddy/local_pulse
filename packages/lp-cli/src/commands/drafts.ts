@@ -47,7 +47,7 @@ import {
 } from "../lib/audit";
 import {
   DraftInputSchema,
-  EventDraftDataSchema,
+  EVENT_DRAFT_DATA_FIELDS,
   readEventDraftDataFile,
   validateEventDraftData,
   type Draft,
@@ -100,7 +100,7 @@ export function filterKnownEventDataKeys(
   raw: Record<string, unknown>,
 ): Record<string, unknown> {
   const known: Record<string, unknown> = {};
-  for (const key of Object.keys(EventDraftDataSchema.shape)) {
+  for (const key of EVENT_DRAFT_DATA_FIELDS) {
     if (key in raw) known[key] = raw[key];
   }
   return known;
@@ -460,9 +460,7 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
 const DRAFT_TOP_LEVEL_FIELDS: ReadonlySet<string> = new Set(
   Object.keys(DraftInputSchema.shape).filter((k) => k !== "event_data"),
 );
-const EDITABLE_EVENT_DATA_FIELDS: ReadonlySet<string> = new Set(
-  Object.keys(EventDraftDataSchema.shape),
-);
+const EDITABLE_EVENT_DATA_FIELDS: ReadonlySet<string> = new Set(EVENT_DRAFT_DATA_FIELDS);
 const ALLOWED_DRAFT_SET_FIELDS_TEXT = [
   ...DRAFT_TOP_LEVEL_FIELDS,
   ...EDITABLE_EVENT_DATA_FIELDS,

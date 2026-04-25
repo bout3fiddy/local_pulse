@@ -14,9 +14,13 @@ import type { ZodIssue } from "zod";
 import { z } from "zod";
 
 import type { EventDraftData } from "./event-draft-data";
-import { EntityDraftSchema, EventDraftDataSchema } from "./event-draft-data";
+import {
+  EntityDraftSchema,
+  EVENT_DRAFT_DATA_FIELDS,
+  EventDraftDataSchema,
+} from "./event-draft-data";
 
-const ROOT_FIELDS_STR = Object.keys(EventDraftDataSchema.shape).join(", ");
+const ROOT_FIELDS_STR = EVENT_DRAFT_DATA_FIELDS.join(", ");
 const ENTITY_FIELDS_STR = Object.keys(EntityDraftSchema.shape).join(", ");
 // `EntityLinkSchema` wraps its object with `.superRefine`, so its shape
 // is not reachable via `.shape`. The link contract is fixed to these

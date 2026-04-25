@@ -499,6 +499,105 @@ from the source you scraped.
 - If the source is thin, the draft should be thin. Short and honest
   beats long and padded.
 
+### Contradiction rules
+
+Field combinations that are structurally impossible (or near-certain
+mistakes) are caught at one of two layers. Schema-level rules reject
+the wire shape before any audit runs; audit-level rules block
+`publish` and warn on `drafts create`. The full inventory:
+
+**Status flags** (mutually exclusive)
+
+- **R-STATUS-01** — `is_cancelled && is_sold_out` is rejected at the
+  schema layer. Sold-out describes a live event with no remaining
+  tickets; a cancelled event has no tickets at all. Keep one.
+- **R-STATUS-02** — `is_cancelled && is_postponed` is rejected at the
+  schema layer. Postponed means rescheduled; cancelled means not
+  happening. If the original date was cancelled and a new one
+  announced, set `is_postponed: true` and update
+  `event_datetime_ranges[].start`.
+- **R-STATUS-03** — audit-layer warning when `is_postponed &&
+  is_sold_out`. Drop `is_sold_out` unless the new-date capacity is
+  genuinely sold out.
+
+**Temporal ranges**
+
+- **R-TIME-01** — `stop < start` inside a single range is rejected
+  by `DateRangeSchema` (already enforced).
+- **R-TIME-02** — overlapping `event_datetime_ranges` are flagged.
+  Recurring events should use disjoint ranges; a multi-day festival
+  should use one range per day.
+- **R-TIME-03** — all ranges in the past warns at audit time
+  (already enforced via `auditCoreFields`).
+- **R-TIME-04** — `stop` without `start` is structurally impossible
+  (`start` is required).
+- **R-TIME-05** — 3+ ranges, ≤ 7 days between consecutive starts,
+  same weekday looks like a weekly series mis-submitted as one
+  event. Split into one draft per occurrence.
+
+**Pricing**
+
+- **R-PRICE-01** — `pricing.free === true && amount > 0` is rejected
+  at the schema layer (`PricingSchema`). Either set `free: false` or
+  drop `amount`.
+- **R-PRICE-02..04** — paid events require `amount`, `currency`, and
+  `ticketing_url` (already enforced by `auditPricing`).
+- **R-PRICE-05** — `pricing.free === true && ticketing_url` warns:
+  free events don't need a ticket URL. Registration-gated events
+  should be `free: false, amount: 0`.
+
+**Music gating**
+
+- **R-MUSIC-01** — `is_music_event: false` paired with non-empty
+  `embed_urls` is flagged. Embeds are music-specific; either remove
+  the embeds or set `is_music_event: true`.
+- **R-MUSIC-03** — music events with zero performers, entities, and
+  embeds are flagged. The page identifies no one as playing.
+
+**Entity / performer**
+
+- **R-ENTITY-01** — `entities[]` and `performers[]` sharing zero
+  names is flagged. Entities are usually the structured version of
+  performers; if an entity is meant to be a promoter/organizer/venue,
+  mark its `entity_type` and `event_role` accordingly.
+- **R-ENTITY-02** — duplicate entities by `(name, entity_type)` are
+  flagged. Merge into one row and combine `description`,
+  `event_role`, and `links[]`.
+- **R-ENTITY-03** — duplicate names in `performers[]` are flagged
+  (defensive — the CLI normalizer already dedupes on `drafts
+  create` / `publish`).
+- **R-ENTITY-04** — `entities[i].name === venue_name` is flagged.
+  The venue is not a performer entity.
+
+**Title / venue**
+
+- **R-TITLE-01** — `title === venue_name` is flagged. The title
+  describes the event, not the venue.
+- **R-TITLE-02** — `title` prefixing the venue with `—` / `:` / `@`
+  is flagged. Feed cards render venue separately.
+
+**Tags**
+
+- **R-TAGS-01** — tags echoing `venue_name` are flagged (already
+  enforced by `auditTagEchoes`).
+
+**Description / lineup self-reference**
+
+- **R-DESC-01** — description containing `venue_name` verbatim is
+  flagged. The venue renders separately on the event page.
+- **R-DESC-02** — descriptions shorter than 20 characters warn —
+  the field renders as the feed-card hook and SEO snippet.
+- **R-DESC-03** — description byte-identical to
+  `description_paragraphs[0]` is flagged. The hook should add a
+  different angle from paragraph one.
+- **R-LINEUP-01** — `lineup_text` containing pricing tokens is
+  flagged (already enforced by `auditPricingInLineup`).
+- **R-LINEUP-02** — `lineup_text === title` is flagged. Lineup
+  describes running order, not the title.
+- **R-LINEUP-03** — `lineup_text` containing logistics tokens
+  (`doors`/`start`/`end`) or an embedded ISO timestamp is flagged.
+  Logistics belong in `event_datetime_ranges` and pricing fields.
+
 ## poster-media
 
 The poster is the event's image. The CLI rejects throwaway posters at

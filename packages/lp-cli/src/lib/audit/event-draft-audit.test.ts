@@ -1410,3 +1410,355 @@ describe("Bandcamp in the audit", () => {
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// Contradiction detection (WP-02)
+// ---------------------------------------------------------------------------
+
+describe("contradiction detection", () => {
+  // R-STATUS-03
+  it("flags is_postponed && is_sold_out (R-STATUS-03)", () => {
+    const result = auditEventDraftData(
+      payloadWith({ is_postponed: true, is_sold_out: true }),
+    );
+    expect(result.findings.some((f) => f.field === "is_sold_out")).toBe(true);
+  });
+
+  // R-TIME-02
+  it("flags overlapping datetime ranges (R-TIME-02)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        event_datetime_ranges: [
+          { start: "2027-05-21T20:00:00+02:00", stop: "2027-05-21T23:00:00+02:00" },
+          { start: "2027-05-21T22:00:00+02:00", stop: "2027-05-22T01:00:00+02:00" },
+        ],
+      }),
+    );
+    const hit = result.findings.find(
+      (f) => f.field === "event_datetime_ranges" && /overlap/i.test(f.message),
+    );
+    expect(hit).toBeDefined();
+    expect(hit?.message).toContain("[0]");
+    expect(hit?.message).toContain("[1]");
+  });
+
+  it("does not flag disjoint datetime ranges", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        event_datetime_ranges: [
+          { start: "2027-05-21T20:00:00+02:00", stop: "2027-05-21T23:00:00+02:00" },
+          { start: "2027-05-22T20:00:00+02:00", stop: "2027-05-22T23:00:00+02:00" },
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "event_datetime_ranges" && /overlap/i.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // R-TIME-05
+  it("flags 3+ ranges on the same weekday <7 days apart as a recurring series (R-TIME-05)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        event_datetime_ranges: [
+          // All three are Fridays one week apart
+          { start: "2027-05-07T20:00:00+02:00" },
+          { start: "2027-05-14T20:00:00+02:00" },
+          { start: "2027-05-21T20:00:00+02:00" },
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "event_datetime_ranges" &&
+          /recurring weekly series/i.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag ranges with mixed weekdays as a recurring series", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        event_datetime_ranges: [
+          { start: "2027-05-07T20:00:00+02:00" }, // Fri
+          { start: "2027-05-08T20:00:00+02:00" }, // Sat
+          { start: "2027-05-14T20:00:00+02:00" }, // Fri
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "event_datetime_ranges" &&
+          /recurring weekly series/i.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // R-PRICE-05
+  it("flags free pricing carrying a ticketing_url (R-PRICE-05)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        pricing: { free: true, amount: null, currency: null },
+        ticketing_url: "https://example.com/free-rsvp",
+      }),
+    );
+    expect(result.findings.some((f) => f.field === "ticketing_url")).toBe(true);
+  });
+
+  // R-MUSIC-01
+  it("flags non-music event carrying embed_urls (R-MUSIC-01)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [
+          { url: "https://open.spotify.com/artist/0wbV1wgB1IpDFvPI8jUyak", platform: "spotify" },
+        ],
+        performers: [],
+        entities: [],
+      }),
+    );
+    const hit = result.findings.find(
+      (f) => f.field === "embed_urls" && /is_music_event: false/.test(f.message),
+    );
+    expect(hit).toBeDefined();
+  });
+
+  // R-MUSIC-03
+  it("flags music event with no performers, entities, or embeds (R-MUSIC-03)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: true,
+        performers: [],
+        entities: [],
+        embed_urls: [],
+      }),
+    );
+    const hit = result.findings.find(
+      (f) => f.field === "performers" && /Music event has no/i.test(f.message),
+    );
+    expect(hit).toBeDefined();
+  });
+
+  // R-ENTITY-01
+  it("flags entities and performers fully disjoint by name (R-ENTITY-01)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        performers: ["Omar Souleyman"],
+        entities: [
+          {
+            name: "Some Promoter",
+            entity_type: "promoter",
+            description: "A promoter",
+            event_role: "promoter",
+            links: [{ type: "instagram", url: "https://instagram.com/somepromoter" }],
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities" && /share zero names/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // R-ENTITY-02
+  it("flags entity duplicates by (name, entity_type) (R-ENTITY-02)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        performers: ["Omar Souleyman"],
+        entities: [
+          {
+            name: "Omar Souleyman",
+            entity_type: "artist",
+            description: "Syrian dabke musician",
+            event_role: "headliner",
+            links: [{ type: "spotify", url: "https://open.spotify.com/artist/0wbV1wgB1IpDFvPI8jUyak" }],
+          },
+          {
+            name: "Omar Souleyman",
+            entity_type: "artist",
+            description: "Duplicate row",
+            event_role: "headliner",
+            links: [{ type: "instagram", url: "https://instagram.com/omarsouleyman" }],
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities[1]" && /duplicates by .name, entity_type/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // R-ENTITY-03
+  it("flags duplicate performer names (R-ENTITY-03)", () => {
+    const result = auditEventDraftData(
+      payloadWith({ performers: ["Omar Souleyman", "Omar Souleyman"] }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "performers" && /are duplicates/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // R-ENTITY-04
+  it("flags entity name equal to venue_name (R-ENTITY-04)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        venue_name: "Melkweg",
+        entities: [
+          {
+            name: "Melkweg",
+            entity_type: "venue",
+            description: "The venue itself.",
+            event_role: "host",
+            links: [{ type: "website", url: "https://melkweg.nl/" }],
+          },
+        ],
+        performers: ["Melkweg"],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "entities[0].name" &&
+          /equals `venue_name`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // R-TITLE-01
+  it("flags title equal to venue_name (R-TITLE-01)", () => {
+    const result = auditEventDraftData(
+      payloadWith({ title: "Melkweg", venue_name: "Melkweg" }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "title" && /equals `venue_name`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // R-TITLE-02
+  it("flags title prefixing venue_name with em dash (R-TITLE-02)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        title: "Melkweg — Omar Souleyman",
+        venue_name: "Melkweg",
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "title" && /prefixes the venue name/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags title prefixing venue_name with colon (R-TITLE-02)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        title: "Melkweg: Omar Souleyman",
+        venue_name: "Melkweg",
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "title" && /prefixes the venue name/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // R-DESC-01
+  it("flags description containing venue_name verbatim (R-DESC-01)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        venue_name: "Melkweg",
+        description: "Omar Souleyman returns to Melkweg with a full band.",
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && /contains `venue_name`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // R-DESC-02
+  it("flags description shorter than 20 characters (R-DESC-02)", () => {
+    const result = auditEventDraftData(payloadWith({ description: "Too short." }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && /too short/i.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // R-DESC-03
+  it("flags description byte-identical to description_paragraphs[0] (R-DESC-03)", () => {
+    const hook = "The Syrian dabke phenomenon returns to Amsterdam.";
+    const result = auditEventDraftData(
+      payloadWith({
+        description: hook,
+        description_paragraphs: [hook, "Body para two."],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description" && /byte-identical to `description_paragraphs/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // R-LINEUP-02
+  it("flags lineup_text equal to title (R-LINEUP-02)", () => {
+    const result = auditEventDraftData(
+      payloadWith({ title: "Omar Souleyman", lineup_text: "Omar Souleyman" }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /equals `title`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // R-LINEUP-03 (logistics tokens)
+  it("flags lineup_text with `doors` token (R-LINEUP-03)", () => {
+    const result = auditEventDraftData(
+      payloadWith({ lineup_text: "Doors 19:30, support 20:00, headliner 21:30." }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /logistics tokens/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // R-LINEUP-03 (ISO timestamp)
+  it("flags lineup_text with embedded ISO timestamp (R-LINEUP-03)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        lineup_text: "Set 1: Omar Souleyman 2027-05-21T21:30:00+02:00",
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /ISO timestamp/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // Regression: FULL_PAYLOAD must continue to pass clean.
+  it("FULL_PAYLOAD baseline still passes after contradiction rules", () => {
+    const result = auditEventDraftData(FULL_PAYLOAD);
+    expect(result.pass).toBe(true);
+    expect(result.findings).toHaveLength(0);
+  });
+});

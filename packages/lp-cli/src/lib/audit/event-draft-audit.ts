@@ -9,6 +9,7 @@
  */
 
 import {
+  DATETIME_AMSTERDAM_REGEX_UNANCHORED,
   describeProviders,
   describeProvidersSlashed,
   detectEmbedProvider,
@@ -16,6 +17,7 @@ import {
   embedUrlShapeRemedyFor,
   isKnownEmbedLinkType,
   MUSIC_PROVIDER_IDS,
+  parseAmsterdamDateTime,
   validateAsEntityLink,
   validateAsEventEmbed,
   type EventDraftData,
@@ -90,6 +92,7 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditPerformersWithoutEntities(data),
     ...auditEntityMusicLinkCoverage(data),
     ...auditEmbedUrlShapes(data),
+    ...auditContradictions(data),
   ];
   return { pass: findings.length === 0, findings };
 }
@@ -1011,6 +1014,330 @@ function auditEntityMusicLinkCoverage(data: EventDraftData): AuditFinding[] {
     );
   }
   return findings;
+}
+
+// ---------------------------------------------------------------------------
+// Cross-field contradictions
+//
+// Each rule is a pure structural predicate on `EventDraftData` — boolean
+// ands, string equality (case-folded), array intersection, numeric
+// comparisons. None pattern-match free-form classification fields
+// (`event_type`, `entity_type`, `event_role`, tag values); see AGENTS.md.
+// ---------------------------------------------------------------------------
+
+const LINEUP_LOGISTICS_REGEX = /\b(doors?|start|end)\b/i;
+const RECURRING_SERIES_MIN_RANGES = 3;
+const RECURRING_SERIES_MAX_GAP_MS = 7 * 24 * 60 * 60 * 1000;
+const MIN_DESCRIPTION_LENGTH = 20;
+
+function lower(value: string | null | undefined): string {
+  return value == null ? "" : value.trim().toLowerCase();
+}
+
+function ruleStatusPostponedSoldOut(data: EventDraftData): AuditFinding[] {
+  if (!(data.is_postponed && data.is_sold_out)) return [];
+  return [
+    finding(
+      "is_sold_out",
+      "An event marked postponed cannot also be sold out for the new date — the new-date capacity has not been on sale.",
+      "Drop `is_sold_out` unless the new-date capacity is genuinely sold out.",
+    ),
+  ];
+}
+
+function ruleTemporalRangeOverlap(data: EventDraftData): AuditFinding[] {
+  const ranges = data.event_datetime_ranges;
+  if (ranges.length < 2) return [];
+  const intervals = ranges.map((r) => {
+    const start = parseAmsterdamDateTime(r.start);
+    const stop = r.stop != null ? parseAmsterdamDateTime(r.stop) : start;
+    return { start, stop };
+  });
+  const findings: AuditFinding[] = [];
+  for (let i = 0; i < intervals.length; i += 1) {
+    for (let j = i + 1; j < intervals.length; j += 1) {
+      const a = intervals[i]!;
+      const b = intervals[j]!;
+      if (a.start == null || a.stop == null || b.start == null || b.stop == null) continue;
+      if (a.start < b.stop && b.start < a.stop) {
+        findings.push(
+          finding(
+            "event_datetime_ranges",
+            `Datetime ranges [${i}] and [${j}] overlap — recurring events should use disjoint ranges.`,
+            "Split the overlapping ranges, or drop the redundant one. A multi-day festival should use one range per distinct day.",
+          ),
+        );
+      }
+    }
+  }
+  return findings;
+}
+
+// Soft hint; easy to lift if it produces false positives on legitimate
+// short series (festivals with daily slots on the same weekday).
+function ruleTemporalRecurringSeries(data: EventDraftData): AuditFinding[] {
+  const ranges = data.event_datetime_ranges;
+  if (ranges.length < RECURRING_SERIES_MIN_RANGES) return [];
+  const starts = ranges
+    .map((r) => parseAmsterdamDateTime(r.start))
+    .filter((t): t is number => t != null)
+    .sort((a, b) => a - b);
+  if (starts.length < RECURRING_SERIES_MIN_RANGES) return [];
+  const weekday = new Date(starts[0]!).getDay();
+  for (let i = 1; i < starts.length; i += 1) {
+    if (new Date(starts[i]!).getDay() !== weekday) return [];
+    if (starts[i]! - starts[i - 1]! > RECURRING_SERIES_MAX_GAP_MS) return [];
+  }
+  return [
+    finding(
+      "event_datetime_ranges",
+      `Event has ${ranges.length} datetime ranges that look like a recurring weekly series (same weekday, < 7 days apart).`,
+      "Split into one draft per occurrence so users can discover, save, and share a specific date.",
+    ),
+  ];
+}
+
+function rulePricingFreeWithTicketingUrl(data: EventDraftData): AuditFinding[] {
+  if (data.pricing == null) return [];
+  if (!data.pricing.free) return [];
+  const url = data.ticketing_url?.trim();
+  if (!url) return [];
+  return [
+    finding(
+      "ticketing_url",
+      "Event is marked `pricing.free: true` but carries a `ticketing_url`. Free events don't need a ticket URL.",
+      "Drop `ticketing_url`, or set `pricing: { free: false, amount: 0, currency: ... }` for registration-gated events.",
+    ),
+  ];
+}
+
+function ruleMusicNonMusicWithEmbeds(data: EventDraftData): AuditFinding[] {
+  if (data.is_music_event) return [];
+  const count = data.embed_urls.length;
+  if (count === 0) return [];
+  return [
+    finding(
+      "embed_urls",
+      `\`is_music_event: false\` but \`embed_urls\` has ${count} entr${count === 1 ? "y" : "ies"}. Embeds are music-specific.`,
+      "Either remove `embed_urls` or set `is_music_event: true`.",
+    ),
+  ];
+}
+
+function ruleMusicWithoutAnySignal(data: EventDraftData): AuditFinding[] {
+  if (!data.is_music_event) return [];
+  if (data.performers.length > 0) return [];
+  if (data.entities.length > 0) return [];
+  if (data.embed_urls.length > 0) return [];
+  return [
+    finding(
+      "performers",
+      "Music event has no performers, no entities, and no embeds — nothing on the page identifies who's playing.",
+      "Add at least one of: a `performers[]` name, an `entities[]` row with a canonical music link, or an `embed_urls[]` entry for the headliner.",
+    ),
+  ];
+}
+
+function ruleEntityPerformerDisjoint(data: EventDraftData): AuditFinding[] {
+  if (data.entities.length === 0 || data.performers.length === 0) return [];
+  const performerNames = new Set(data.performers.map(lower).filter(Boolean));
+  const overlap = data.entities.some((e) => performerNames.has(lower(e.name)));
+  if (overlap) return [];
+  return [
+    finding(
+      "entities",
+      `\`entities[]\` (${data.entities.length}) and \`performers[]\` (${data.performers.length}) share zero names.`,
+      "Usually entities are the structured, link-carrying version of performers. If an entity is meant to be a promoter/organizer/venue/absent reference, mark its `entity_type` and `event_role` accordingly; otherwise add the matching performer name.",
+    ),
+  ];
+}
+
+function ruleEntityDuplicateByTypeName(data: EventDraftData): AuditFinding[] {
+  if (data.entities.length < 2) return [];
+  const seen = new Map<string, number>();
+  const findings: AuditFinding[] = [];
+  data.entities.forEach((entity, index) => {
+    const key = `${lower(entity.name)}|${lower(entity.entity_type)}`;
+    if (!key || key === "|") return;
+    const prior = seen.get(key);
+    if (prior !== undefined) {
+      findings.push(
+        finding(
+          `entities[${index}]`,
+          `entities[${prior}] and entities[${index}] are duplicates by (name, entity_type) = ("${entity.name}", "${entity.entity_type}").`,
+          "Merge into one entity, combining `description`, `event_role`, and `links[]`.",
+        ),
+      );
+    } else {
+      seen.set(key, index);
+    }
+  });
+  return findings;
+}
+
+// Catches callers that skip `normalizeEventDraftData` (e.g., a future
+// PATCH path that doesn't run the normalizer).
+function ruleEntityDuplicatePerformers(data: EventDraftData): AuditFinding[] {
+  if (data.performers.length < 2) return [];
+  const seen = new Map<string, number>();
+  const findings: AuditFinding[] = [];
+  data.performers.forEach((name, index) => {
+    const key = lower(name);
+    if (!key) return;
+    const prior = seen.get(key);
+    if (prior !== undefined) {
+      findings.push(
+        finding(
+          "performers",
+          `performers[${prior}] and performers[${index}] are duplicates ("${name}").`,
+          "Deduplicate `performers[]`. The CLI normalizer does this automatically on `drafts create` and `publish`.",
+        ),
+      );
+    } else {
+      seen.set(key, index);
+    }
+  });
+  return findings;
+}
+
+function ruleEntityNameEqualsVenue(data: EventDraftData): AuditFinding[] {
+  const venue = lower(data.venue_name);
+  if (!venue) return [];
+  const findings: AuditFinding[] = [];
+  data.entities.forEach((entity, index) => {
+    if (lower(entity.name) === venue) {
+      findings.push(
+        finding(
+          `entities[${index}].name`,
+          `entities[${index}].name equals \`venue_name\` ("${data.venue_name}") — the venue is not a performer entity.`,
+          "If the venue is also the presenter, use a distinct `entity_type` (e.g., `promoter`) and describe the role in `event_role`; otherwise drop the entity.",
+        ),
+      );
+    }
+  });
+  return findings;
+}
+
+function ruleTitleEqualsVenue(data: EventDraftData): AuditFinding[] {
+  const title = lower(data.title);
+  const venue = lower(data.venue_name);
+  if (!title || !venue || title !== venue) return [];
+  return [
+    finding(
+      "title",
+      `\`title\` equals \`venue_name\` ("${data.venue_name}") — the event title should describe the event, not the venue.`,
+      "Set `title` to the event's actual name (headliner, show title, programme, night series). `venue_name` is the separate top-level field.",
+    ),
+  ];
+}
+
+function ruleTitlePrefixesVenue(data: EventDraftData): AuditFinding[] {
+  const title = lower(data.title);
+  const venue = lower(data.venue_name);
+  if (!title || !venue) return [];
+  const prefixes = [`${venue} — `, `${venue} - `, `${venue}: `, `${venue} @ `];
+  if (!prefixes.some((p) => title.startsWith(p))) return [];
+  return [
+    finding(
+      "title",
+      `\`title\` prefixes the venue name ("${data.venue_name}"). The venue already renders in the \`venue_name\` field.`,
+      "Drop the venue prefix from `title`. Feed cards and the event page render venue separately.",
+    ),
+  ];
+}
+
+function ruleDescriptionContainsVenue(data: EventDraftData): AuditFinding[] {
+  const description = data.description?.trim();
+  if (!description) return [];
+  const venue = data.venue_name.trim();
+  if (!venue) return [];
+  if (!description.toLowerCase().includes(venue.toLowerCase())) return [];
+  return [
+    finding(
+      "description",
+      `\`description\` contains \`venue_name\` ("${venue}") verbatim.`,
+      "The venue renders separately on the event page. Replace the venue mention with what's actually happening (programme, lineup, room, experience).",
+    ),
+  ];
+}
+
+function ruleDescriptionTooShort(data: EventDraftData): AuditFinding[] {
+  const description = data.description?.trim();
+  if (!description) return [];
+  if (description.length >= MIN_DESCRIPTION_LENGTH) return [];
+  return [
+    finding(
+      "description",
+      `\`description\` is too short (${description.length} chars) — it renders as the feed-card hook and SEO snippet.`,
+      "Aim for a 60–140 character sentence that tells someone why they might come.",
+    ),
+  ];
+}
+
+function ruleDescriptionEqualsFirstParagraph(data: EventDraftData): AuditFinding[] {
+  const description = data.description?.trim();
+  if (!description) return [];
+  const first = data.description_paragraphs[0]?.trim();
+  if (!first) return [];
+  if (description !== first) return [];
+  return [
+    finding(
+      "description",
+      "`description` is byte-identical to `description_paragraphs[0]` — the hook and first paragraph duplicate.",
+      "Make them distinct: the hook is a compact sentence; paragraph one adds a new angle (programme, room, lineage, experience).",
+    ),
+  ];
+}
+
+function ruleLineupEqualsTitle(data: EventDraftData): AuditFinding[] {
+  const lineup = lower(data.lineup_text);
+  const title = lower(data.title);
+  if (!lineup || !title || lineup !== title) return [];
+  return [
+    finding(
+      "lineup_text",
+      "`lineup_text` equals `title` — the lineup should describe the running order, not repeat the title.",
+      "Replace with set times, support acts, or the programme line. Drop the field if there's no programme.",
+    ),
+  ];
+}
+
+function ruleLineupHasLogistics(data: EventDraftData): AuditFinding[] {
+  const lineup = data.lineup_text?.trim();
+  if (!lineup) return [];
+  const hasLogisticsToken = LINEUP_LOGISTICS_REGEX.test(lineup);
+  const hasIsoTimestamp = DATETIME_AMSTERDAM_REGEX_UNANCHORED.test(lineup);
+  if (!hasLogisticsToken && !hasIsoTimestamp) return [];
+  const what = hasIsoTimestamp ? "an ISO timestamp" : "logistics tokens (`doors`/`start`/`end`)";
+  return [
+    finding(
+      "lineup_text",
+      `\`lineup_text\` contains ${what}.`,
+      "Logistics belong in `event_datetime_ranges` and the pricing/tickets fields. `lineup_text` is programme content — set times, running order, support acts.",
+    ),
+  ];
+}
+
+function auditContradictions(data: EventDraftData): AuditFinding[] {
+  return [
+    ...ruleStatusPostponedSoldOut(data),
+    ...ruleTemporalRangeOverlap(data),
+    ...ruleTemporalRecurringSeries(data),
+    ...rulePricingFreeWithTicketingUrl(data),
+    ...ruleMusicNonMusicWithEmbeds(data),
+    ...ruleMusicWithoutAnySignal(data),
+    ...ruleEntityPerformerDisjoint(data),
+    ...ruleEntityDuplicateByTypeName(data),
+    ...ruleEntityDuplicatePerformers(data),
+    ...ruleEntityNameEqualsVenue(data),
+    ...ruleTitleEqualsVenue(data),
+    ...ruleTitlePrefixesVenue(data),
+    ...ruleDescriptionContainsVenue(data),
+    ...ruleDescriptionTooShort(data),
+    ...ruleDescriptionEqualsFirstParagraph(data),
+    ...ruleLineupEqualsTitle(data),
+    ...ruleLineupHasLogistics(data),
+  ];
 }
 
 // ---------------------------------------------------------------------------

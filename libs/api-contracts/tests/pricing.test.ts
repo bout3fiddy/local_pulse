@@ -23,6 +23,27 @@ describe("PricingSchema — strict-but-all-optional", () => {
       currency: "EUR",
     });
   });
+
+  // R-PRICE-01: free=true contradicts a positive amount. Hard-rejected
+  // at the schema boundary so the same rule applies to draft creates,
+  // PATCH `pricing` updates, and any other PricingSchema consumer.
+  it("rejects free=true with a positive amount", () => {
+    const result = PricingSchema.safeParse({ free: true, amount: 25, currency: "EUR" });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.some((i) => i.path.join(".") === "amount")).toBe(true);
+    }
+  });
+
+  it("accepts free=true with amount=0 (registration-gated convention)", () => {
+    expect(() =>
+      PricingSchema.parse({ free: true, amount: 0, currency: "EUR" }),
+    ).not.toThrow();
+  });
+
+  it("accepts free=true with amount omitted", () => {
+    expect(PricingSchema.parse({ free: true })).toEqual({ free: true });
+  });
 });
 
 describe("PricingSummarySchema — passthrough read shape", () => {

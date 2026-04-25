@@ -22,7 +22,18 @@ const PRICING_BASE_SHAPE = {
   currency: z.string().max(8).nullable().optional(),
 };
 
-export const PricingSchema = z.object(PRICING_BASE_SHAPE).strict();
+export const PricingSchema = z
+  .object(PRICING_BASE_SHAPE)
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.free === true && typeof value.amount === "number" && value.amount > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["amount"],
+        message: `\`pricing.free: true\` contradicts \`pricing.amount: ${value.amount}\`. Either set \`free: false\` or drop \`amount\`.`,
+      });
+    }
+  });
 export type Pricing = z.infer<typeof PricingSchema>;
 
 export const PricingSummarySchema = z

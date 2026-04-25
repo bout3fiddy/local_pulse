@@ -68,6 +68,7 @@ export function buildEventExample(now: Date = new Date()) {
     tags: ["utrecht", "concert", "kora", "west-african"],
     pricing: { free: false, amount: 32, currency: "EUR" },
     ticketing_url: "https://www.tivolivredenburg.nl/agenda/sona-jobarteh/",
+    is_music_event: true,
     embed_urls: [
       {
         url: "https://open.spotify.com/artist/3ZIv1HLbLMm9CrlUq6X9KK",

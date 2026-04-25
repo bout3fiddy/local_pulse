@@ -47,6 +47,13 @@ export const AUDIT_CHECKS: AuditCheck[] = [
     checks:
       "Posters must clear a structural quality floor: image bytes ≥20 KB / video bytes ≥100 KB, shorter side ≥600 px, aspect ratio ≤4:1, sha256 not in the known-placeholder blocklist, and not reused as the primary poster on another event in the last 7 days. Publish hard-blocks; `drafts create` warns. Failures emit `code: \"poster_slop\"` with `next_action: { action: \"fix_poster\", reason, floor }`.",
   },
+  {
+    section: "Contradictions",
+    required:
+      "no field-combination contradictions across status flags, temporal ranges, pricing, music gating, entities/performers, title/venue, and description/lineup",
+    checks:
+      "Schema layer hard-rejects `is_cancelled && is_sold_out`, `is_cancelled && is_postponed`, and `pricing.free === true && amount > 0`. Audit layer flags overlapping datetime ranges, weekly recurring series mis-submitted as one event, free events carrying `ticketing_url`, non-music events with embeds, music events with no signal at all, entities/performers fully disjoint by name, duplicate entities and performers, entity name equal to venue name, title equal to or prefixing venue name, description containing venue name verbatim, descriptions shorter than 20 chars, description duplicating paragraph[0], lineup_text equal to title, and lineup_text carrying logistics tokens or ISO timestamps. See the `## integrity` charter section for the full rule list.",
+  },
 ];
 
 export const AUDIT_DESCRIPTION =

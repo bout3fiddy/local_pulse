@@ -20,7 +20,7 @@ import {
   type KnownEmbedPlatform,
 } from "../embeds/registry";
 import { EVENT_FIELD_LIMITS } from "../events/field-registry";
-import { DateTimeAmsterdam } from "../shared/datetime";
+import { DateTimeAmsterdam, parseAmsterdamDateTime } from "../shared/datetime";
 import { PricingSchema } from "../shared/pricing";
 
 // --- Limits -----------------------------------------------------------------
@@ -67,11 +67,9 @@ export const DateRangeSchema = z
   .strict()
   .superRefine((value, ctx) => {
     if (value.stop == null) return;
-    // Offset-bearing strings parse unambiguously: every value represents
-    // the same UTC instant regardless of the host timezone.
-    const start = Date.parse(value.start);
-    const stop = Date.parse(value.stop);
-    if (Number.isFinite(start) && Number.isFinite(stop) && stop < start) {
+    const start = parseAmsterdamDateTime(value.start);
+    const stop = parseAmsterdamDateTime(value.stop);
+    if (start != null && stop != null && stop < start) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["stop"],
@@ -171,7 +169,12 @@ export type EventEntityDraft = EntityDraft;
 // transforms live on `normalizeEventDraftData()` below (run by the CLI
 // `drafts create` flow and by the backend on publish). Keeping the schema
 // transform-free keeps the inferred TS type straightforward.
-export const EventDraftDataSchema = z
+//
+// `EventDraftDataObjectSchema` is the underlying ZodObject. The exported
+// `EventDraftDataSchema` wraps it in `.superRefine` for cross-field
+// contradiction checks; downstream callers that need shape introspection
+// (`.shape`, `.keyof`) reach into `EVENT_DRAFT_DATA_FIELDS` instead.
+const EventDraftDataObjectSchema = z
   .object({
     title: z.string().min(1).max(MAX_TITLE_LENGTH),
     event_datetime_ranges: z.array(DateRangeSchema).max(MAX_DATETIME_RANGES).default([]),
@@ -210,6 +213,36 @@ export const EventDraftDataSchema = z
     is_music_event: z.boolean().default(true),
   })
   .strict();
+
+/**
+ * Field names of the top-level event-draft shape, in declaration order.
+ * Use this instead of `EventDraftDataSchema.shape` — the exported schema
+ * is wrapped in `.superRefine` (a `ZodEffects`) and no longer carries
+ * `.shape`. Single source of truth for "is this a known root field?".
+ */
+export const EVENT_DRAFT_DATA_FIELDS = Object.keys(
+  EventDraftDataObjectSchema.shape,
+) as Array<keyof typeof EventDraftDataObjectSchema.shape>;
+
+export const EventDraftDataSchema = EventDraftDataObjectSchema
+  .superRefine((value, ctx) => {
+    if (value.is_cancelled && value.is_sold_out) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["is_sold_out"],
+        message:
+          "An event cannot be both cancelled and sold out — sold-out describes a live event that has no remaining tickets; a cancelled event has no tickets at all. Keep exactly one of `is_cancelled` or `is_sold_out`.",
+      });
+    }
+    if (value.is_cancelled && value.is_postponed) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["is_postponed"],
+        message:
+          "An event cannot be both cancelled and postponed — postponed means rescheduled to a future date; cancelled means not happening at all. If the venue cancelled the original date and announced a new one, set `is_postponed: true` and update `event_datetime_ranges[].start` to the new date.",
+      });
+    }
+  });
 
 export type EventDraftData = z.infer<typeof EventDraftDataSchema>;
 
