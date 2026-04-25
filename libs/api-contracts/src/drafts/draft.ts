@@ -3,7 +3,7 @@
  */
 import { z } from "zod";
 
-import { EventDraftDataSchema } from "./event-draft-data";
+import { EventDraftDataReadSchema, EventDraftDataSchema } from "./event-draft-data";
 
 export const DRAFT_STATUSES = ["uploading", "processing", "ready", "failed"] as const;
 export const DraftStatusSchema = z.enum(DRAFT_STATUSES);
@@ -20,8 +20,13 @@ export const DraftSchema = z.object({
   status: DraftStatusSchema.optional(),
   error_message: z.string().nullable().optional(),
   metadata: z.record(z.string(), z.unknown()).nullable().optional(),
-  /** Draft autosaves the full `EventDraftData` JSON here. */
-  event_data: EventDraftDataSchema.nullable().optional(),
+  /** Draft autosaves the full `EventDraftData` JSON here. Reads use
+   * the lenient `EventDraftDataReadSchema` so historical rows persisted
+   * before the cross-field refinements (`is_cancelled && is_sold_out`,
+   * `pricing.free && amount > 0`) were introduced still deserialize.
+   * Saves still go through the strict `EventDraftDataSchema` via
+   * `DraftInputSchema.event_data`. */
+  event_data: EventDraftDataReadSchema.nullable().optional(),
   /** Signed URL to the primary full-resolution draft media (lightbox / click-through). */
   primary_media_url: z.string().nullable().optional(),
   /** Signed URL to the small 480px WebP thumb for dashboard cards. */

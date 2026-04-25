@@ -17,7 +17,11 @@
 import { describe, expect, it } from "bun:test";
 
 import type { EventDraftData } from "../src/drafts/event-draft-data";
-import { EventDraftDataSchema } from "../src/drafts/event-draft-data";
+import {
+  EventDraftDataReadSchema,
+  EventDraftDataSchema,
+} from "../src/drafts/event-draft-data";
+import { DraftSchema } from "../src/drafts/draft";
 
 const VALID_PAYLOAD: EventDraftData = {
   title: "Omar Souleyman",
@@ -119,5 +123,60 @@ describe("EventDraftDataSchema — status flag refinements", () => {
         is_postponed: true,
       }),
     ).not.toThrow();
+  });
+});
+
+// Bugbot-flagged regression (high severity): the strict
+// `EventDraftDataSchema` is the WRITE contract — applied via
+// `validateEventDraftData`, the PATCH body, and the publish-time gate.
+// Applying it on READS would brick `drafts list` / `drafts edit` /
+// cleanup flows for any historical row that was persisted before the
+// refinements existed (the Melkweg ingest left ~100 rows with all
+// three flag combinations true). `EventDraftDataReadSchema` strips
+// the `superRefine` and uses the tolerant `PricingSummarySchema` so
+// legacy jsonb deserializes; `DraftSchema.event_data` references it.
+describe("EventDraftDataReadSchema — tolerant read path for legacy drafts", () => {
+  it("accepts is_cancelled && is_sold_out on read", () => {
+    const legacy = {
+      ...VALID_PAYLOAD,
+      is_cancelled: true,
+      is_sold_out: true,
+    };
+    expect(() => EventDraftDataReadSchema.parse(legacy)).not.toThrow();
+  });
+
+  it("accepts the all-three-flags-true Melkweg shape on read", () => {
+    const legacy = {
+      ...VALID_PAYLOAD,
+      is_cancelled: true,
+      is_sold_out: true,
+      is_postponed: true,
+    };
+    expect(() => EventDraftDataReadSchema.parse(legacy)).not.toThrow();
+  });
+
+  it("accepts pricing.free=true with amount>0 on read (write-side refinement only)", () => {
+    const legacy = {
+      ...VALID_PAYLOAD,
+      pricing: { free: true, amount: 12.5, currency: "EUR" },
+    };
+    expect(() => EventDraftDataReadSchema.parse(legacy)).not.toThrow();
+  });
+
+  it("DraftSchema deserializes a legacy draft carrying the rejected combo", () => {
+    const draftRow = {
+      id: "drafts/u@x.com/abc",
+      user_email: "u@x.com",
+      created_at: "2026-04-01T12:00:00Z",
+      updated_at: "2026-04-01T12:00:00Z",
+      event_data: {
+        ...VALID_PAYLOAD,
+        is_cancelled: true,
+        is_sold_out: true,
+        is_postponed: true,
+      },
+    };
+    const result = DraftSchema.safeParse(draftRow);
+    expect(result.success).toBe(true);
   });
 });

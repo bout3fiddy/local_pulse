@@ -695,7 +695,25 @@ async function runDraftsBatchDelete(
         continue;
       }
       if (err instanceof CliApiError) {
-        emitDeleteApiError(err, target.id, jsonOutput);
+        // Mid-batch failure on a non-404 response (transient 5xx,
+        // expired token, throttle, …). Bail the batch but surface what
+        // we already deleted/skipped so a caller (human or agent) can
+        // resume without double-processing rows. Bugbot-flagged: the
+        // older `emitDeleteApiError` + `return` path discarded
+        // `deleted[]` / `skipped[]` and an agent retry would replay
+        // already-removed IDs.
+        emitBatchDeletePartialFailure({
+          err,
+          failedAt: target.id,
+          deleted,
+          skipped,
+          selector: {
+            status,
+            ...(olderThanRaw ? { older_than: olderThanRaw } : {}),
+          },
+          jsonOutput,
+          quietOutput,
+        });
         return;
       }
       throw err;
@@ -751,19 +769,80 @@ function emitDraftAlreadyAbsent(
   stdout.write(`Draft ${draftId} already absent (no-op).\n`);
 }
 
-function emitDeleteApiError(err: CliApiError, draftId: string, jsonOutput: boolean): void {
-  const isServer = err.httpStatus >= 500;
+/**
+ * Mid-batch failure envelope for `drafts delete --status=...`. Carries
+ * the partial `deleted` / `skipped` accumulator so a caller resuming
+ * after a transient 5xx / 401 / 429 can replay only what's missing.
+ *
+ * Reuses `emitDeleteApiError`'s `next_action` mapping (auth → fix_auth,
+ * server/throttle → retry, other → ask_human) so the resume hint
+ * matches the underlying failure class.
+ */
+function emitBatchDeletePartialFailure(args: {
+  err: CliApiError;
+  failedAt: string;
+  deleted: string[];
+  skipped: Array<{ id: string; reason: "already_absent" }>;
+  selector: Record<string, unknown>;
+  jsonOutput: boolean;
+  quietOutput: boolean;
+}): void {
+  const { err, failedAt, deleted, skipped, selector, jsonOutput, quietOutput } = args;
+  const status = err.httpStatus;
+  const isServer = status >= 500;
   const exitCode = isServer ? EXIT.server : EXIT.general;
   const next_action: DraftsDeleteNextAction = isServer
     ? { action: "retry", retry_after_seconds: 30 }
-    : { action: "ask_human", reason: "id_unknown" };
+    : status === 401 || status === 403
+      ? { action: "fix_auth", command: "localpulse auth login" }
+      : status === 429
+        ? { action: "retry", retry_after_seconds: 30 }
+        : { action: "ask_human", reason: "id_unknown" };
   const envelope: FailureEnvelope = {
     status: "failure",
     code: isServer ? "server_error_5xx" : "api_error_other",
-    message: `Delete failed (status ${err.httpStatus}): ${err.message}`,
+    message: `Batch delete halted at draft ${failedAt} (status ${status}): ${err.message}. ${deleted.length} already deleted, ${skipped.length} skipped.`,
     next_action,
     exit_code: exitCode,
-    http_status: err.httpStatus,
+    http_status: status,
+    failed_at: failedAt,
+    selector,
+    deleted,
+    skipped,
+    deleted_count: deleted.length,
+    skipped_count: skipped.length,
+  };
+  emitError(envelope, { jsonOutput });
+  if (!jsonOutput && quietOutput) {
+    // `--quiet` mode echoes the IDs that DID succeed even on failure
+    // so a `xargs`-style caller can mark them done.
+    for (const id of deleted) stdout.write(`${id}\n`);
+  }
+}
+
+function emitDeleteApiError(err: CliApiError, draftId: string, jsonOutput: boolean): void {
+  const status = err.httpStatus;
+  const isServer = status >= 500;
+  const exitCode = isServer ? EXIT.server : EXIT.general;
+  // Steer `next_action` at the actual recovery path. Treating every
+  // non-5xx as `ask_human (id_unknown)` mislabels expired tokens,
+  // forbidden requests, and 429 throttles as "unknown draft id" so an
+  // agent retry loop never reaches `fix_auth` / `retry` and a transient
+  // failure becomes a stuck cleanup run (Codex-flagged).
+  const next_action: DraftsDeleteNextAction = isServer
+    ? { action: "retry", retry_after_seconds: 30 }
+    : status === 401 || status === 403
+      ? { action: "fix_auth", command: "localpulse auth login" }
+      : status === 429
+        ? { action: "retry", retry_after_seconds: 30 }
+        : { action: "ask_human", reason: "id_unknown" };
+  const envelope: FailureEnvelope = {
+    status: "failure",
+    code: isServer ? "server_error_5xx" : "api_error_other",
+    message: `Delete failed (status ${status}): ${err.message}`,
+    next_action,
+    exit_code: exitCode,
+    http_status: status,
     draft_id: draftId,
   };
   emitError(envelope, { jsonOutput });

@@ -21,7 +21,7 @@ import {
 } from "../embeds/registry";
 import { EVENT_FIELD_LIMITS } from "../events/field-registry";
 import { DateTimeAmsterdam, parseAmsterdamDateTime } from "../shared/datetime";
-import { PricingSchema } from "../shared/pricing";
+import { PricingSchema, PricingSummarySchema } from "../shared/pricing";
 
 // --- Limits -----------------------------------------------------------------
 // PATCH-shared caps live on `EVENT_FIELD_LIMITS`; draft-only caps (counts,
@@ -247,6 +247,27 @@ export const EventDraftDataSchema = EventDraftDataObjectSchema
   });
 
 export type EventDraftData = z.infer<typeof EventDraftDataSchema>;
+
+/**
+ * Read-side counterpart to `EventDraftDataSchema`. The strict schema
+ * (with cross-field refinements like `is_cancelled && is_sold_out` and
+ * the `PricingSchema` `free && amount > 0` guard) is the contract for
+ * INPUT validation — `validateEventDraftData`, the PATCH body, the
+ * publish-time gate. Applying it on reads (`DraftSchema.event_data`,
+ * `fetchDraft`, `fetchDrafts`) would brick `drafts list` / `drafts
+ * edit` / cleanup flows for any historical row that was persisted
+ * before the refinements existed (Bugbot-flagged: the Melkweg ingest
+ * left ~100 rows with all three flag combinations true).
+ *
+ * The read shape drops the `superRefine` and swaps the strict
+ * `PricingSchema` for the tolerant `PricingSummarySchema` so legacy
+ * jsonb deserializes without rejection. Saves still flow through the
+ * strict write schema; the audit reports the contradiction as a
+ * fixable finding instead of an unloadable record.
+ */
+export const EventDraftDataReadSchema = EventDraftDataObjectSchema.extend({
+  pricing: PricingSummarySchema.nullable().optional(),
+});
 
 /**
  * Trim an entity's scalar fields and filter empty links. Null-coerce empty
