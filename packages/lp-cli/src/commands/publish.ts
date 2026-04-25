@@ -1,10 +1,10 @@
 import { stdout } from "node:process";
 
 import { hasOption, type parseArgv } from "../lib/argv";
-import { toFrontendBaseUrl } from "../lib/api-url";
+import { toFrontendBaseUrl } from "../lib/wire";
 import { emitProgress, type SuccessEnvelope } from "../lib/emit";
 import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
-import { publishDraft } from "../lib/upload-client";
+import { publishDraft } from "../lib/wire";
 import type { ResolvedEnv } from "../lib/config";
 import { publishHelp } from "../help";
 import { runCreateAndUpload } from "./_shared";

@@ -19,7 +19,7 @@ import {
   formatLoc,
   readBackendCode,
   readBackendDetails,
-} from "../api-response";
+} from "../wire/api-response";
 import { annotateFindings } from "../schema-finding-actions";
 import { AuthFormatError, DevicePairingError } from "./errors";
 import { authLoginNextAction } from "./prose";

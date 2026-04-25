@@ -4,8 +4,8 @@ import { CLI_TIME_INTENTS, type CliTimeIntent } from "@localpulse/api-contracts"
 
 import { hasOption, readNumberOption, readStringOption, type parseArgv } from "../lib/argv";
 import type { SuccessEnvelope } from "../lib/emit";
-import { searchCliEvents } from "../lib/cli-read-client";
-import type { SearchEventCard } from "../lib/cli-read-types";
+import { searchCliEvents } from "../lib/wire";
+import type { SearchEventCard } from "../lib/wire";
 import type { ResolvedEnv } from "../lib/config";
 import { searchHelp } from "../help";
 

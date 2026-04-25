@@ -18,8 +18,8 @@ import {
   detectMediaType,
   patchDraftEventData,
   uploadDraftMedia,
-} from "../lib/upload-client";
-import { fetchDraft } from "../lib/cli-read-client";
+} from "../lib/wire";
+import { fetchDraft } from "../lib/wire";
 import { checkVenueWithPlaces } from "../lib/venue-check";
 import type { ResolvedEnv } from "../lib/config";
 

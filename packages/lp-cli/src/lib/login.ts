@@ -1,6 +1,6 @@
 import { saveCredentials } from "./credentials";
-import { fetchCliInfo } from "./cli-read-client";
-import { verifyCliToken } from "./upload-client";
+import { fetchCliInfo } from "./wire/cli-read-client";
+import { verifyCliToken } from "./wire/upload-client";
 
 export type LoginResult = {
   saved: true;

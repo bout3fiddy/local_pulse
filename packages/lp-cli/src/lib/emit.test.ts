@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { CliApiError } from "./api-response";
+import { CliApiError } from "./wire/api-response";
 import {
   AuthFormatError,
   classifyError,

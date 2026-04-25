@@ -2,7 +2,7 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { isLocalUrl, normalizeApiUrl } from "./api-url";
+import { isLocalUrl, normalizeApiUrl } from "./wire/api-url";
 import { isMissingFileError, resolveApiUrl } from "./credentials";
 import { emitWarning } from "./emit";
 

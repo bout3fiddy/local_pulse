@@ -5,10 +5,10 @@ import { EXIT } from "../docs/flags";
 import { hasOption, readStringArrayOption, readStringOption, type parseArgv } from "../lib/argv";
 import { emitError, emitSchemaInvalid, type FailureEnvelope } from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/ensure-auth";
-import { toFrontendBaseUrl } from "../lib/api-url";
-import { fetchDraft, fetchDrafts, patchDraft } from "../lib/cli-read-client";
-import { DRAFT_STATUSES } from "../lib/cli-read-types";
-import type { DraftListItem, DraftStatus } from "../lib/cli-read-types";
+import { toFrontendBaseUrl } from "../lib/wire";
+import { fetchDraft, fetchDrafts, patchDraft } from "../lib/wire";
+import { DRAFT_STATUSES } from "../lib/wire";
+import type { DraftListItem, DraftStatus } from "../lib/wire";
 import type { ResolvedEnv } from "../lib/config";
 import {
   draftsHelp,
@@ -37,7 +37,7 @@ import {
 import { reportDraftNotFound } from "../lib/not-found";
 import { parseSetFlags } from "../lib/set-flags";
 import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
-import { CliApiError, deleteDraft } from "../lib/upload-client";
+import { CliApiError, deleteDraft } from "../lib/wire";
 import { buildAuditSummary, runCreateAndUpload, type AuditSummary } from "./_shared";
 
 /**

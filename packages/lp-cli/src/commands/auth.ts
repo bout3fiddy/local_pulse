@@ -18,7 +18,7 @@ import { loginWithDeviceFlow } from "../lib/device-flow";
 import { loginWithToken } from "../lib/login";
 import { deletePendingDevice } from "../lib/pending-device";
 import { isLikelyCliToken } from "../lib/token";
-import { verifyCliToken } from "../lib/upload-client";
+import { verifyCliToken } from "../lib/wire";
 import type { ResolvedEnv } from "../lib/config";
 import { authHelp, authLoginHelp } from "../help";
 

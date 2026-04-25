@@ -3,15 +3,15 @@ import { stdout } from "node:process";
 import { EventPatchSchema } from "@localpulse/api-contracts";
 
 import { hasOption, readStringArrayOption, type parseArgv } from "../lib/argv";
-import { CliApiError } from "../lib/api-response";
+import { CliApiError } from "../lib/wire";
 import { ensureAuthenticatedToken } from "../lib/ensure-auth";
 import {
   fetchEditable,
   patchEvent,
   replaceEventEntities,
   type ReplaceEntitiesResult,
-} from "../lib/cli-read-client";
-import type { EditableResult } from "../lib/cli-read-types";
+} from "../lib/wire";
+import type { EditableResult } from "../lib/wire";
 import type { ResolvedEnv } from "../lib/config";
 import { reportEventNotFound } from "../lib/not-found";
 import { parseSetFlags } from "../lib/set-flags";

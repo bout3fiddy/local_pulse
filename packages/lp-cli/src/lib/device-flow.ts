@@ -29,8 +29,8 @@ import {
 
 import { CLI_VERSION } from "../docs/version";
 
-import { CliApiError, extractApiErrorMessage, parseApiJsonBody } from "./api-response";
-import { buildApiUrl } from "./api-url";
+import { CliApiError, extractApiErrorMessage, parseApiJsonBody } from "./wire/api-response";
+import { buildApiUrl } from "./wire/api-url";
 import { saveCredentials as defaultSaveCredentials } from "./credentials";
 
 export type DeviceFlowResult = {

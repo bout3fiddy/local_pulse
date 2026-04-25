@@ -1,4 +1,4 @@
-import { CliApiError } from "../api-response";
+import { CliApiError } from "../wire/api-response";
 
 /**
  * Thrown from auth flows where the failure mode is structurally about
