@@ -193,22 +193,28 @@ const EVENTS_LIST_HINT =
   `Supported keys: ${Object.keys(EventsListQueryObject.shape).join(", ")}. ` +
   "For natural-language time queries use the MCP tool `localpulse.search.events`.";
 
-// Server-side ceiling that bounds memory + bandwidth even when the
-// route is called without `?limit=` or with an arbitrarily large one.
-// Sized well above any realistic city-counts total so the chip = grid
-// invariant holds in practice; the cap exists to short-circuit a public
-// caller asking for `?limit=999999999` or hammering the unlimited path.
+// Hard ceiling for the no-limit (landing-feed) path that bounds
+// memory + bandwidth on a public endpoint. Sized well above any
+// realistic city-counts total so the chip = grid invariant holds in
+// practice; the cap exists to short-circuit a public caller asking
+// for an unbounded fetch.
 const LIST_LIMIT_HARD_MAX = 5000;
 
 // `?limit=` is opt-in. Without it the route returns every matching
 // row up to `LIST_LIMIT_HARD_MAX` in one response — chip count and
 // grid count are then equal by construction within that ceiling. With
 // an explicit limit we paginate via cursor.
+//
+// `?limit=` is clamped to `CURSOR_MAX_OFFSET` so cursor pagination is
+// always advanceable: when `limit > CURSOR_MAX_OFFSET`, the second
+// page's offset would exceed the depth ceiling and `next_cursor`
+// would silently come back null even with more rows queued. Callers
+// that want everything in one shot should drop `?limit=` entirely.
 function parseListLimit(raw: string | undefined): number | null {
   if (!raw || !STRICT_UINT_RE.test(raw)) return null;
   const n = Number.parseInt(raw, 10);
   if (!Number.isFinite(n)) return null;
-  return Math.max(1, Math.min(LIST_LIMIT_HARD_MAX, n));
+  return Math.max(1, Math.min(CURSOR_MAX_OFFSET, n));
 }
 
 // Require an ISO-8601-shaped date so lenient JS coercion can't silently

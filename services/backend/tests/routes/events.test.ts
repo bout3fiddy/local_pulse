@@ -572,8 +572,10 @@ describe("GET /api/events", () => {
   // Regression (Corridor security): without a server-side ceiling on
   // `?limit=` and the no-limit path, a public caller could ask for
   // `?limit=999999999` (or hammer the no-limit path) and force an
-  // unbounded fetch. The route now caps both at `LIST_LIMIT_HARD_MAX`.
-  test("clamps oversized ?limit= to the server-side hard ceiling", async () => {
+  // unbounded fetch. `?limit=` is clamped to `CURSOR_MAX_OFFSET` so
+  // cursor pagination always works, and the no-limit path is bounded
+  // by `LIST_LIMIT_HARD_MAX` separately.
+  test("clamps oversized ?limit= to the cursor depth ceiling", async () => {
     let captured: Record<string, unknown> | null = null;
     searchEventsMock.mockImplementation(async (args: unknown) => {
       captured = args as Record<string, unknown>;
@@ -582,9 +584,36 @@ describe("GET /api/events", () => {
     const app = buildApp();
     const res = await app.request("/api/events?limit=999999999");
     expect(res.status).toBe(200);
-    // fetchLimit = offset 0 + clamped(limit) + 1; the absolute fetch
-    // count must never exceed `LIST_LIMIT_HARD_MAX + 1`.
-    expect((captured!.limit as number)).toBeLessThanOrEqual(5001);
+    // fetchLimit = offset 0 + clamped(limit) + 1 = 501 at the hard
+    // ceiling; a billion-row request can never reach the read-service.
+    expect(captured!.limit).toBe(501);
+  });
+
+  // Regression (Codex P2): when `?limit=` exceeded `CURSOR_MAX_OFFSET`,
+  // `nextOffset` could overshoot the depth ceiling and the handler
+  // emitted `has_more: false` / `next_cursor: null` even with more
+  // rows queued — silently truncating the result set. Clamping
+  // `?limit=` to the depth ceiling keeps cursor advancement honest.
+  test("emits next_cursor when limit equals the cursor depth ceiling and more rows exist", async () => {
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      const { limit } = args as { limit: number };
+      return Array.from({ length: limit }, (_, i) => ({ poster_id: `p${i}` }));
+    });
+    const app = buildApp();
+    // 1000 is silently clamped to CURSOR_MAX_OFFSET (500).
+    const res = await app.request("/api/events?limit=1000");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      events: unknown[];
+      has_more: boolean;
+      next_cursor: string | null;
+    };
+    // 500 in the page + a 501st-row peek means more data exists,
+    // and the second page's offset is exactly at the ceiling — so
+    // the cursor MUST be emitted.
+    expect(body.events).toHaveLength(500);
+    expect(body.has_more).toBe(true);
+    expect(body.next_cursor).not.toBeNull();
   });
 
   // Regression (Codex P1, double cursor offset): `buildListResponse`
