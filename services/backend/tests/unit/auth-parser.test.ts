@@ -49,7 +49,10 @@ describe("authRequired", () => {
     const res = await app.request("/protected");
     expect(res.status).toBe(401);
     const body = await res.json();
-    expect(body).toEqual({ detail: AuthErrorMessages.MISSING_AUTH_HEADER });
+    expect(body).toEqual({
+      detail: AuthErrorMessages.MISSING_AUTH_HEADER,
+      code: "auth_header_missing",
+    });
   });
 
   test("401 when Authorization header malformed", async () => {
@@ -62,6 +65,7 @@ describe("authRequired", () => {
     const body = await res.json();
     expect(body).toEqual({
       detail: AuthErrorMessages.INVALID_AUTH_FORMAT,
+      code: "auth_header_malformed",
     });
   });
 

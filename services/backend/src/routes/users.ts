@@ -36,7 +36,7 @@ import {
 import { ImageValidationError } from "../shared/image-validator";
 import { parseMediaMultipart } from "../shared/multipart";
 import { AuthErrorMessages } from "../shared/error-messages";
-import { simpleError } from "../shared/error-responses";
+import { codedError, simpleError } from "../shared/error-responses";
 
 const DISPLAY_NAME_MIN_LENGTH = 1;
 const DISPLAY_NAME_MAX_LENGTH = 40;
@@ -211,7 +211,7 @@ export function registerUserRoutes(
   app.get("/api/users/me", authRequired(), async (c) => {
     const user = c.get("user");
     if (!user) {
-      return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
     }
     try {
       const payload = await buildMeResponse(pool(), {
@@ -238,7 +238,7 @@ export function registerUserRoutes(
     async (c) => {
       const user = c.get("user");
       if (!user) {
-        return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+        return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       }
       const body = c.get("validatedBody") as import("zod").infer<
         typeof ProfilePatchSchema
@@ -288,7 +288,7 @@ export function registerUserRoutes(
   app.post("/api/users/avatar", authRequired(), async (c) => {
     const user = c.get("user");
     if (!user) {
-      return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
     }
 
     const parsed = await parseMediaMultipart(c, {
@@ -352,7 +352,7 @@ export function registerUserRoutes(
   app.post("/api/users/onboarding/prompted", authRequired(), async (c) => {
     const user = c.get("user");
     if (!user) {
-      return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
     }
     try {
       const body = await markOnboardingPrompted(pool(), {

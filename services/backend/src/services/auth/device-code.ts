@@ -150,7 +150,7 @@ export async function approveDeviceCode(
     throw new DeviceCodeError(
       410,
       "expired_token",
-      "Device pairing has expired. Re-run `localpulse auth login --device` to start a new pairing.",
+      "Device pairing has expired.",
     );
   }
   const row = await approvePendingDeviceCode(sql, {
@@ -177,7 +177,7 @@ export async function approveDeviceCode(
       throw new DeviceCodeError(
         410,
         "expired_token",
-        "Device pairing has expired. Re-run `localpulse auth login --device` to start a new pairing.",
+        "Device pairing has expired.",
       );
     }
     // A pending row still exists but CAS failed anyway — treat as

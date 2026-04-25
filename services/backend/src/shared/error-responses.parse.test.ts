@@ -97,7 +97,7 @@ describe("error-responses helpers parse against ApiErrorEnvelopeSchema", () => {
     const body = structuredError(
       "draft_not_found",
       { draft_id: "abc-123" },
-      "Draft abc-123 not found — run `localpulse drafts list --json`.",
+      "Draft abc-123 not found.",
     );
     const parsed = ApiErrorEnvelopeSchema.safeParse(body);
     expect(parsed.success).toBe(true);

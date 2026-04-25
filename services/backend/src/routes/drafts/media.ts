@@ -26,7 +26,11 @@ import {
   draftMediaNotFound,
   draftNotFound,
 } from "../../shared/error-builders";
-import { simpleError, structuredError } from "../../shared/error-responses";
+import {
+  codedError,
+  simpleError,
+  structuredError,
+} from "../../shared/error-responses";
 import {
   applyDraftMediaSync,
   checkDraftOwnership,
@@ -107,7 +111,7 @@ export function registerDraftMediaRoutes(
   // -------------------------------------------------------------------- list
   app.get("/api/drafts/:draftId/media", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
 
     const draftId = c.req.param("draftId");
     if (!isUuid(draftId)) return c.json(draftNotFound(draftId), 404);
@@ -136,7 +140,7 @@ export function registerDraftMediaRoutes(
   // ------------------------------------------------------------------ upload
   app.post("/api/drafts/:draftId/media", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
     const draftId = c.req.param("draftId");
     if (!isUuid(draftId)) return c.json(draftNotFound(draftId), 404);
 
@@ -196,7 +200,7 @@ export function registerDraftMediaRoutes(
       console.error("[drafts] Failed to upload draft media:", err);
       return c.json(
         simpleError(
-          `Storage write failed for draft ${draftId} primary media (R2 PUT failed). Retry safe in 30s; if persistent, run \`localpulse drafts delete ${draftId}\` and start over.`,
+          `Storage write failed for draft ${draftId} primary media (R2 PUT failed). Retry safe in 30s.`,
         ),
         500,
       );
@@ -241,7 +245,7 @@ export function registerDraftMediaRoutes(
     validateBody(MediaListSyncSchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       const draftId = c.req.param("draftId");
       if (!isUuid(draftId)) return c.json(draftNotFound(draftId), 404);
       const body = c.get("validatedBody") as z.infer<typeof MediaListSyncSchema>;
@@ -301,7 +305,7 @@ export function registerDraftMediaRoutes(
     authRequired(),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       const draftId = c.req.param("draftId");
       const mediaId = c.req.param("mediaId");
       if (!isUuid(draftId) || !isUuid(mediaId)) {

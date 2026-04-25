@@ -40,7 +40,7 @@ import {
 } from "../../services/edit/poster-storage";
 import { getSettings } from "../../config/env";
 import { AuthErrorMessages } from "../../shared/error-messages";
-import { simpleError } from "../../shared/error-responses";
+import { codedError, simpleError } from "../../shared/error-responses";
 import {
   ImageValidationError,
   validateImageUpload,
@@ -165,7 +165,7 @@ export function registerMediaRoutes(
   // ---------------------------------------------------------------- upload
   app.post("/api/poster/:posterId/media", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
     const posterId = c.req.param("posterId");
 
     const owned = await requirePosterOwner(c, posterId, user.email);
@@ -252,7 +252,7 @@ export function registerMediaRoutes(
     authRequired(),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       const posterId = c.req.param("posterId");
       const mediaId = c.req.param("mediaId");
 
@@ -353,7 +353,7 @@ export function registerMediaRoutes(
     validateBody(MediaListSyncSchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       const posterId = c.req.param("posterId");
 
       const owned = await requirePosterOwner(c, posterId, user.email);
@@ -425,7 +425,7 @@ export function registerMediaRoutes(
     authRequired(),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       const posterId = c.req.param("posterId");
       const mediaId = c.req.param("mediaId");
 
@@ -437,8 +437,9 @@ export function registerMediaRoutes(
         const row = await deleteMediaRow(sql, mediaId, posterId);
         if (!row) {
           return c.json(
-            simpleError(
+            codedError(
               `Media ${mediaId} on poster ${posterId} not found — already deleted, or the id was never minted on this poster.`,
+              "media_not_found",
             ),
             404,
           );

@@ -32,7 +32,7 @@ import {
 } from "../../services/edit/ownership";
 import { parseSearchBlob } from "../../services/edit/search-blob-adapter";
 import { AuthErrorMessages } from "../../shared/error-messages";
-import { simpleError } from "../../shared/error-responses";
+import { codedError, simpleError } from "../../shared/error-responses";
 
 // ---------------------------------------------------------------------------
 // Shared: ownership 403 gate
@@ -57,7 +57,10 @@ export async function requirePosterOwner(
   if (!row || !ownsByEmail(row.uploaded_by, userEmail)) {
     return {
       ok: false,
-      response: c.json(simpleError(OWNERSHIP_ERROR_MESSAGE), 403),
+      response: c.json(
+        codedError(OWNERSHIP_ERROR_MESSAGE, "poster_owner_mismatch"),
+        403,
+      ),
     };
   }
   return { ok: true, row };
@@ -137,7 +140,7 @@ export function registerOwnershipRoutes(app: Hono<AppEnv>): void {
   // GET /api/my-posters
   app.get("/api/my-posters", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
 
     try {
       const sql = getPool();
@@ -161,7 +164,7 @@ export function registerOwnershipRoutes(app: Hono<AppEnv>): void {
   // GET /api/poster/:posterId/can-edit
   app.get("/api/poster/:posterId/can-edit", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
     const posterId = c.req.param("posterId");
 
     try {
@@ -186,7 +189,7 @@ export function registerOwnershipRoutes(app: Hono<AppEnv>): void {
   // GET /api/poster/:posterId/status
   app.get("/api/poster/:posterId/status", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
     const posterId = c.req.param("posterId");
 
     if (!isValidUuid(posterId)) {
@@ -203,16 +206,18 @@ export function registerOwnershipRoutes(app: Hono<AppEnv>): void {
       const row = await fetchPosterStatus(sql, posterId);
       if (!row) {
         return c.json(
-          simpleError(
-            `Poster ${posterId} not found — it may be deleted or never existed. Run \`localpulse search\` to find the correct poster_id.`,
+          codedError(
+            `Poster ${posterId} not found — it may be deleted or never existed.`,
+            "poster_not_found",
           ),
           404,
         );
       }
       if (!ownsByEmail(row.uploaded_by, user.email)) {
         return c.json(
-          simpleError(
-            `Poster ${posterId} is owned by another account — only the original publisher (or an admin) can view its private status. Run \`localpulse auth status\` to confirm which account is logged in.`,
+          codedError(
+            `Poster ${posterId} is owned by another account — only the original publisher (or an admin) can view its private status.`,
+            "poster_owner_mismatch",
           ),
           403,
         );

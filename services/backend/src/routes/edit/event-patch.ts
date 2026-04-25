@@ -37,7 +37,7 @@ import {
 } from "../../services/edit/search-blob-adapter";
 import { getEventDetail } from "../../services/events/read-service";
 import { AuthErrorMessages } from "../../shared/error-messages";
-import { simpleError } from "../../shared/error-responses";
+import { codedError, simpleError } from "../../shared/error-responses";
 import { requirePosterOwner } from "./ownership";
 
 // ---------------------------------------------------------------------------
@@ -171,7 +171,7 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
     validateBody(EventPatchBodySchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       const posterId = c.req.param("posterId");
 
       const owned = await requirePosterOwner(c, posterId, user.email);
@@ -179,8 +179,9 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
       const poster = owned.row;
       if (poster.status && !isPublishableStatus(poster.status)) {
         return c.json(
-          simpleError(
-            `Poster ${posterId} is in state \`${poster.status}\` — only \`compiled\`/\`ready\` posters can be edited. Wait for the publish pipeline to finish, or check \`localpulse drafts list --json\`.`,
+          codedError(
+            `Poster ${posterId} is in state \`${poster.status}\` — only \`compiled\`/\`enriched\` posters can be edited.`,
+            "poster_not_editable_state",
           ),
           409,
         );

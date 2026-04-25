@@ -171,7 +171,7 @@ function validateEventData(raw: Record<string, unknown>): EventDraftData {
   const parsed = EventDraftDataSchema.safeParse(raw);
   if (parsed.success) return parsed.data;
   throw new InvalidEventDataError(
-    `Draft \`event_data\` failed schema validation (${parsed.error.issues.length} issue${parsed.error.issues.length === 1 ? "" : "s"}) — see \`details.errors[]\` for per-field paths. Run \`localpulse drafts lint <file>\` locally to iterate.`,
+    `Draft \`event_data\` failed schema validation (${parsed.error.issues.length} issue${parsed.error.issues.length === 1 ? "" : "s"}) — see \`details.errors[]\` for per-field paths.`,
     {
       errors: parsed.error.issues,
     },

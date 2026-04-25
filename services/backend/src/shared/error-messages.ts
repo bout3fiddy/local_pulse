@@ -1,39 +1,40 @@
 /**
- * Shared authentication / state error messages. Route handlers should import
- * these instead of hard-coding strings to keep error bodies consistent across
- * domains.
+ * Shared authentication / state error messages. Route handlers should
+ * import these instead of hard-coding strings to keep error bodies
+ * consistent across domains.
  *
- * Discipline: every message names the specific failure AND the recovery the
- * caller can take. CLI agents read these verbatim as the `message` field of
- * the failure envelope and dispatch on the recovery prose. See
- * `services/backend/AGENTS.md` § Error message discipline.
+ * Discipline: messages name WHAT failed and the resource state. They
+ * are CONSUMER-AGNOSTIC — no `localpulse <cmd>` / `LP_TOKEN` references.
+ * Recovery prose lives on the consumer side: the CLI maps backend
+ * `code` values to remedies in `packages/lp-cli/src/lib/emit/remedies.ts`;
+ * the SPA / MCP do their own equivalent. See `services/backend/AGENTS.md`
+ * § Error message discipline.
  */
 
 export const AuthErrorMessages = {
   MISSING_AUTH_HEADER:
-    "No Authorization header. Run `localpulse auth login --device` to pair a CLI token, or set LP_TOKEN=lp_cli_...",
+    "No Authorization header on the request.",
   INVALID_AUTH_FORMAT:
-    "Authorization header is malformed (expected `Bearer <token>`). Reissue a token via `localpulse auth login --device` and retry.",
+    "Authorization header is malformed (expected `Bearer <token>`).",
   INVALID_OR_EXPIRED_TOKEN:
-    "Token rejected by the auth verifier (expired, revoked, or signed by a different issuer). Run `localpulse auth login --device` to pair a fresh token.",
+    "Token rejected by the auth verifier (expired, revoked, or signed by a different issuer).",
   TOKEN_MISSING_EMAIL:
-    "Token has no email claim — this token was minted before the email-required policy. Reissue via `localpulse auth login --device`.",
+    "Token has no email claim — minted before the email-required policy.",
   TOKEN_EXPIRED_SIGN_IN:
-    "Token expired or revoked. Sign in again to continue.",
+    "Token expired or revoked.",
   UPLOAD_NOT_CONFIGURED:
-    "Upload feature is not configured on this deployment (storage credentials missing). Contact the administrator — this is an ops issue, not a CLI bug.",
+    "Upload feature is not configured on this deployment (storage credentials missing).",
   AUTHENTICATION_UNAVAILABLE:
-    "Auth verifier upstream error (JWKS fetch failed or CLI-token store unreachable). Retry safe in 30s; if persistent, this is an ops incident — check `/health`.",
+    "Auth verifier upstream error (JWKS fetch failed or CLI-token store unreachable).",
   JWT_AUTH_REQUIRED:
-    "This endpoint mints or rotates CLI tokens and requires a Hanko JWT (web sign-in). CLI tokens cannot self-rotate — sign in via the web app and retry.",
+    "This endpoint requires a Hanko JWT (web sign-in); CLI tokens cannot self-rotate.",
   CLI_TOKEN_USER_GONE:
-    "CLI token references a user account that no longer exists. Reissue via `localpulse auth login --device`.",
+    "CLI token references a user account that no longer exists.",
   // Defense-in-depth: emitted when a route's `if (!user)` fires after
-  // authRequired() should have populated `user`. Wire-consistent with
-  // MISSING_AUTH_HEADER so CLI agents see the same recovery prose
-  // regardless of which middleware layer rejected.
+  // authRequired() should have populated `user`. Same wire shape as a
+  // true 401 from the middleware path.
   NOT_AUTHENTICATED:
-    "No authenticated user on the request. Run `localpulse auth login --device` to pair a CLI token, or set LP_TOKEN=lp_cli_...",
+    "No authenticated user on the request.",
 } as const;
 
 export const StateErrorMessages = {

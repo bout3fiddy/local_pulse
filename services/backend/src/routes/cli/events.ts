@@ -25,7 +25,7 @@ import {
 import { getPool } from "../../db/pool";
 import { authOptional, authRequired } from "../../middleware/auth";
 import { AuthErrorMessages } from "../../shared/error-messages";
-import { simpleError } from "../../shared/error-responses";
+import { codedError, simpleError } from "../../shared/error-responses";
 import { getEventDetail } from "../../services/events/read-service";
 import {
   buildEventPathFromDetail,
@@ -152,13 +152,13 @@ export function registerCliEventRoutes(app: Hono<AppEnv>): void {
       if (!EDITABLE_POSTER_UUID_RE.test(posterId)) {
         return c.json(
           simpleError(
-            `Poster ID "${posterId}" is not a valid UUID — expected format: 8-4-4-4-12 hex chars (e.g. abc12345-...). Run \`localpulse search\` to find the correct poster_id.`,
+            `Poster ID "${posterId}" is not a valid UUID — expected format: 8-4-4-4-12 hex chars (e.g. abc12345-...).`,
           ),
           400,
         );
       }
       const user = c.get("user");
-      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       try {
         const payload = await getEditablePayload(
           getPool(),
@@ -168,13 +168,19 @@ export function registerCliEventRoutes(app: Hono<AppEnv>): void {
         return c.json(payload, 200);
       } catch (err) {
         if (err instanceof EditableNotFoundError) {
-          return c.json(simpleError(err.message), 404);
+          return c.json(codedError(err.message, "poster_not_found"), 404);
         }
         if (err instanceof EditableForbiddenError) {
-          return c.json(simpleError(err.message), 403);
+          return c.json(
+            codedError(err.message, "poster_owner_mismatch"),
+            403,
+          );
         }
         if (err instanceof EditableConflictError) {
-          return c.json(simpleError(err.message), 409);
+          return c.json(
+            codedError(err.message, "poster_not_editable_state"),
+            409,
+          );
         }
         console.error("CLI editable fetch failed:", err);
         return c.json(
@@ -213,8 +219,9 @@ export function registerCliEventRoutes(app: Hono<AppEnv>): void {
     });
     if (!detail) {
       return c.json(
-        simpleError(
-          `Poster ${posterId} not found in the events index — it may be deleted or unpublished. Run \`localpulse search\` to find the correct poster_id.`,
+        codedError(
+          `Poster ${posterId} not found in the events index — it may be deleted or unpublished.`,
+          "poster_not_found",
         ),
         404,
       );

@@ -20,7 +20,11 @@ import {
 import { publishDraft } from "../../services/publish";
 import { draftNotFoundInvalidUuid } from "../../shared/error-builders";
 import { AuthErrorMessages } from "../../shared/error-messages";
-import { simpleError, structuredError } from "../../shared/error-responses";
+import {
+  codedError,
+  simpleError,
+  structuredError,
+} from "../../shared/error-responses";
 import type { DraftsRouteDeps } from "./crud";
 import { buildPublishOptions } from "./publish";
 
@@ -30,7 +34,7 @@ export function registerDraftLifecycleRoutes(
 ): void {
   app.post("/api/drafts/:draftId/retry", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
 
     const draftId = c.req.param("draftId");
     if (!isUuid(draftId)) return c.json(draftNotFoundInvalidUuid(draftId), 404);
@@ -75,7 +79,7 @@ export function registerDraftLifecycleRoutes(
       );
       return c.json(
         simpleError(
-          `Publish retry failed unexpectedly for draft ${draftId} (see server logs). Retry safe in 30s; if the same draft keeps failing, run \`localpulse drafts lint <event.json>\` to recheck the payload.`,
+          `Publish retry failed unexpectedly for draft ${draftId} (see server logs). Retry safe in 30s.`,
         ),
         500,
       );

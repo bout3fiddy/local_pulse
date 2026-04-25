@@ -20,7 +20,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { BACKEND_ERROR_CODES } from "./error-codes";
+import { BACKEND_ERROR_CODES } from "@localpulse/api-contracts";
 
 const BACKEND_SRC = join(import.meta.dir, "..");
 const SCAN_ROOTS = [
@@ -38,9 +38,15 @@ const HAND_ROLLED_ERROR = /c\.json\(\s*\{\s*error\s*:/;
  * happened" without naming the failure or the recovery. Every match is a
  * teaching gap.
  *
- * Anchored to `^` so they only fire on the first words of a message; this
- * keeps prose like `"... if persistent, retry safe in 30s — see logs"`
- * legal as long as the message starts with something specific.
+ * Two sets:
+ *   1. Anchored phrases (`^...`) — fire on the first words of a message.
+ *      Keeps prose like `"... retry safe in 30s — see logs"` legal as
+ *      long as the message starts with something specific.
+ *   2. CLI-invocation-syntax patterns (`localpulse <verb>`, `LP_TOKEN`)
+ *      — fire anywhere in the message. Backend messages must be
+ *      consumer-agnostic; the CLI's `emit/remedies.ts` is the only
+ *      place that knows about CLI commands. The MCP tool-name pattern
+ *      `localpulse.x.y` (dotted, not a CLI command) is not matched.
  */
 const PLACEHOLDER_PHRASES: readonly RegExp[] = [
   /^Failed to /i,
@@ -50,6 +56,8 @@ const PLACEHOLDER_PHRASES: readonly RegExp[] = [
   /^Missing Authorization header$/,
   /^Invalid Authorization header format/i,
   /^Invalid or expired token$/i,
+  /localpulse [a-z]/,
+  /\bLP_TOKEN\b/,
 ];
 
 /**

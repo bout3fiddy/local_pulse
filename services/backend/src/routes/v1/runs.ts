@@ -11,7 +11,7 @@ import type { AppEnv } from "../../app/createApp";
 import { getPool } from "../../db/pool";
 import { authRequired } from "../../middleware/auth";
 import { AuthErrorMessages } from "../../shared/error-messages";
-import { simpleError } from "../../shared/error-responses";
+import { codedError, simpleError } from "../../shared/error-responses";
 import {
   getRunStatus,
   RunForbiddenError,
@@ -31,7 +31,7 @@ export function registerRunStatusRoute(app: Hono<AppEnv>): void {
       );
     }
     const user = c.get("user");
-    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
     try {
       const payload = await getRunStatus(getPool(), runId, user.email);
       return c.json(payload, 200);

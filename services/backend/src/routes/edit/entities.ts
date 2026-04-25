@@ -50,7 +50,7 @@ import {
   rebuildEntitySearchFields,
 } from "../../services/shared/search-blob/pure";
 import { AuthErrorMessages } from "../../shared/error-messages";
-import { simpleError } from "../../shared/error-responses";
+import { codedError, simpleError } from "../../shared/error-responses";
 import { requirePosterOwner } from "./ownership";
 
 const ENTITY_ID_RE = /^\d+$/;
@@ -157,7 +157,7 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
     validateBody(EntityCreateSchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       const posterId = c.req.param("posterId");
 
       const owned = await requirePosterOwner(c, posterId, user.email);
@@ -222,7 +222,7 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
     validateBody(EntityPatchSchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       const posterId = c.req.param("posterId");
       const entityIdRaw = c.req.param("entityId");
       const entityId = parseEntityId(entityIdRaw);
@@ -284,8 +284,9 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
         });
         if (notFound) {
           return c.json(
-            simpleError(
+            codedError(
               `Entity ${entityId} on poster ${posterId} not found — already deleted, or the id was never minted on this poster.`,
+              "entity_not_found",
             ),
             404,
           );
@@ -312,7 +313,7 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
     validateBody(BulkEntitiesSchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       const posterId = c.req.param("posterId");
 
       const owned = await requirePosterOwner(c, posterId, user.email);
@@ -406,7 +407,7 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
     authRequired(),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       const posterId = c.req.param("posterId");
       const entityIdRaw = c.req.param("entityId");
       const entityId = parseEntityId(entityIdRaw);
@@ -432,8 +433,9 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
         });
         if (!deleted) {
           return c.json(
-            simpleError(
+            codedError(
               `Entity ${entityId} on poster ${posterId} not found — already deleted, or the id was never minted on this poster.`,
+              "entity_not_found",
             ),
             404,
           );

@@ -20,7 +20,7 @@ export function draftNotFound(
   return structuredError(
     "draft_not_found",
     { draft_id: draftId },
-    `Draft ${draftId} not found — it may be deleted or owned by a different account. Run \`localpulse drafts list --json\` to see available drafts.`,
+    `Draft ${draftId} not found — it may be deleted or owned by a different account.`,
   );
 }
 
@@ -31,7 +31,7 @@ export function draftNotFoundInvalidUuid(
   return structuredError(
     "draft_not_found",
     { draft_id: draftId },
-    `Draft "${draftId}" is not a valid UUID — that string can't refer to a draft. Run \`localpulse drafts list --json\` to see available draft IDs.`,
+    `Draft "${draftId}" is not a valid UUID — that string can't refer to a draft.`,
   );
 }
 
@@ -55,14 +55,8 @@ export function draftMediaNotFound(
 
 /**
  * 400 / 422 message for "this string is not a valid UUID". The label
- * names the field (`Poster ID`, `run_id`, etc.); the recovery hint
- * varies (`localpulse search`, `localpulse drafts list`, …) so callers
- * pass it.
+ * names the field (`Poster ID`, `run_id`, etc.).
  */
-export function uuidFormatErrorMessage(
-  label: string,
-  value: string,
-  recoveryHint: string,
-): string {
-  return `${label} "${value}" is not a valid UUID — expected format: 8-4-4-4-12 hex chars (e.g. abc12345-...). ${recoveryHint}`;
+export function uuidFormatErrorMessage(label: string, value: string): string {
+  return `${label} "${value}" is not a valid UUID — expected format: 8-4-4-4-12 hex chars (e.g. abc12345-...).`;
 }

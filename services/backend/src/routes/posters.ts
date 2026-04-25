@@ -11,7 +11,7 @@ import type { Hono } from "hono";
 import type { AppEnv } from "../app/createApp";
 import { getSettings } from "../config/env";
 import { STATIC_CACHE_CONTROL } from "../config/constants";
-import { simpleError } from "../shared/error-responses";
+import { codedError, simpleError } from "../shared/error-responses";
 import { normalizeStorageKey, StorageKeyError } from "../shared/path-utils";
 import {
   createRangedR2SyncClient,
@@ -142,8 +142,9 @@ export function registerPosterRoutes(
     if (isDraftKey(safeKey)) {
       // Matching a drafts-bucket pattern — refuse silently so enumeration
       // is uninformative.
-      return c.json(simpleError(
-        "Poster object not found at the requested path — the poster may have been deleted, moved, or the URL is stale. Refresh the listing.",
+      return c.json(codedError(
+        "Poster object not found at the requested path — the poster may have been deleted, moved, or the URL is stale.",
+        "poster_not_found",
       ), 404);
     }
 
@@ -160,8 +161,9 @@ export function registerPosterRoutes(
         headers: { "Accept-Ranges": "bytes" },
       });
     }
-    if (!payload) return c.json(simpleError(
-        "Poster object not found at the requested path — the poster may have been deleted, moved, or the URL is stale. Refresh the listing.",
+    if (!payload) return c.json(codedError(
+        "Poster object not found at the requested path — the poster may have been deleted, moved, or the URL is stale.",
+        "poster_not_found",
       ), 404);
 
     // Only emit 206 when the upstream actually returned a partial range

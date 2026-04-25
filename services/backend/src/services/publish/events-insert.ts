@@ -84,7 +84,7 @@ export async function upsertPoster(
   const row = rows[0];
   if (!row) {
     throw new PublishError(
-      "Could not upsert poster row (DB write returned no row — likely a concurrent insert race or a unique-constraint conflict on slug+venue). Retry safe in 30s; if persistent, search for the existing event with `localpulse search`.",
+      "Could not upsert poster row (DB write returned no row — likely a concurrent insert race or a unique-constraint conflict on slug+venue).",
     );
   }
   return String(row.poster_id);

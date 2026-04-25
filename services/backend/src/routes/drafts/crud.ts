@@ -36,7 +36,11 @@ import {
 } from "../edit/entities";
 import { AuthErrorMessages } from "../../shared/error-messages";
 import { draftNotFound } from "../../shared/error-builders";
-import { simpleError, validationError } from "../../shared/error-responses";
+import {
+  codedError,
+  simpleError,
+  validationError,
+} from "../../shared/error-responses";
 import { isUuid } from "../../shared/uuid";
 import {
   deleteDraftInTransaction,
@@ -80,7 +84,7 @@ export function registerDraftCrudRoutes(
   // -------------------------------------------------------------------- list
   app.get("/api/drafts", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
 
     const qs = Object.fromEntries(new URL(c.req.url).searchParams.entries());
     const parsed = QuerySchema.safeParse(qs);
@@ -103,7 +107,7 @@ export function registerDraftCrudRoutes(
   // --------------------------------------------------------------------- get
   app.get("/api/drafts/:draftId", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
 
     const draftId = c.req.param("draftId");
     if (!isUuid(draftId)) return c.json(draftNotFound(draftId), 404);
@@ -124,7 +128,7 @@ export function registerDraftCrudRoutes(
     validateBody(DraftInputSchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       const body = c.get("validatedBody") as z.infer<typeof DraftInputSchema>;
 
       // Fix 5: if caller passed a poster sha and we already have an
@@ -193,7 +197,7 @@ export function registerDraftCrudRoutes(
     validateBody(DraftInputSchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       const draftId = c.req.param("draftId");
       if (!isUuid(draftId)) return c.json(draftNotFound(draftId), 404);
       const body = c.get("validatedBody") as z.infer<typeof DraftInputSchema>;
@@ -256,7 +260,7 @@ export function registerDraftCrudRoutes(
   // ------------------------------------------------------------------ delete
   app.delete("/api/drafts/:draftId", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
 
     const draftId = c.req.param("draftId");
     if (!isUuid(draftId)) return c.json(draftNotFound(draftId), 404);

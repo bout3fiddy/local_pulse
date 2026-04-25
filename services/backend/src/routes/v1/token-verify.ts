@@ -11,12 +11,12 @@ import type { Hono } from "hono";
 import type { AppEnv } from "../../app/createApp";
 import { authRequired } from "../../middleware/auth";
 import { AuthErrorMessages } from "../../shared/error-messages";
-import { simpleError } from "../../shared/error-responses";
+import { codedError } from "../../shared/error-responses";
 
 export function registerTokenVerifyRoute(app: Hono<AppEnv>): void {
   app.get("/api/v1/token/verify", authRequired(), (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
     return c.json({ authenticated: true, email: user.email }, 200);
   });
 }

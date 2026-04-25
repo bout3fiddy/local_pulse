@@ -48,19 +48,17 @@ import { codedError, simpleError } from "../shared/error-responses";
  */
 const DEVICE_TOKEN_ERROR_DETAIL: Record<string, string> = {
   [DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING]:
-    "Device pairing is pending operator approval — keep polling `/api/auth/device/token` per RFC 8628 (interval is in the original `device/code` response).",
+    "Device pairing is pending operator approval — RFC 8628 standard polling continues.",
   [DEVICE_TOKEN_ERROR.SLOW_DOWN]:
-    "Polling too frequently — back off and retry after the interval bumps in the original `device/code` response (per RFC 8628).",
+    "Polling too frequently — back off per the interval in the original `device/code` response (RFC 8628).",
   [DEVICE_TOKEN_ERROR.ACCESS_DENIED]:
-    "Device pairing was denied by the operator. Start a new pairing with `localpulse auth login --device`.",
+    "Device pairing was denied by the operator.",
   [DEVICE_TOKEN_ERROR.EXPIRED_TOKEN]:
-    "Device pairing has expired (took longer than the issuance window). Start a new pairing with `localpulse auth login --device`.",
+    "Device pairing has expired (took longer than the issuance window).",
 };
 
 function deviceTokenError(code: string): ReturnType<typeof codedError> {
-  const detail =
-    DEVICE_TOKEN_ERROR_DETAIL[code] ??
-    "Device pairing failed. Start a new pairing with `localpulse auth login --device`.";
+  const detail = DEVICE_TOKEN_ERROR_DETAIL[code] ?? "Device pairing failed.";
   return codedError(detail, code);
 }
 
@@ -191,6 +189,12 @@ function errorResponse(c: Context<AppEnv>, err: unknown): Response {
   // quota hit). Surface those with the same status + message instead of
   // collapsing them into an opaque 500.
   if (err instanceof CliTokenAdminError) {
+    if (err.errorCode) {
+      return c.json(
+        codedError(err.message, err.errorCode),
+        err.status as 400,
+      );
+    }
     return c.json(simpleError(err.message), err.status as 400);
   }
   console.error("Unexpected device-auth error", err);

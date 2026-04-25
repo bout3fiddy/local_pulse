@@ -46,7 +46,7 @@ interface DraftRow {
 function parseEventData(raw: unknown): Record<string, unknown> {
   if (raw === null || raw === undefined) {
     throw new InvalidEventDataError(
-      "Draft has no `event_data` payload — call `PATCH /api/drafts/:id` with the event JSON before publishing, or use `localpulse publish event.json poster.jpg` end-to-end.",
+      "Draft has no `event_data` payload.",
     );
   }
   if (typeof raw === "object" && !Array.isArray(raw)) {
@@ -61,7 +61,7 @@ function parseEventData(raw: unknown): Record<string, unknown> {
       throw new Error("event_data did not parse to an object");
     } catch (err) {
       throw new InvalidEventDataError(
-        `Draft \`event_data\` is not valid JSON (${err instanceof Error ? err.message : String(err)}). Run \`localpulse drafts lint <file>\` locally to iterate, then \`PATCH /api/drafts/:id\` with the fixed JSON.`,
+        `Draft \`event_data\` is not valid JSON (${err instanceof Error ? err.message : String(err)}).`,
         {
           error: err instanceof Error ? err.message : String(err),
         },
@@ -69,7 +69,7 @@ function parseEventData(raw: unknown): Record<string, unknown> {
     }
   }
   throw new InvalidEventDataError(
-    "Draft `event_data` is the wrong shape (expected object, got array or primitive). Run `localpulse drafts lint <file>` locally to iterate.",
+    "Draft `event_data` is the wrong shape (expected object, got array or primitive).",
   );
 }
 
@@ -155,14 +155,14 @@ export async function selectDraftForUpdate(
 
   if (mediaRows.length === 0) {
     throw new MissingDraftMediaError(
-      `Draft ${args.draftId} has no media attached — upload a poster via \`POST /api/drafts/${args.draftId}/media\` (or use \`localpulse publish event.json poster.jpg\` end-to-end) before publishing.`,
+      `Draft ${args.draftId} has no media attached.`,
     );
   }
 
   const primary = mediaRows.find((m) => m.is_primary === true) ?? mediaRows[0];
   if (!primary || !primary.storage_path) {
     throw new MissingDraftMediaError(
-      `Draft ${args.draftId} primary media row exists but has no \`storage_path\` — the upload was interrupted; re-upload the poster via \`POST /api/drafts/${args.draftId}/media\`.`,
+      `Draft ${args.draftId} primary media row exists but has no \`storage_path\` — the upload was interrupted.`,
     );
   }
 

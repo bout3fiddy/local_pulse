@@ -52,7 +52,7 @@ export function mapUploadError(err: unknown): UploadErrorResponse | null {
       body: structuredError(
         "draft_not_found",
         { draft_id: err.draftId },
-        `Draft ${err.draftId} disappeared between media upload preflight and DB insert — likely a concurrent delete. Run \`localpulse drafts list --json\` and re-upload to a current draft.`,
+        `Draft ${err.draftId} disappeared between media upload preflight and DB insert — likely a concurrent delete.`,
       ),
       status: 404,
     };

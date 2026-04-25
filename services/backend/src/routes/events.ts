@@ -36,7 +36,11 @@ import {
 import { getPool } from "../db/pool";
 import { authOptional } from "../middleware/auth";
 import { validateBody, validateQuery } from "../middleware/validate";
-import { simpleError, validationError } from "../shared/error-responses";
+import {
+  codedError,
+  simpleError,
+  validationError,
+} from "../shared/error-responses";
 import {
   getCityCounts,
   getEventBySlug,
@@ -425,8 +429,9 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
     });
     if (!detail) {
       return c.json(
-        simpleError(
-          "Event not found at the requested path — it may be deleted, unpublished, or the slug is stale. Run `localpulse search` to find the current path.",
+        codedError(
+          "Event not found at the requested path — it may be deleted, unpublished, or the slug is stale.",
+          "event_not_found",
         ),
         404,
       );
@@ -449,8 +454,9 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
     });
     if (!detail) {
       return c.json(
-        simpleError(
-          "Event not found at the requested path — it may be deleted, unpublished, or the slug is stale. Run `localpulse search` to find the current path.",
+        codedError(
+          "Event not found at the requested path — it may be deleted, unpublished, or the slug is stale.",
+          "event_not_found",
         ),
         404,
       );

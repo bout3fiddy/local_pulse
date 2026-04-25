@@ -31,7 +31,7 @@ import {
   type PosterStorage,
 } from "../../services/edit/poster-storage";
 import { AuthErrorMessages } from "../../shared/error-messages";
-import { simpleError } from "../../shared/error-responses";
+import { codedError, simpleError } from "../../shared/error-responses";
 
 export interface RegisterDeleteOptions {
   /** Inject a custom storage adapter (tests / local-mode). */
@@ -46,7 +46,7 @@ export function registerDeleteRoute(
 
   app.delete("/api/poster/:posterId", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
     const posterId = c.req.param("posterId");
 
     try {
@@ -54,8 +54,9 @@ export function registerDeleteRoute(
       const poster = await fetchPosterMetadata(sql, posterId);
       if (!poster) {
         return c.json(
-          simpleError(
-            `Poster ${posterId} not found — it may already be deleted, or never existed. Run \`localpulse search\` to find the correct poster_id.`,
+          codedError(
+            `Poster ${posterId} not found — it may already be deleted, or never existed.`,
+            "poster_not_found",
           ),
           404,
         );
@@ -63,8 +64,9 @@ export function registerDeleteRoute(
 
       if (!ownsByEmail(poster.uploaded_by, user.email)) {
         return c.json(
-          simpleError(
-            `Poster ${posterId} is owned by another account — only the original publisher (or an admin) can delete it. Run \`localpulse auth status\` to confirm which account is logged in.`,
+          codedError(
+            `Poster ${posterId} is owned by another account — only the original publisher (or an admin) can delete it.`,
+            "poster_owner_mismatch",
           ),
           403,
         );
@@ -76,8 +78,9 @@ export function registerDeleteRoute(
       // rejected `enriched` with a 409 even though PATCH accepted it.
       if (!isPublishableStatus(poster.status)) {
         return c.json(
-          simpleError(
-            `Poster ${posterId} is in state \`${poster.status ?? "unknown"}\` — only \`compiled\`/\`enriched\` posters can be deleted. Wait for the publish pipeline to finish, or check \`localpulse drafts list --json\` if this is still a draft.`,
+          codedError(
+            `Poster ${posterId} is in state \`${poster.status ?? "unknown"}\` — only \`compiled\`/\`enriched\` posters can be deleted.`,
+            "poster_not_editable_state",
           ),
           409,
         );
@@ -102,8 +105,9 @@ export function registerDeleteRoute(
       const deleted = await deletePosterAndChildren(sql, posterId);
       if (!deleted) {
         return c.json(
-          simpleError(
-            `Poster ${posterId} disappeared between ownership check and delete — likely a concurrent deletion. Treat as already deleted.`,
+          codedError(
+            `Poster ${posterId} disappeared between ownership check and delete — likely a concurrent deletion.`,
+            "poster_not_found",
           ),
           404,
         );
