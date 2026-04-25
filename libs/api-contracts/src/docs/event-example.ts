@@ -58,7 +58,7 @@ export function buildEventExample(now: Date = new Date()) {
     event_type: "concert",
     event_datetime_ranges: [buildEventDatetimeRange(now)],
     description:
-      "Sona Jobarteh plays Utrecht's Grote zaal, drawing on Fasiya (2011) and her touring band.",
+      "Sona Jobarteh plays Utrecht's *Grote zaal*, drawing on *Fasiya* (2011) and her touring band.",
     description_paragraphs: [
       "She is the first woman to work professionally in the griot kora tradition, and the evening leans on the Mandinka song forms that shape her writing.",
       "Acoustic kora and vocals are foregrounded against a small rhythm section, with material drawn mostly from her debut record.",

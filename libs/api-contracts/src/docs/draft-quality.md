@@ -475,14 +475,19 @@ Tags drive discovery. Keep them clean.
 
 ## translation
 
-Translate source language to English for the body.
+**Body copy must be in English.** The audit runs over `description`
+and `description_paragraphs[i]` and blocks `publish` when either
+reads as non-English. `drafts create` surfaces the finding as a
+warning.
 
 - Preserve proper names, album and song titles, opus numbers, book
-  titles, and short quoted phrases verbatim.
+  titles, and short quoted phrases verbatim. Wrap them in `*…*`,
+  `_…_`, or `"…"` so the title-strip preprocessor leaves them out
+  of language detection.
 - Do not anglicise titles.
 - The `title` field stays in the source language when the event is
-  marketed that way (for example a Dutch festival name). Translate
-  the body, not the brand.
+  marketed that way (for example a Dutch festival name). The audit
+  does not run over `title` — translate the body, not the brand.
 
 ## integrity
 

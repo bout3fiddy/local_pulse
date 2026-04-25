@@ -26,6 +26,7 @@ import {
 } from "@localpulse/api-contracts";
 
 import { probeEmbedUrlLiveness } from "./embed-url-liveness";
+import { detectNonEnglish } from "./language-detection";
 
 const MUSIC_PROVIDERS_COMMA = describeProviders({
   filter: (p) => p.category === "music",
@@ -74,6 +75,7 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditLineup(data),
     ...auditEntities(data),
     ...auditParagraphShape(data),
+    ...auditLanguage(data),
     ...auditDescriptionDuplication(data),
     ...auditLogisticsDuplication(data),
     ...auditBannedVoice(data),
@@ -581,6 +583,35 @@ function auditParagraphShape(data: EventDraftData): AuditFinding[] {
           `description_paragraphs[${index}]`,
           `Paragraph has ${chars} characters (max ${MAX_PARAGRAPH_CHARS}).`,
           "Dense paragraphs read as walls even when sentence count is fine. Split into smaller paragraphs. Prefer more, shorter paragraphs over a few dense ones.",
+        ),
+      );
+    }
+  }
+  return findings;
+}
+
+const TRANSLATION_ACTION =
+  "Rewrite this text in English (preserve proper names, song/album titles, opus numbers, and short quoted phrases per the charter). See `localpulse drafts guide --section translation`.";
+
+function auditLanguage(data: EventDraftData): AuditFinding[] {
+  const findings: AuditFinding[] = [];
+  if (data.description && detectNonEnglish(data.description) === "not-en") {
+    findings.push(
+      finding(
+        "description",
+        "`description` reads as non-English. The charter requires English body copy.",
+        TRANSLATION_ACTION,
+      ),
+    );
+  }
+  const paragraphs = data.description_paragraphs ?? [];
+  for (const [index, paragraph] of paragraphs.entries()) {
+    if (detectNonEnglish(paragraph) === "not-en") {
+      findings.push(
+        finding(
+          `description_paragraphs[${index}]`,
+          "Paragraph reads as non-English. The charter requires English body copy.",
+          TRANSLATION_ACTION,
         ),
       );
     }

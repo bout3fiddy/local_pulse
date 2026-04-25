@@ -54,6 +54,12 @@ export const AUDIT_CHECKS: AuditCheck[] = [
     checks:
       "Schema layer hard-rejects `is_cancelled && is_sold_out`, `is_cancelled && is_postponed`, and `pricing.free === true && amount > 0`. Audit layer flags overlapping datetime ranges, weekly recurring series mis-submitted as one event, free events carrying `ticketing_url`, non-music events with embeds, music events with no signal at all, entities/performers fully disjoint by name, duplicate entities and performers, entity name equal to venue name, title equal to or prefixing venue name, description containing venue name verbatim, descriptions shorter than 20 chars, description duplicating paragraph[0], lineup_text equal to title, and lineup_text carrying logistics tokens or ISO timestamps. See the `## integrity` charter section for the full rule list.",
   },
+  {
+    section: "Translation",
+    required: "English body copy in `description` and `description_paragraphs`",
+    checks:
+      "`description` and each `description_paragraphs[i]` are detected as English via trigram-based language detection; non-English body blocks `publish` and warns on `drafts create`. The detector strips `*…*`, `_…_`, and `\"…\"` quoted titles before scoring so legitimate English copy that quotes a foreign album, song, or work title is not flagged. `title` and `lineup_text` are not audited — keep festival names in their source language and let setlist titles carry native work names. See the `## translation` charter section for the carve-outs.",
+  },
 ];
 
 export const AUDIT_DESCRIPTION =

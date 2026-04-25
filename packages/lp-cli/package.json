@@ -32,7 +32,8 @@
     "release:publish": "bun run scripts/prepare-release.ts && cd dist/release && npm publish"
   },
   "dependencies": {
-    "@localpulse/api-contracts": "workspace:*"
+    "@localpulse/api-contracts": "workspace:*",
+    "franc-min": "^6.2.0"
   },
   "devDependencies": {
     "@types/node": "^24.5.2",

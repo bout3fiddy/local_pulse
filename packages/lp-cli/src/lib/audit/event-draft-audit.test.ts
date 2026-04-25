@@ -1295,6 +1295,80 @@ describe("auditEventDraftData", () => {
   });
 });
 
+describe("auditLanguage", () => {
+  const ENGLISH_DESCRIPTION =
+    "Tonight the band returns to the stage with their new record.";
+  const DUTCH_DESCRIPTION =
+    "Eén van de meest invloedrijke artiesten uit Brazilië komt naar Nederland.";
+  const FRENCH_DESCRIPTION =
+    "Un concert exceptionnel autour des chansons de Brel et Brassens, accompagné par un quatuor à cordes.";
+  const SPANISH_DESCRIPTION =
+    "Una noche de tango en vivo con bailarines invitados de Buenos Aires.";
+  const PORTUGUESE_DESCRIPTION =
+    "Uma noite de bossa nova e samba com convidados especiais do Rio de Janeiro.";
+  const ENGLISH_PARAGRAPH = "An evening of stories, rhythms, and special guests from across the Atlantic.";
+  const DUTCH_PARAGRAPH =
+    "Eén van de meest invloedrijke artiesten uit Brazilië speelt vanavond in Melkweg.";
+
+  it("flags a Dutch description with one finding on `description`", () => {
+    const result = auditEventDraftData(payloadWith({ description: DUTCH_DESCRIPTION }));
+    const langFindings = result.findings.filter((f) => /non-English/.test(f.message));
+    expect(langFindings).toHaveLength(1);
+    expect(langFindings[0]!.field).toBe("description");
+  });
+
+  it("does not flag the FULL_PAYLOAD English description", () => {
+    const result = auditEventDraftData(FULL_PAYLOAD);
+    expect(result.findings.some((f) => /non-English/.test(f.message))).toBe(false);
+  });
+
+  it("does not flag English that quotes a Dutch album title in italics", () => {
+    const description =
+      "She returns to the stage with songs from her new album *Iemand Die Op Sarah Lijkt*, joined by a six-piece band.";
+    const result = auditEventDraftData(
+      payloadWith({ description, description_paragraphs: [ENGLISH_PARAGRAPH] }),
+    );
+    expect(result.findings.some((f) => /non-English/.test(f.message))).toBe(false);
+  });
+
+  it.each([
+    ["Spanish", SPANISH_DESCRIPTION],
+    ["French", FRENCH_DESCRIPTION],
+    ["Portuguese", PORTUGUESE_DESCRIPTION],
+  ])("flags a %s description with one finding on `description`", (_lang, description) => {
+    const result = auditEventDraftData(payloadWith({ description }));
+    const langFindings = result.findings.filter((f) => /non-English/.test(f.message));
+    expect(langFindings).toHaveLength(1);
+    expect(langFindings[0]!.field).toBe("description");
+  });
+
+  it("does not flag empty description / empty paragraphs", () => {
+    const result = auditEventDraftData(
+      payloadWith({ description: "", description_paragraphs: [] }),
+    );
+    expect(result.findings.some((f) => /non-English/.test(f.message))).toBe(false);
+  });
+
+  it("flags only the Dutch paragraph in a mixed [English, Dutch] paragraphs array", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        description: ENGLISH_DESCRIPTION,
+        description_paragraphs: [ENGLISH_PARAGRAPH, DUTCH_PARAGRAPH],
+      }),
+    );
+    const langFindings = result.findings.filter((f) => /non-English/.test(f.message));
+    expect(langFindings).toHaveLength(1);
+    expect(langFindings[0]!.field).toBe("description_paragraphs[1]");
+  });
+
+  it("emits findings whose `action` references the translation charter section", () => {
+    const result = auditEventDraftData(payloadWith({ description: DUTCH_DESCRIPTION }));
+    const langFinding = result.findings.find((f) => /non-English/.test(f.message));
+    expect(langFinding?.action).toContain("--section translation");
+    expect(langFinding?.action).toContain("proper names");
+  });
+});
+
 describe("auditEmbedUrlLiveness / blocking vs warnings", () => {
   const originalFetch = globalThis.fetch;
 
