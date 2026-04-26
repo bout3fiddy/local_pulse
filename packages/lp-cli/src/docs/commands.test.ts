@@ -9,6 +9,7 @@ import {
   commandById,
   commandsSupportingJson,
   CONFIG_PARENT_COMMAND,
+  DRAFTS_CREATE_COMMAND,
   DRAFTS_PARENT_COMMAND,
   EVENTS_PARENT_COMMAND,
   EVENTS_PUBLISH_COMMAND,
@@ -224,6 +225,14 @@ describe("key command shape", () => {
     expect(EVENTS_PUBLISH_COMMAND.schemaRef).toBe(true);
     expect(EVENTS_PUBLISH_COMMAND.auditRef).toBe(true);
     expect(EVENTS_PUBLISH_COMMAND.charterRef).toBe(true);
+  });
+
+  // Every audit-running surface blocks on any finding (no warn-only
+  // tier). The frontend devdocs page renders the same `auditBlocks`
+  // metadata, so a `false` here would publish a stale "drafts create
+  // warns" claim to /dev.
+  test("DRAFTS_CREATE_COMMAND blocks on audit findings (parity with publish)", () => {
+    expect(DRAFTS_CREATE_COMMAND.auditBlocks).toBe(true);
   });
 
   test("EVENTS_PARENT_COMMAND.subcommands covers publish/search/edit", () => {

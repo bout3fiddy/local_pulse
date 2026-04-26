@@ -23,7 +23,7 @@ import { useLightbox } from '@/hooks/useLightbox';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { fetchVenueAutocompleteSuggestions } from '@/utils/venueAutocomplete';
 import { extractCityFromVenueSuggestion } from '@/utils/venueSuggestion';
-import { parseParagraphs } from '@/utils/text';
+import { parseParagraphs, renderParagraphsInto } from '@/utils/text';
 import { toCropCoverStyle } from '@/utils/cropTransform';
 import DateTimeRangesEditor from '@/components/editors/DateTimeRangesEditor';
 import StatusFlagsEditor from '@/components/editors/StatusFlagsEditor';
@@ -299,8 +299,8 @@ function DraftEventPage() {
                   placeholder="Add more details about this event..."
                   ref={(el) => {
                     createEffect(() => {
-                      const val = flow.eventData.description_paragraphs.join('\n\n');
-                      if (document.activeElement !== el) el.textContent = val;
+                      if (document.activeElement === el) return;
+                      renderParagraphsInto(el, flow.eventData.description_paragraphs);
                     });
                   }}
                   onInput={(text) => {

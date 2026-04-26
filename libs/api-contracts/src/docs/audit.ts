@@ -15,9 +15,9 @@ export const AUDIT_CHECKS: AuditCheck[] = [
   },
   {
     section: "Content",
-    required: "`description` AND `description_paragraphs[]` (both required)",
+    required: "`description.intro`, `description.lineup_focus`, `description.experience_focus` (all three required)",
     checks:
-      "`description` must be ≥60 chars and ≥10 words and must not echo `title` or a single performer name. `description_paragraphs` needs at least 2 paragraphs, each 4–5 sentences. Both fields are independently required for every publishable event — there is no fallback.",
+      "WP-02 (v0.13.0): the CLI input shape carries `description` as a nested block of three named slots. `description.intro` (1–2 sentences) is the hook for feed cards and SEO snippets — must be ≥60 chars and ≥10 words and must not echo `title` or a single performer name. `description.lineup_focus` (1–4 sentences) names who is playing and why the pairing matters tonight. `description.experience_focus` (1–4 sentences) names what the night feels like — room character, audience format, time arc. The wire payload sent to the backend stays flat (`description: string` + `description_paragraphs: [lineup_focus, experience_focus]`); the CLI maps the three slots to the wire shape internally. Sentence counts are enforced via `Intl.Segmenter` (built-in ICU sentence segmentation, locale-aware).",
   },
   {
     section: "Pricing",
@@ -27,9 +27,9 @@ export const AUDIT_CHECKS: AuditCheck[] = [
   },
   {
     section: "Lineup",
-    required: "`performers` or `entities`; lineup_text is checked for placeholders + template echoes",
+    required: "`performers` and `entities` with fuzzy name parity; lineup_text is checked for placeholders + template echoes",
     checks:
-      "Music events need at least one performer or entity. When `performers[]` is populated, at least one participant must also appear in `entities[]` (regardless of `is_music_event`) so the People & Places surface isn't empty. lineup_text is rejected when it equals a banned placeholder (TBA, TBC, TBD, \"Coming soon\", \"Lineup TBA\", …), when it echoes the title (≥90% token overlap), or when it matches a template-echo shape (\"Event at <venue>\", \"<performer>.\", \"<title> at <venue>\"). Entities are audited for description, event_role, and links.",
+      "Music events need at least one performer or entity. When `performers[]` is populated, every named performer must have a matching entity in `entities[].name` under fuzzy comparison (Dice's coefficient ≥ 0.6 over normalized character bigrams, with stage-name prefix stripping `DJ ` / `MC ` / `feat. ` and accent folding). `links: null` on the entity is acceptable when no canonical URL exists for that performer — the rule is presence + name parity, not link coverage. lineup_text is rejected when it equals a banned placeholder (TBA, TBC, TBD, \"Coming soon\", \"Lineup TBA\", …), when it echoes the title (≥90% token overlap), or when it matches a template-echo shape (\"Event at <venue>\", \"<performer>.\", \"<title> at <venue>\"). Entities are audited for description, event_role, and links.",
   },
   {
     section: "Music-only checks",
@@ -44,10 +44,16 @@ export const AUDIT_CHECKS: AuditCheck[] = [
       "Spotify/YouTube/SoundCloud/Bandcamp/Instagram URLs must match the canonical resource path (e.g. `open.spotify.com/artist/<22-char ID>`). Search URLs (`/search/...`) and URLs with the wrong ID length or wrong host are rejected. Paste the real artist/album/track page, not a search result.",
   },
   {
+    section: "Embed liveness + coverage",
+    required: "every shape-valid embed URL probed; ≥1 music platform populated for music events",
+    checks:
+      "Liveness runs on every audit-running surface — YouTube via public oEmbed (returns 404 for fabricated IDs that direct watch URLs would render as 200), Spotify and SoundCloud via oEmbed, Bandcamp via HEAD on the share URL. There is no `--check-links` opt-in. Transient failures (timeout, 429, 5xx) retry once with backoff; if still unreachable, the operation blocks with `code: \"audit_blocking\"`. The `--json` envelope carries `embed_coverage[]` — `{platform, populated, count}` per music platform — so agents see populated/empty state without the absence being a finding by itself. For `is_music_event: true`, zero populated music platforms blocks (`embed_provider_coverage_empty`); a single real Bandcamp link is enough. `links: null` on an entity is the correct response when no canonical URL exists — do not invent URLs.",
+  },
+  {
     section: "Poster media content",
     required: "real event poster image (≥20 KB, ≥600×600 px, aspect ≤4:1) or video (≥100 KB)",
     checks:
-      "Posters must clear a structural quality floor: image bytes ≥20 KB / video bytes ≥100 KB, shorter side ≥600 px, aspect ratio ≤4:1, sha256 not in the known-placeholder blocklist, and not reused as the primary poster on another event in the last 7 days. Publish hard-blocks; `drafts create` warns. Failures emit `code: \"poster_slop\"` with `next_action: { action: \"fix_poster\", reason, floor }`.",
+      "Posters must clear a structural quality floor: image bytes ≥20 KB / video bytes ≥100 KB, shorter side ≥600 px, aspect ratio ≤4:1, sha256 not in the known-placeholder blocklist, and not reused as the primary poster on another event in the last 7 days. Every audit-running surface (`events publish`, `drafts create`, `drafts edit --set`, `drafts lint --poster`) blocks on any poster finding. Failures emit `code: \"poster_slop\"` with `next_action: { action: \"fix_poster\", reason, floor }`.",
   },
   {
     section: "Contradictions",
@@ -65,7 +71,7 @@ export const AUDIT_CHECKS: AuditCheck[] = [
 ];
 
 export const AUDIT_DESCRIPTION =
-  "Before uploading, the CLI runs a quality audit. For `publish`, audit failures block (exit code 1) — there is no per-invocation override flag (no `--force`, no `--dismiss-*`, no `--reuse-poster`). For `drafts create`, findings print as warnings but never block. For `drafts lint`, findings exit non-zero so agents can dispatch on the exit code (linter convention). Each finding includes the field path, what's missing, and a concrete action to fix it.";
+  "Every CLI surface that runs the editorial audit blocks on any finding. `events publish`, `drafts create`, `drafts edit --set`, and `drafts lint` all exit non-zero with `code: \"audit_blocking\"` (or `code: \"poster_slop\"` for poster-content failures) when findings exist. There is no per-invocation override flag — no `--force`, no `--dismiss-*`, no `--allow-warnings`, no `--reuse-poster`. Each finding includes the field path, what's missing, and a concrete action to fix it. Read-only surfaces (`drafts list`, `drafts edit <id>` without `--set`, `drafts guide`) do not run the audit.";
 
 export const AUDIT_EXAMPLE = `  venue_city
     No venue city provided.
@@ -84,7 +90,7 @@ export const PUBLISH_QUALITY_TIPS: string[] = [
   "Add venue_city — events without a city cannot be routed or discovered.",
   "Include pricing info — users expect to know the cost. Set {free: true} or {amount: 25, currency: 'EUR'}.",
   "Add at least one tag for discoverability.",
-  "Include a description or description_paragraphs — event pages need body text.",
+  "Populate all three description slots — `intro` (1–2 sentences), `lineup_focus` (1–4 sentences), `experience_focus` (1–4 sentences). Event pages need body text in every slot.",
   "For paid events, always include a ticketing_url.",
 ];
 

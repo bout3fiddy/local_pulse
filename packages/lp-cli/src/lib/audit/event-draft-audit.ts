@@ -16,6 +16,7 @@ import {
   EMBED_PROVIDERS,
   embedUrlShapeRemedyFor,
   isKnownEmbedLinkType,
+  MUSIC_PLATFORMS,
   MUSIC_PROVIDER_IDS,
   parseAmsterdamDateTime,
   validateAsEntityLink,
@@ -25,8 +26,14 @@ import {
   type KnownEmbedPlatform,
 } from "@localpulse/api-contracts";
 
-import { probeEmbedUrlLiveness } from "./embed-url-liveness";
+import {
+  ENV_DISABLE_LIVENESS_PROBES,
+  MUSIC_EVENT_MIN_PLATFORMS,
+  probeEmbedUrlLiveness,
+} from "./embed-url-liveness";
 import { detectNonEnglish } from "./language-detection";
+import { findMissingEntityCoverage } from "./name-similarity";
+import { sentenceCount } from "../schema/sentences";
 
 const MUSIC_PROVIDERS_COMMA = describeProviders({
   filter: (p) => p.category === "music",
@@ -45,6 +52,21 @@ export type AuditFinding = {
   field: string;
   message: string;
   action: string;
+  /** Auxiliary structured data the rule wants to surface alongside the
+   * prose — e.g. `{missing_entities: ["Aizy", "Fabel"]}` from the
+   * fuzzy name-parity rule. Flows through `--json` envelopes verbatim
+   * so agents can map the finding back to specific input items
+   * without parsing the message text. */
+  data?: Record<string, unknown>;
+};
+
+/** Per-music-platform populated/empty signal surfaced as envelope
+ * structured data (not a finding). Agents read this to see which
+ * canonical platforms the draft populates without it being prescriptive. */
+export type EmbedProviderCoverage = {
+  platform: KnownEmbedPlatform;
+  populated: boolean;
+  count: number;
 };
 
 export type AuditResult = {
@@ -52,10 +74,14 @@ export type AuditResult = {
   findings: AuditFinding[];
 };
 
-/** Extended audit result that distinguishes blocking findings from
- * non-blocking network warnings. `auditEmbedUrlLiveness` returns this
- * shape so callers can merge `findings` into the blocking set while
- * surfacing `warnings` without wedging publish on a DNS hiccup. */
+/**
+ * Result shape for network-bound audits. The `warnings[]` channel is
+ * load-bearing for `checkVenueWithPlaces` (Places API transients
+ * surface there as `check_warnings[]` instead of blocking — Places is
+ * a third-party probe, not an editorial gate). `auditEmbedUrlLiveness`
+ * always returns an empty `warnings` array since transient probe
+ * failures became blocking findings.
+ */
 export type LivenessAuditResult = AuditResult & {
   warnings: AuditFinding[];
 };
@@ -74,10 +100,21 @@ const PLACEHOLDER_PATTERNS = /^(test|tbd|untitled|placeholder|todo|xxx|asdf|temp
 
 export const MIN_DESCRIPTION_CHARS = 60;
 export const MIN_DESCRIPTION_WORDS = 10;
-export const MIN_DESCRIPTION_PARAGRAPHS = 2;
-export const MIN_PARAGRAPH_SENTENCES = 4;
-export const MAX_PARAGRAPH_SENTENCES = 5;
 export const MIN_TAGS_COUNT = 3;
+
+// Three-slot description shape (`description.intro` + two body slots).
+// Schema enforces the same caps at parse time; audit re-runs them so
+// `drafts edit --set description_paragraphs=[…]` (which bypasses the
+// input schema) cannot escape the contract.
+export const INTRO_MIN_SENTENCES = 1;
+export const INTRO_MAX_SENTENCES = 2;
+export const BODY_MIN_SENTENCES = 1;
+export const BODY_MAX_SENTENCES = 4;
+export const REQUIRED_DESCRIPTION_PARAGRAPHS = 2;
+const BODY_SLOT_NAMES = [
+  "description.lineup_focus",
+  "description.experience_focus",
+] as const;
 
 export const BANNED_LINEUP_PLACEHOLDERS = [
   "tba",
@@ -103,7 +140,8 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditPricing(data),
     ...auditLineup(data),
     ...auditEntities(data),
-    ...auditParagraphShape(data),
+    ...auditDescriptionIntroShape(data),
+    ...auditDescriptionBodyShape(data),
     ...auditLanguage(data),
     ...auditDescriptionDuplication(data),
     ...auditLogisticsDuplication(data),
@@ -111,6 +149,7 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditUnderlinkedEntities(data),
     ...auditEntityPerformerRatio(data),
     ...auditEmbedPresence(data),
+    ...auditEmbedProviderCoverage(data),
     ...auditTagEchoes(data),
     ...auditSeparatorCharacters(data),
     ...auditBiographicalDensity(data),
@@ -126,7 +165,6 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     // participant-entity invariant from `is_music_event`, and enforce
     // music-evidence consistency in entity links + prose URLs.
     ...auditDescriptionSubstance(data),
-    ...auditDescriptionParagraphsRequired(data),
     ...auditLineupPlaceholders(data),
     ...auditLineupTemplateEcho(data),
     ...auditTagSubstance(data),
@@ -185,16 +223,30 @@ function validateForContext(
 
 /**
  * Network-bound audit: probes each shape-valid embed URL against the
- * platform's oEmbed endpoint. Catches fabricated IDs that pass shape.
+ * platform's verification endpoint (oEmbed for Spotify / SoundCloud /
+ * YouTube; HEAD for Bandcamp). Catches fabricated IDs that pass shape.
  *
- * `localpulse drafts lint` runs this only when `--check-links` is passed;
- * `localpulse events publish` runs it unconditionally before commit. Skips URLs
- * that already failed shape validation — those were flagged by
- * {@link auditEmbedUrlShapes} and probing them adds no signal.
+ * Both `not_found` and `unreachable_transient` are blocking findings —
+ * the latter retries once with backoff before surfacing (handled in
+ * `probeEmbedUrlLiveness`). The `warnings[]` channel is gone; under
+ * the no-warn-only contract, soft tiers reward-hack into routine
+ * ingest. Skips URLs that already failed shape validation —
+ * {@link auditEmbedUrlShapes} flagged those.
  */
 export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<LivenessAuditResult> {
+  // Test-only escape hatch (see `ENV_DISABLE_LIVENESS_PROBES`).
+  // Honoured ONLY when the process is also running under
+  // `NODE_ENV=test` — `bun test` sets that automatically, production
+  // CLI invocations do not. A user / agent setting just
+  // `LP_DISABLE_LIVENESS_PROBES=1` in a real shell does NOT bypass
+  // the gate, which keeps the WP-03 "no opt-out" contract intact.
+  if (
+    process.env.NODE_ENV === "test" &&
+    process.env[ENV_DISABLE_LIVENESS_PROBES] === "1"
+  ) {
+    return { pass: true, findings: [], warnings: [] };
+  }
   const findings: AuditFinding[] = [];
-  const warnings: AuditFinding[] = [];
   const probes = collectEmbedUrlTargets(data)
     .filter(({ url, platform, context }) =>
       validateForContext(url, platform, context).ok,
@@ -207,27 +259,27 @@ export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<Liven
             finding(
               fieldPath,
               `${platform} URL doesn't resolve: ${url}`,
-              `oEmbed probe returned no resource${verdict.detail ? ` (${verdict.detail})` : ""}. The ID is shape-valid but not a real artist/track/video. Paste the URL from the actual ${platform} page, not from memory.`,
+              `Liveness probe returned no resource${verdict.detail ? ` (${verdict.detail})` : ""}. The ID is shape-valid but not a real artist/track/video. Paste the URL from the actual ${platform} page, not from memory.`,
             ),
           );
           return;
         }
-        // Network failure — warn but never block. Agents running offline
-        // and misconfigured DNS hit this path; merging them into blocking
-        // wedges valid publishes on transient conditions. Callers surface
-        // warnings separately.
-        warnings.push(
+        findings.push(
           finding(
             fieldPath,
-            `${platform} liveness check couldn't complete for ${url}`,
-            `Network error: ${verdict.detail ?? "unreachable"}. Re-run with a stable connection to verify.`,
+            `${platform} liveness probe unreachable after retry: ${url}`,
+            `Network error: ${verdict.detail ?? "unreachable"}. The probe retries once with backoff; if it still cannot reach the platform, the operation blocks. Re-run with a stable connection.`,
           ),
         );
       }),
     );
 
   await Promise.all(probes);
-  return { pass: findings.length === 0, findings, warnings };
+  // `warnings[]` is preserved on the return shape for `LivenessAuditResult`
+  // compatibility (venue-check uses the same type for Places transients);
+  // for embed liveness it is always empty since WP-03 promotes transients
+  // to blocking findings.
+  return { pass: findings.length === 0, findings, warnings: [] };
 }
 
 // ---------------------------------------------------------------------------
@@ -333,25 +385,41 @@ function auditDiscoverability(data: EventDraftData): AuditFinding[] {
 function auditContent(data: EventDraftData): AuditFinding[] {
   const findings: AuditFinding[] = [];
   const hasDescription = !!data.description?.trim();
-  const hasParagraphs =
-    !!data.description_paragraphs?.length &&
-    data.description_paragraphs.some((p) => p.trim().length > 0);
+  const populated = (data.description_paragraphs ?? []).filter(
+    (p) => p.trim().length > 0,
+  );
 
   if (!hasDescription) {
     findings.push(
       finding(
         "description",
-        "No `description` hook provided.",
-        "Add a `description` — a 1–2 sentence hook for feed cards and SEO snippets. Both `description` and `description_paragraphs[]` are required for every publishable event. Run `localpulse drafts guide --section description`.",
+        "No `description.intro` hook provided.",
+        `\`description.intro\` is the feed-card hook and SEO snippet (1–${INTRO_MAX_SENTENCES} sentences). All three description slots — \`intro\`, \`lineup_focus\`, \`experience_focus\` — are required. Run \`localpulse drafts guide --section description\`.`,
       ),
     );
   }
-  if (!hasParagraphs) {
+  // Treat each empty paragraph slot independently so an agent sees which
+  // body slot is missing — not a single generic finding for both.
+  for (const [index, slot] of BODY_SLOT_NAMES.entries()) {
+    const paragraph = data.description_paragraphs?.[index]?.trim() ?? "";
+    if (paragraph.length === 0) {
+      findings.push(
+        finding(
+          `description_paragraphs[${index}]`,
+          `\`${slot}\` is empty.`,
+          `\`${slot}\` is required (≤${BODY_MAX_SENTENCES} sentences). All three description slots — \`intro\`, \`lineup_focus\`, \`experience_focus\` — must be populated. Run \`localpulse drafts guide --section description\`.`,
+        ),
+      );
+    }
+  }
+  if (populated.length > REQUIRED_DESCRIPTION_PARAGRAPHS) {
+    // `--set description_paragraphs=[a,b,c]` (or worse) bypasses the
+    // schema and ships extra body slots the renderer doesn't model.
     findings.push(
       finding(
         "description_paragraphs",
-        "No `description_paragraphs[]` body provided.",
-        "Add at least two body paragraphs that expand on the hook. Both `description` and `description_paragraphs[]` are required for every publishable event. Run `localpulse drafts guide --section paragraphs`.",
+        `description_paragraphs has ${populated.length} non-empty entries (required: exactly ${REQUIRED_DESCRIPTION_PARAGRAPHS} — \`lineup_focus\` and \`experience_focus\`).`,
+        `The CLI input shape carries exactly two body slots: \`description.lineup_focus\` and \`description.experience_focus\`. Run \`localpulse drafts guide --section description\`.`,
       ),
     );
   }
@@ -598,27 +666,59 @@ function characterOverlap(a: string, b: string): number {
   return prefix / shorter.length;
 }
 
-function auditParagraphShape(data: EventDraftData): AuditFinding[] {
+// Per-slot sentence-count enforcement on the intro slot (`wire.description`,
+// = `description.intro` post-mapping). Re-runs the schema's parse-time
+// check so `drafts edit --set description=…` (which bypasses the
+// input schema) cannot ship a hook longer than the 1–2 sentence cap.
+function auditDescriptionIntroShape(data: EventDraftData): AuditFinding[] {
+  const intro = data.description?.trim();
+  if (!intro) return [];
+  const sentences = sentenceCount(intro);
+  if (sentences >= INTRO_MIN_SENTENCES && sentences <= INTRO_MAX_SENTENCES) return [];
+  if (sentences < INTRO_MIN_SENTENCES) {
+    return [
+      finding(
+        "description",
+        `\`description.intro\` has ${sentences} sentence${sentences === 1 ? "" : "s"} (min ${INTRO_MIN_SENTENCES}).`,
+        `\`description.intro\` is the feed-card hook — keep it ${INTRO_MIN_SENTENCES}–${INTRO_MAX_SENTENCES} sentences. Run \`localpulse drafts guide --section description\`.`,
+      ),
+    ];
+  }
+  return [
+    finding(
+      "description",
+      `\`description.intro\` has ${sentences} sentences (max ${INTRO_MAX_SENTENCES}).`,
+      `\`description.intro\` is the feed-card hook — keep it ${INTRO_MIN_SENTENCES}–${INTRO_MAX_SENTENCES} sentences. Move the surplus to \`description.lineup_focus\` or \`description.experience_focus\`. Run \`localpulse drafts guide --section description\`.`,
+    ),
+  ];
+}
+
+// Per-slot sentence-count enforcement on the body slots. Re-runs the
+// schema's parse-time check so `drafts edit --set description_paragraphs=…`
+// (which bypasses the input schema) cannot ship a paragraph longer
+// than the structural cap.
+function auditDescriptionBodyShape(data: EventDraftData): AuditFinding[] {
   const paragraphs = data.description_paragraphs ?? [];
   const findings: AuditFinding[] = [];
   for (const [index, paragraph] of paragraphs.entries()) {
     if (!paragraph.trim()) continue;
-    const sentences = countTerminalPunctuation(paragraph);
-    if (sentences < MIN_PARAGRAPH_SENTENCES) {
+    const sentences = sentenceCount(paragraph);
+    const slot = BODY_SLOT_NAMES[index] ?? `description_paragraphs[${index}]`;
+    if (sentences < BODY_MIN_SENTENCES) {
       findings.push(
         finding(
           `description_paragraphs[${index}]`,
-          `Paragraph has ${sentences} sentence${sentences === 1 ? "" : "s"} (min ${MIN_PARAGRAPH_SENTENCES}).`,
-          `Each paragraph must be ${MIN_PARAGRAPH_SENTENCES}–${MAX_PARAGRAPH_SENTENCES} sentences. Develop the paragraph or merge it with another. Run \`localpulse drafts guide --section paragraphs\`.`,
+          `\`${slot}\` has ${sentences} sentence${sentences === 1 ? "" : "s"} (min ${BODY_MIN_SENTENCES}).`,
+          `\`${slot}\` must be ${BODY_MIN_SENTENCES}–${BODY_MAX_SENTENCES} sentences. Run \`localpulse drafts guide --section description\`.`,
         ),
       );
     }
-    if (sentences > MAX_PARAGRAPH_SENTENCES) {
+    if (sentences > BODY_MAX_SENTENCES) {
       findings.push(
         finding(
           `description_paragraphs[${index}]`,
-          `Paragraph has ${sentences} sentences (max ${MAX_PARAGRAPH_SENTENCES}).`,
-          `Each paragraph must be ${MIN_PARAGRAPH_SENTENCES}–${MAX_PARAGRAPH_SENTENCES} sentences. Split this paragraph at the natural topic break. Run \`localpulse drafts guide --section paragraphs\`.`,
+          `\`${slot}\` has ${sentences} sentences (max ${BODY_MAX_SENTENCES}).`,
+          `\`${slot}\` must be ${BODY_MIN_SENTENCES}–${BODY_MAX_SENTENCES} sentences. Split at the natural topic break or condense. Run \`localpulse drafts guide --section description\`.`,
         ),
       );
     }
@@ -909,6 +1009,52 @@ function auditTagEchoes(data: EventDraftData): AuditFinding[] {
   return findings;
 }
 
+/**
+ * Per-music-platform coverage across `embed_urls[]` and
+ * `entities[].links[]`. Returns one entry per platform in the
+ * registry's priority order — agents see exactly which canonicals are
+ * populated and which are empty.
+ */
+export function computeEmbedCoverage(data: EventDraftData): EmbedProviderCoverage[] {
+  const counts = new Map<KnownEmbedPlatform, number>(
+    MUSIC_PLATFORMS.map((p) => [p, 0] as const),
+  );
+  const bump = (platform: string): void => {
+    if (!MUSIC_PROVIDER_IDS.has(platform as KnownEmbedPlatform)) return;
+    const id = platform as KnownEmbedPlatform;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  };
+  for (const embed of data.embed_urls ?? []) bump(embed.platform);
+  for (const entity of data.entities ?? []) {
+    for (const link of entity.links ?? []) {
+      if (!isKnownEmbedLinkType(link.type)) continue;
+      bump(link.type.trim().toLowerCase());
+    }
+  }
+  return MUSIC_PLATFORMS.map((platform) => {
+    const count = counts.get(platform) ?? 0;
+    return { platform, populated: count > 0, count };
+  });
+}
+
+/** Block when `is_music_event: true` and zero music-platform coverage
+ * exists across embeds and entity links. The threshold is
+ * `MUSIC_EVENT_MIN_PLATFORMS` (≥1) — one Bandcamp link is enough; the
+ * rule is not a per-platform quota. */
+function auditEmbedProviderCoverage(data: EventDraftData): AuditFinding[] {
+  if (!data.is_music_event) return [];
+  const coverage = computeEmbedCoverage(data);
+  const populated = coverage.filter((c) => c.populated).length;
+  if (populated >= MUSIC_EVENT_MIN_PLATFORMS) return [];
+  return [
+    finding(
+      "embed_urls",
+      `\`is_music_event: true\` but no music-platform link populated across {${MUSIC_PLATFORMS.join(", ")}}.`,
+      `Music events must populate at least ${MUSIC_EVENT_MIN_PLATFORMS} of {${MUSIC_PLATFORMS.join(", ")}} via \`embed_urls[]\` or \`entities[].links[]\`. Priority order: ${MUSIC_PROVIDERS_PRIORITY_ARROW}. \`links: null\` on an entity is acceptable when no canonical URL exists for that performer; do not invent URLs to satisfy the rule. See \`localpulse drafts guide --section embeds\`.`,
+    ),
+  ];
+}
+
 function auditMultipleEmbeds(data: EventDraftData): AuditFinding[] {
   const embeds = data.embed_urls ?? [];
   if (embeds.length <= 1) return [];
@@ -1056,6 +1202,9 @@ function auditEntityMusicLinkCoverage(data: EventDraftData): AuditFinding[] {
 // location/language/event taxonomy.
 // ---------------------------------------------------------------------------
 
+// Per-slot substance audit on the intro (`description.intro`, mapped
+// to wire `description`). Findings cite the slot name so the agent
+// touches the input field, not the wire path.
 function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
   const description = data.description?.trim();
   // Missing/empty is already flagged by `auditContent`. Skip here so a
@@ -1071,8 +1220,8 @@ function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
     findings.push(
       finding(
         "description",
-        `\`description\` is ${chars} character${chars === 1 ? "" : "s"} (min ${MIN_DESCRIPTION_CHARS}).`,
-        `\`description\` is the feed-card hook and SEO snippet — it must be substantive. Aim for one full sentence (≥${MIN_DESCRIPTION_CHARS} chars, ≥${MIN_DESCRIPTION_WORDS} words). Run \`localpulse drafts guide --section description\`.`,
+        `\`description.intro\` is ${chars} character${chars === 1 ? "" : "s"} (min ${MIN_DESCRIPTION_CHARS}).`,
+        `\`description.intro\` is the feed-card hook and SEO snippet — it must be substantive. Aim for one full sentence (≥${MIN_DESCRIPTION_CHARS} chars, ≥${MIN_DESCRIPTION_WORDS} words). Run \`localpulse drafts guide --section description\`.`,
       ),
     );
   }
@@ -1080,8 +1229,8 @@ function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
     findings.push(
       finding(
         "description",
-        `\`description\` has ${words} word${words === 1 ? "" : "s"} (min ${MIN_DESCRIPTION_WORDS}).`,
-        `\`description\` must be a full sentence, not a headline. Add concrete detail (programme, performer, room, lineage). Run \`localpulse drafts guide --section description\`.`,
+        `\`description.intro\` has ${words} word${words === 1 ? "" : "s"} (min ${MIN_DESCRIPTION_WORDS}).`,
+        `\`description.intro\` must be a full sentence, not a headline. Add concrete detail (programme, performer, room, lineage). Run \`localpulse drafts guide --section description\`.`,
       ),
     );
   }
@@ -1093,7 +1242,7 @@ function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
       findings.push(
         finding(
           "description",
-          `\`description\` echoes the title ("${title}") at ${(overlap * 100).toFixed(0)}% overlap with only ${words} words.`,
+          `\`description.intro\` echoes the title ("${title}") at ${(overlap * 100).toFixed(0)}% overlap with only ${words} words.`,
           "The hook must add information beyond the title. Describe what happens, not the title again. Run `localpulse drafts guide --section description`.",
         ),
       );
@@ -1107,7 +1256,7 @@ function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
       findings.push(
         finding(
           "description",
-          `\`description\` is just the performer name ("${performers[0]}").`,
+          `\`description.intro\` is just the performer name ("${performers[0]}").`,
           "A name is not a description. Replace with a sentence about the event itself (set, programme, room, lineage). Run `localpulse drafts guide --section description`.",
         ),
       );
@@ -1115,23 +1264,6 @@ function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
   }
 
   return findings;
-}
-
-function auditDescriptionParagraphsRequired(data: EventDraftData): AuditFinding[] {
-  const paragraphs = (data.description_paragraphs ?? []).filter(
-    (p) => p.trim().length > 0,
-  );
-  // Missing entirely is already flagged by `auditContent`. Skip here so a
-  // missing-paragraphs draft doesn't pile two findings at the same field.
-  if (paragraphs.length === 0) return [];
-  if (paragraphs.length >= MIN_DESCRIPTION_PARAGRAPHS) return [];
-  return [
-    finding(
-      "description_paragraphs",
-      `Only ${paragraphs.length} paragraph (min ${MIN_DESCRIPTION_PARAGRAPHS}).`,
-      `Every publishable event needs at least ${MIN_DESCRIPTION_PARAGRAPHS} body paragraphs. Add a second angle (programme, room, lineage, experience). Run \`localpulse drafts guide --section paragraphs\`.`,
-    ),
-  ];
 }
 
 function isBannedLineupPlaceholder(value: string): boolean {
@@ -1305,17 +1437,31 @@ function auditTagSubstance(data: EventDraftData): AuditFinding[] {
   return findings;
 }
 
+/**
+ * Every named performer must have a matching entity by fuzzy name
+ * parity (Dice's coefficient over normalized character bigrams, with
+ * stage-name prefix stripping and accent folding). Coverage by count
+ * alone is reward-hackable — one entity with any name passes a count
+ * check; a fuzzy match per performer is what the page renderer
+ * actually needs. `links: null` on the entity is acceptable when no
+ * canonical URL exists; the rule is about presence + name parity, not
+ * link coverage. Mis-attribution detection is out of scope.
+ */
 function auditParticipantEntityCoverage(data: EventDraftData): AuditFinding[] {
   const performers = (data.performers ?? []).map((p) => p.trim()).filter(Boolean);
-  const entities = data.entities ?? [];
-  if (performers.length === 0 || entities.length > 0) return [];
-  const headliner = performers[0]!;
+  if (performers.length === 0) return [];
+  const entityNames = (data.entities ?? []).map((e) => e.name);
+  const missing = findMissingEntityCoverage(performers, entityNames);
+  if (missing.length === 0) return [];
+  const quoted = missing.map((name) => `"${name}"`).join(", ");
   return [
-    finding(
-      "entities",
-      `Draft has ${performers.length} performer${performers.length === 1 ? "" : "s"} and zero entities — the People & Places section will render empty.`,
-      `Promote at least "${headliner}" to an entity with a canonical link (Instagram / official site for non-musicians; ${MUSIC_PROVIDERS_PRIORITY_ARROW} for musicians). \`performers\` is a roster, \`entities\` is the discoverable, linkable surface. See \`localpulse drafts guide --section entities\`.`,
-    ),
+    {
+      field: "entities",
+      message: `Performers without a matching entity (fuzzy name parity): ${quoted}.`,
+      action:
+        `\`performers\` is a roster; \`entities\` is the discoverable People & Places surface. Add an entity per performer — \`links: null\` is acceptable when no canonical URL exists for that performer (do not invent one). For musicians, prioritise ${MUSIC_PROVIDERS_PRIORITY_ARROW} when a link is available. See \`localpulse drafts guide --section entities\`.`,
+      data: { missing_entities: missing },
+    },
   ];
 }
 
@@ -1509,14 +1655,20 @@ function ruleMusicWithoutAnySignal(data: EventDraftData): AuditFinding[] {
 
 function ruleEntityPerformerDisjoint(data: EventDraftData): AuditFinding[] {
   if (data.entities.length === 0 || data.performers.length === 0) return [];
-  const performerNames = new Set(data.performers.map(lower).filter(Boolean));
-  const overlap = data.entities.some((e) => performerNames.has(lower(e.name)));
-  if (overlap) return [];
+  // Use the same fuzzy name-parity predicate as
+  // `auditParticipantEntityCoverage` so the two rules can't disagree:
+  // a draft with `performers: ["DJ Aizy"]` + `entities: [{name: "Aizy"}]`
+  // passes fuzzy parity AND is no longer flagged as disjoint here.
+  // Falls back to flagging only when no performer maps to any entity
+  // even under stage-prefix / accent / typo tolerance.
+  const entityNames = data.entities.map((e) => e.name);
+  const missing = findMissingEntityCoverage(data.performers, entityNames);
+  if (missing.length < data.performers.length) return [];
   return [
     finding(
       "entities",
-      `\`entities[]\` (${data.entities.length}) and \`performers[]\` (${data.performers.length}) share zero names.`,
-      "Usually entities are the structured, link-carrying version of performers. If an entity is meant to be a promoter/organizer/venue/absent reference, mark its `entity_type` and `event_role` accordingly; otherwise add the matching performer name.",
+      `\`entities[]\` (${data.entities.length}) and \`performers[]\` (${data.performers.length}) share zero names (fuzzy match).`,
+      "Usually entities are the structured, link-carrying version of performers. If an entity is meant to be a promoter/organizer/venue/absent reference, mark its `entity_type` and `event_role` accordingly; otherwise add a matching performer name (stage-name prefixes and accent variants are tolerated).",
     ),
   ];
 }

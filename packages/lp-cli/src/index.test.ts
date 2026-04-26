@@ -8,6 +8,7 @@ import { describe, expect, it } from "bun:test";
 import { validateEventDraftData } from "@localpulse/api-contracts";
 
 import { computeEventHash } from "./lib/audit";
+import { ENV_DISABLE_LIVENESS_PROBES } from "./lib/audit/embed-url-liveness";
 
 const cwd = new URL("..", import.meta.url).pathname;
 
@@ -24,7 +25,23 @@ function runCliWithEnv(
     cwd,
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, ...envOverrides } as Record<string, string>,
+    // Disable embed liveness probes by default for the test suite.
+    // Real Spotify/SoundCloud/YouTube/Bandcamp calls would make
+    // `runCli` non-deterministic; the audit's network behaviour is
+    // exercised separately in `embed-url-liveness.test.ts` (mocked)
+    // and `embed-url-liveness.network.test.ts` (live network).
+    //
+    // `NODE_ENV=test` is required — the CLI honours
+    // `ENV_DISABLE_LIVENESS_PROBES` only under the test runner, so a
+    // production environment with the variable set does NOT bypass
+    // the gate. Order matters: `process.env` first (host defaults),
+    // then the test's overrides, then per-call overrides last.
+    env: {
+      ...process.env,
+      NODE_ENV: "test",
+      [ENV_DISABLE_LIVENESS_PROBES]: "1",
+      ...envOverrides,
+    } as Record<string, string>,
   });
 
   return {
@@ -34,16 +51,19 @@ function runCliWithEnv(
   };
 }
 
+// Wire shape — matches `EventDraftData` after CLI mapping. Used by the
+// direct `validateEventDraftData(...)` tests below that exercise the
+// wire-shape Zod validator. CLI flow tests (`writeEventJson`) take
+// `VALID_EVENT_INPUT` instead, since `drafts create / lint / events
+// publish` parse the three-slot input shape.
 const VALID_EVENT_PAYLOAD = {
   title: "Omar Souleyman",
   venue_name: "Melkweg",
   venue_city: "Amsterdam",
   event_type: "concert",
   tags: ["dabke", "techno", "energetic"],
-  // WP-05: ≥60 chars, ≥10 words, no title echo.
   description:
     "The Syrian dabke phenomenon returns to Amsterdam with a live band and a new programme of Damascus-via-diaspora dance music.",
-  // WP-05: each paragraph 4–5 sentences, ≥2 paragraphs total.
   description_paragraphs: [
     "Souleyman first toured Western audiences after a compilation lifted his cassette catalogue out of Hasakah weddings. The set leans into the keyboard-and-saz duo format that drove his early international releases. Expect mejwiz lines doubled by trance synths, dabke breakdowns, and the kind of percussive lock that asks the room to keep up. The pacing is built for sweat, not contemplation.",
     "The new live band carries an Amsterdam string quartet adapting the call-and-response sections, plus two longtime collaborators on percussion. Set times run roughly seventy minutes with a short interlude. Doors are at the front of the Melkweg Max room, with the bar staying open through the set. Bring earplugs and a willingness to move.",
@@ -72,12 +92,27 @@ const VALID_EVENT_PAYLOAD = {
   is_cancelled: false,
   is_sold_out: false,
   is_postponed: false,
-  // Music classification is opt-in; without this, the `embed_urls` above
-  // would trip `ruleMusicNonMusicWithEmbeds`.
   is_music_event: true,
   event_datetime_ranges: [
     { start: "2027-05-21T20:00:00+02:00", stop: "2027-05-21T23:00:00+02:00" },
   ],
+};
+
+// CLI input shape: nested `description` block. This is what `drafts
+// create / lint / events publish` parse from `event.json`. The wire
+// shape derived via `mapInputToWire` matches `VALID_EVENT_PAYLOAD`.
+const {
+  description: VALID_INTRO,
+  description_paragraphs: VALID_BODIES,
+  ...VALID_EVENT_REST
+} = VALID_EVENT_PAYLOAD;
+const VALID_EVENT_INPUT = {
+  ...VALID_EVENT_REST,
+  description: {
+    intro: VALID_INTRO,
+    lineup_focus: VALID_BODIES[0],
+    experience_focus: VALID_BODIES[1],
+  },
 };
 
 async function writeEventJson(payload: unknown): Promise<string> {
@@ -86,10 +121,18 @@ async function writeEventJson(payload: unknown): Promise<string> {
   return file;
 }
 
+// Schema-valid input shape, but missing fields the audit flags
+// (no tags, no entities, no embeds, no pricing). Used by tests that
+// exercise the audit gate — must parse the input schema first.
 const MINIMAL_EVENT_PAYLOAD = {
   title: "Omar Souleyman",
   venue_name: "Melkweg",
-  // Music event so the missing embed/lineup signals trip the audit.
+  description: {
+    intro:
+      "The Syrian dabke phenomenon returns to Amsterdam with a live band and a brand-new programme of dance music.",
+    lineup_focus: "Souleyman tours the dabke catalogue with a small percussion section.",
+    experience_focus: "The Max room runs hot. Doors at the front; bar open through the set.",
+  },
   is_music_event: true,
   event_datetime_ranges: [{ start: "2027-06-01T20:00:00+02:00" }],
 };
@@ -160,7 +203,7 @@ describe("localpulse", () => {
   });
 
   it("dry-runs a valid event JSON via publish", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli("events", "publish", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Dry run passed");
@@ -169,7 +212,7 @@ describe("localpulse", () => {
   });
 
   it("outputs structured dry-run JSON for publish", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli(
       "events",
       "publish",
@@ -263,6 +306,22 @@ describe("localpulse", () => {
     expect(stderr).not.toContain("--force");
   });
 
+  // WP-01: there is no `--allow-warnings` opt-out. Strict-flag parsing
+  // rejects the unknown flag before the audit runs.
+  it("drafts create --allow-warnings is rejected as unknown", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
+    const { exitCode, stderr } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--dry-run",
+      "--allow-warnings",
+    );
+    expect(exitCode).not.toBe(0);
+    expect(stderr).toMatch(/--allow-warnings/);
+  });
+
   // Regression: `--force` was removed in an earlier WP. Passing it must
   // fail the command with a message that names the declarative
   // replacement (`is_music_event: false`), NOT the removed
@@ -303,7 +362,7 @@ describe("localpulse", () => {
 
   for (const { label, command, flag, expected } of removedDismissFlagCases) {
     it(`${label} is rejected as a removed flag`, async () => {
-      const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+      const eventFile = await writeEventJson(VALID_EVENT_INPUT);
       const { exitCode, stderr } = runCli(
         ...command,
         eventFile,
@@ -323,7 +382,7 @@ describe("localpulse", () => {
   // come from the music-specific gates.
   it("music draft missing embed_urls blocks publish; flipping is_music_event:false clears the audit", async () => {
     const musicNoEmbed = {
-      ...VALID_EVENT_PAYLOAD,
+      ...VALID_EVENT_INPUT,
       embed_urls: [],
       entities: [],
       performers: [],
@@ -360,11 +419,116 @@ describe("localpulse", () => {
     expect(clearedEnv.audit.pass).toBe(true);
   });
 
-  // Regression: before the fix, non-blocking --json with audit findings
-  // emitted two JSON documents on stdout — a pre-run `{audit_pass,findings}`
-  // blob from `reportFindings`, then the final result — which broke any
-  // `jq .` consumer. Keep `drafts create --dry-run --json` a single doc.
-  it("drafts create --dry-run --json emits exactly one stdout JSON document even with audit findings", async () => {
+  // WP-03: a music event with zero music-platform coverage blocks
+  // (parity with `events publish` since WP-01). Single Bandcamp link
+  // satisfies the gate.
+  it("drafts create blocks a music event with zero music-platform coverage", async () => {
+    const noEmbeds = {
+      ...VALID_EVENT_INPUT,
+      embed_urls: [],
+      entities: [],
+      is_music_event: true,
+    };
+    const eventFile = await writeEventJson(noEmbeds);
+    const { exitCode, stdout } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(1);
+    const env = JSON.parse(stdout);
+    expect(env.code).toBe("audit_blocking");
+    expect(
+      (env.findings as Array<{ message: string }>).some((f) =>
+        /no music-platform link populated/i.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // WP-03: per-provider coverage flows on the success envelope so an
+  // agent reading `--json` sees which canonicals are populated and
+  // which are empty. Order matches the registry's priority.
+  it("drafts create --dry-run --json carries embed_coverage in the dry-run envelope", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
+    const { exitCode, stdout } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(0);
+    const env = JSON.parse(stdout);
+    expect(Array.isArray(env.embed_coverage)).toBe(true);
+    const platforms = (env.embed_coverage as Array<{ platform: string }>).map(
+      (c) => c.platform,
+    );
+    expect(platforms).toEqual(["bandcamp", "spotify", "soundcloud", "youtube"]);
+    const populated = Object.fromEntries(
+      (env.embed_coverage as Array<{ platform: string; populated: boolean }>).map(
+        (c) => [c.platform, c.populated] as const,
+      ),
+    );
+    expect(populated.spotify).toBe(true);
+    expect(populated.bandcamp).toBe(false);
+  });
+
+  // Regression: `--check-links` was a per-invocation opt-in for
+  // liveness probes; the flag is gone. Agents on stale v0.12.0 help
+  // text passing the flag get a specific migration message (not the
+  // generic "unknown flag" path), the same pattern other removed
+  // flags follow.
+  it("drafts lint --check-links surfaces the removal migration message", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
+    const { exitCode, stderr } = runCli(
+      "drafts",
+      "lint",
+      eventFile,
+      "--check-links",
+    );
+    expect(exitCode).not.toBe(0);
+    expect(stderr).toContain("--check-links` has been removed");
+    expect(stderr).toContain("run unconditionally");
+  });
+
+  // Regression: WP-02's input-schema layer didn't inherit the wire
+  // schema's `superRefine` cross-field rules (cancel/sold-out/postpone
+  // exclusivity). Without the second `validateEventDraftData` pass in
+  // `_shared.ts`, a draft with `is_cancelled && is_sold_out` would
+  // silently publish.
+  it("drafts create rejects is_cancelled=true && is_sold_out=true at the wire-schema layer", async () => {
+    const contradiction = {
+      ...VALID_EVENT_INPUT,
+      is_cancelled: true,
+      is_sold_out: true,
+    };
+    const eventFile = await writeEventJson(contradiction);
+    const { exitCode, stdout } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(1);
+    const env = JSON.parse(stdout);
+    expect(env.status).toBe("failure");
+    expect(env.code).toBe("schema_invalid");
+    expect(
+      env.findings.some((f: { field: string }) => f.field === "is_sold_out"),
+    ).toBe(true);
+  });
+
+  // WP-01: drafts create blocks on any audit finding (parity with publish).
+  // The envelope is the single `audit_blocking` failure shape, and the
+  // human path puts the findings on stderr — `--json` keeps stdout to
+  // exactly one JSON doc so `jq .` consumers stay happy.
+  it("drafts create --dry-run --json emits exactly one audit_blocking envelope on findings", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
     const { exitCode, stdout, stderr } = runCli(
       "drafts",
@@ -374,23 +538,16 @@ describe("localpulse", () => {
       "--dry-run",
       "--json",
     );
-    expect(exitCode).toBe(0);
-    // Exactly one trailing-newline-terminated JSON doc on stdout.
+    expect(exitCode).toBe(1);
     expect(stdout.trimEnd().split("\n")).toHaveLength(1);
     const result = JSON.parse(stdout);
-    expect(result.dry_run).toBe(true);
-    expect(result.valid).toBe(true);
-    expect(result.audit).toBeDefined();
-    expect(result.audit.pass).toBe(false);
-    // MINIMAL_EVENT_PAYLOAD triggers multiple audit warnings; they must
-    // land inside the single result doc, not as a separate stdout blob.
-    expect(Array.isArray(result.audit.findings)).toBe(true);
-    expect(result.audit.findings.length).toBeGreaterThan(0);
-    // The audit envelope carries no `dismissals[]` array — music gates
-    // are governed by `is_music_event` on the draft, not by a flag.
-    expect(result.audit.dismissals).toBeUndefined();
-    // Human-readable warnings still surface on stderr for interactive use.
-    expect(stderr).toContain("Audit:");
+    expect(result.status).toBe("failure");
+    expect(result.code).toBe("audit_blocking");
+    expect(result.next_action).toEqual({ action: "fix_audit" });
+    expect(Array.isArray(result.findings)).toBe(true);
+    expect(result.findings.length).toBeGreaterThan(0);
+    // No --json human prose on stderr; the envelope is the contract.
+    expect(stderr).toBe("");
   });
 
   // ---------------------------------------------------------------------------
@@ -526,19 +683,21 @@ describe("localpulse", () => {
   });
 
   it("drafts create dry-run validates and shows audit warnings", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli("drafts", "create", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Dry run passed");
   });
 
-  it("drafts create dry-run does not block on audit failure", async () => {
+  // WP-01: drafts create blocks on any audit finding — same gate as
+  // events publish. The remedy is in the rule, not in a bypass flag.
+  it("drafts create dry-run blocks on audit findings", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
-    const { exitCode, stdout, stderr } = runCli("drafts", "create", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
-    // drafts create does NOT block on audit — just warns
-    expect(exitCode).toBe(0);
+    const { exitCode, stderr } = runCli("drafts", "create", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
+    expect(exitCode).toBe(1);
     expect(stderr).toContain("Audit:");
-    expect(stdout).toContain("Dry run passed");
+    expect(stderr).toContain("is_music_event");
+    expect(stderr).not.toContain("Dry run passed");
   });
 
   // ---------------------------------------------------------------------------
@@ -580,7 +739,7 @@ describe("localpulse", () => {
   // ---------------------------------------------------------------------------
 
   it("publish --json hard-blocks on a known-placeholder poster (poster_slop envelope)", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout, stderr } = runCli(
       "events",
       "publish",
@@ -610,7 +769,7 @@ describe("localpulse", () => {
   });
 
   it("publish --json on a 400×600 poster reports dimension_floor", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli(
       "events",
       "publish",
@@ -627,7 +786,7 @@ describe("localpulse", () => {
   });
 
   it("publish dry-run on a good poster does not block on poster content", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli(
       "events",
       "publish",
@@ -641,8 +800,10 @@ describe("localpulse", () => {
     expect(env.code).toBe("dry_run_valid");
   });
 
-  it("drafts create on a slop poster warns but does not block", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+  // WP-01: drafts create blocks on poster findings (parity with publish).
+  // The poster_slop envelope is the same shape both surfaces emit.
+  it("drafts create on a slop poster blocks with poster_slop", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stderr } = runCli(
       "drafts",
       "create",
@@ -650,20 +811,16 @@ describe("localpulse", () => {
       "test-fixtures/posters/tiny-grayscale.jpg",
       "--dry-run",
     );
-    // Dry-run drafts create exits 0 even with poster warnings.
-    expect(exitCode).toBe(0);
-    expect(stderr).toContain("Poster content warnings");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Poster rejected");
     expect(stderr).toContain("file_size_floor");
   });
 
-  // Regression (Codex P2): `--dry-run --json` returned from the
-  // shared create-and-upload helper before `runDraftsCreate` could
-  // fold `posterFindings` into the success envelope, so a poster that
-  // would block at `publish` time silently emitted `publishable: true`
-  // in JSON mode. The dry-run envelope now carries `poster_findings`
-  // directly and gates `publishable` on them.
-  it("drafts create --dry-run --json surfaces poster findings and false publishable", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+  // WP-01: --dry-run --json on a slop poster emits the poster_slop
+  // failure envelope (same as events publish). `publishable: true` is
+  // unreachable because findings block before the success path.
+  it("drafts create --dry-run --json blocks on slop poster with poster_slop", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout, stderr } = runCli(
       "drafts",
       "create",
@@ -672,20 +829,20 @@ describe("localpulse", () => {
       "--dry-run",
       "--json",
     );
-    expect(exitCode).toBe(0);
-    // `--json` keeps stderr quiet; the warning rides in the envelope.
+    expect(exitCode).toBe(1);
     expect(stderr).toBe("");
     const env = JSON.parse(stdout);
-    expect(env.code).toBe("dry_run_valid");
-    expect(env.publishable).toBe(false);
-    const vectors = (env.poster_findings as Array<{ vector: string }>).map(
+    expect(env.status).toBe("failure");
+    expect(env.code).toBe("poster_slop");
+    expect(env.next_action.action).toBe("fix_poster");
+    const vectors = (env.findings as Array<{ vector: string }>).map(
       (f) => f.vector,
     );
     expect(vectors).toContain("file_size_floor");
   });
 
   it("drafts lint --poster surfaces poster findings offline", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli(
       "drafts",
       "lint",
@@ -727,7 +884,7 @@ describe("localpulse", () => {
   // spurious `session_reuse` finding that the equivalent
   // `events publish` retry would skip.
   it("drafts lint --poster threads eventHash so session_reuse skips on retry", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const validation = validateEventDraftData(VALID_EVENT_PAYLOAD);
     expect(validation.ok).toBe(true);
     const eventHash = computeEventHash(validation.data!);
@@ -772,7 +929,7 @@ describe("localpulse", () => {
   });
 
   it("drafts lint --poster still fires session_reuse when eventHash differs", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
 
     const posterPath = join(cwd, "test-fixtures/posters/good-poster.jpg");
     const posterBytes = await readFile(posterPath);
@@ -817,7 +974,7 @@ describe("localpulse", () => {
   // WP-05: `--reuse-poster` was removed. The flag is now in
   // `REMOVED_FLAGS` and a hard error explains there is no waiver.
   it("--reuse-poster is rejected as a removed flag (WP-05)", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stderr } = runCli(
       "events",
       "publish",
@@ -836,7 +993,7 @@ describe("localpulse", () => {
   // ---------------------------------------------------------------------------
 
   it("drafts lint on a clean payload reports no findings", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli("drafts", "lint", eventFile);
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Schema: valid");
@@ -894,7 +1051,7 @@ describe("localpulse", () => {
   });
 
   it("drafts lint --json emits structured output", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli("drafts", "lint", eventFile, "--json");
     expect(exitCode).toBe(0);
     const parsed = JSON.parse(stdout);

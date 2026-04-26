@@ -88,9 +88,9 @@ describe("probeEmbedUrlLiveness / youtube + soundcloud", () => {
   });
 });
 
-describe("probeEmbedUrlLiveness / bandcamp + instagram (no oEmbed)", () => {
-  it("returns ok without making a request", async () => {
-    const { fetchImpl, calls } = makeMockFetch(() => new Response("should not be called"));
+describe("probeEmbedUrlLiveness / bandcamp + instagram", () => {
+  it("HEAD-probes bandcamp share URLs and returns ok on 200", async () => {
+    const { fetchImpl, calls } = makeMockFetch(() => new Response("", { status: 200 }));
     expect(
       await probeEmbedUrlLiveness(
         "https://artist.bandcamp.com/track/slug",
@@ -98,58 +98,107 @@ describe("probeEmbedUrlLiveness / bandcamp + instagram (no oEmbed)", () => {
         { fetchImpl },
       ),
     ).toEqual({ ok: true });
+    expect(calls.length).toBe(1);
+    expect(calls[0]?.init?.method).toBe("HEAD");
+  });
+
+  it("returns not_found on bandcamp 404", async () => {
+    const { fetchImpl } = makeMockFetch(() => new Response("", { status: 404 }));
+    const result = await probeEmbedUrlLiveness(
+      "https://artist.bandcamp.com/album/missing",
+      "bandcamp",
+      { fetchImpl },
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("not_found");
+  });
+
+  it("instagram has no probe — returns ok without a request", async () => {
+    const { fetchImpl, calls } = makeMockFetch(() => new Response("should not be called"));
+    expect(
+      await probeEmbedUrlLiveness(
+        "https://www.instagram.com/handle",
+        "instagram",
+        { fetchImpl },
+      ),
+    ).toEqual({ ok: true });
     expect(calls.length).toBe(0);
   });
 });
 
-describe("probeEmbedUrlLiveness / unreachable", () => {
-  it("reports unreachable on network failure", async () => {
+describe("probeEmbedUrlLiveness / transient with retry", () => {
+  it("returns unreachable_transient on network failure after retry", async () => {
+    let attempts = 0;
     const fetchImpl: typeof fetch = async () => {
+      attempts += 1;
       throw new Error("connect ECONNREFUSED");
     };
     const result = await probeEmbedUrlLiveness(
       "https://open.spotify.com/artist/3GrpEKnBurYtKgc6zfqGI2",
       "spotify",
-      { fetchImpl },
+      { fetchImpl, retryDelayMs: 0 },
     );
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.reason).toBe("unreachable");
+    if (!result.ok) expect(result.reason).toBe("unreachable_transient");
+    // One initial attempt + one retry.
+    expect(attempts).toBe(2);
   });
 
-  it("classifies HTTP 429 (rate limited) as unreachable, not not_found", async () => {
-    const { fetchImpl } = makeMockFetch(() => new Response("rate limited", { status: 429 }));
+  it("classifies HTTP 429 (rate limited) as unreachable_transient", async () => {
+    const { fetchImpl, calls } = makeMockFetch(() => new Response("rate limited", { status: 429 }));
     const result = await probeEmbedUrlLiveness(
       "https://open.spotify.com/artist/3GrpEKnBurYtKgc6zfqGI2",
       "spotify",
-      { fetchImpl },
+      { fetchImpl, retryDelayMs: 0 },
     );
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.reason).toBe("unreachable");
+    if (!result.ok) expect(result.reason).toBe("unreachable_transient");
+    expect(calls.length).toBe(2);
   });
 
-  it("classifies HTTP 5xx (upstream outage) as unreachable, not not_found", async () => {
+  it("classifies HTTP 5xx as unreachable_transient", async () => {
     for (const status of [500, 502, 503, 504]) {
       const { fetchImpl } = makeMockFetch(() => new Response("", { status }));
       const result = await probeEmbedUrlLiveness(
         "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
         "youtube",
-        { fetchImpl },
+        { fetchImpl, retryDelayMs: 0 },
       );
       expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.reason).toBe("unreachable");
+      if (!result.ok) expect(result.reason).toBe("unreachable_transient");
     }
   });
 
-  it("still classifies HTTP 4xx (except 429) as not_found", async () => {
+  it("succeeds on retry when the second attempt returns 200", async () => {
+    let attempts = 0;
+    const fetchImpl: typeof fetch = async () => {
+      attempts += 1;
+      if (attempts === 1) return new Response("", { status: 503 });
+      return new Response(
+        JSON.stringify({ html: '<iframe title="..."></iframe>' }),
+        { status: 200 },
+      );
+    };
+    const result = await probeEmbedUrlLiveness(
+      "https://open.spotify.com/artist/3GrpEKnBurYtKgc6zfqGI2",
+      "spotify",
+      { fetchImpl, retryDelayMs: 0 },
+    );
+    expect(result.ok).toBe(true);
+    expect(attempts).toBe(2);
+  });
+
+  it("still classifies HTTP 4xx (except 429) as not_found without retrying", async () => {
     for (const status of [400, 401, 403, 404, 410, 451]) {
-      const { fetchImpl } = makeMockFetch(() => new Response("", { status }));
+      const { fetchImpl, calls } = makeMockFetch(() => new Response("", { status }));
       const result = await probeEmbedUrlLiveness(
         "https://open.spotify.com/artist/3GrpEKnBurYtKgc6zfqGI2",
         "spotify",
-        { fetchImpl },
+        { fetchImpl, retryDelayMs: 0 },
       );
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.reason).toBe("not_found");
+      expect(calls.length).toBe(1);
     }
   });
 });

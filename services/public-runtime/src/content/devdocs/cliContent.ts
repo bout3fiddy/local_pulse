@@ -335,13 +335,13 @@ localpulse auth status`,
   },
   {
     title: "Create a draft to preview before publishing",
-    body: "`drafts create` uploads media and stores a draft without publishing, so you can preview the event page on the web before it goes live. Audit warns but does not block.",
+    body: "`drafts create` uploads media and stores a draft without publishing, so you can preview the event page on the web before it goes live. The editorial audit blocks the create on any finding (parity with `events publish`).",
     code: "localpulse drafts create event.json poster.jpg",
     verify: "The draft id is printed. Visit the web editor link to preview.",
   },
   {
     title: "Publish",
-    body: "`events publish` runs the audit one more time (blocking this time), uploads, and makes the event live.",
+    body: "`events publish` runs the same blocking audit, uploads, and makes the event live.",
     code: "localpulse events publish event.json poster.jpg",
     verify: "The CLI prints the live URL. Open it to confirm your event is on the grid.",
   },
@@ -460,7 +460,7 @@ localpulse drafts edit <draft_id> --set 'tags=["techno","house"]'
 # Update top-level draft fields (status, error_message, urls, ticket_url,
 # location_hint, extra_context, metadata)
 localpulse drafts edit <draft_id> --set status=failed --set error_message="manual"`,
-    verify: "Audit warns but does not block on draft edit — same policy as `drafts create`. Entities are managed via the webapp.",
+    verify: "The editorial audit runs on the merged event_data and blocks the edit on any finding — the PATCH is not committed if the audit fires. Entities are managed via the webapp.",
   },
   {
     id: "cli-howto-lint",
@@ -508,7 +508,7 @@ export const CLI_EXPLAIN_SELF_DESCRIBING = [
 ] as const;
 
 export const CLI_EXPLAIN_DRAFTS_VS_PUBLISHED = [
-  "A **draft** is a pre-publish workspace. You can create one, edit it in the webapp or via `drafts edit`, and let the audit warn-only. Nothing is public until you publish.",
+  "A **draft** is a pre-publish workspace. You can create one and edit it in the webapp or via `drafts edit --set`. The editorial audit blocks every audit-running CLI surface (`drafts create`, `drafts edit --set`, `drafts lint`, `events publish`); nothing is public until you publish.",
   "A **published event** is live on the grid, indexed by MCP search, and has a stable URL. Editing a published event goes through `localpulse events edit` and is scoped to a narrower field set (no poster re-upload, no entity re-add).",
   "The split exists so writers and agents can stage and iterate without polluting the public index. Once an event is live, edits are deliberate and constrained.",
 ] as const;

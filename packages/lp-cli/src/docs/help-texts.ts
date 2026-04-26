@@ -219,7 +219,11 @@ Examples:
 Create an event draft without publishing. The draft is uploaded and set to
 "ready" status. You can review and publish it later via the web editor.
 
-A quality audit runs and prints warnings, but does not block draft creation.
+A quality audit runs and BLOCKS draft creation on any finding (parity
+with \`events publish\`). The only declarative escape is
+\`is_music_event: false\` in the event JSON (suppresses the
+music-specific gates on non-music events). No override flags exist
+for editorial findings — fix what the audit names.
 
 Idempotency:
   Drafts are deduplicated server-side by (user, primary_poster_sha256).
@@ -231,9 +235,8 @@ Arguments:
   event.json    Path to a JSON file matching the EventDraftData schema (or "-" for stdin).
   poster.jpg    Primary poster image. JPEG / PNG / WebP / MP4 (video).
                 Must be ≥20 KB, ≥600×600 px, aspect ≤4:1; known-placeholder
-                hashes and intra-session reuse are warnings here (publish
-                hard-blocks them). See the poster-media section in
-                \`localpulse drafts guide\`.
+                hashes and intra-session reuse hard-block the draft.
+                See the poster-media section in \`localpulse drafts guide\`.
   extra1..2     Up to 2 additional media files (image or video).
 
 Options:
@@ -245,11 +248,15 @@ Options:
   --help                                  Show this help.
 
 Quality checklist (see \`localpulse drafts guide\` for the full charter):
-  - description: ≥60 chars and ≥10 words; concrete sentence, no title echo.
-  - description_paragraphs: at least 2 paragraphs, each 4–5 sentences. Body
-    copy is about the EVENT, not the performer's biography. No logistics
+  - description.intro: 1–2 sentences, ≥60 chars, ≥10 words. The hook.
+    Names the headliner, the venue space, and one concrete fact. No
+    title echo.
+  - description.lineup_focus: 1–4 sentences. Who is playing and why this
+    pairing matters tonight (headliner ↔ support).
+  - description.experience_focus: 1–4 sentences. What the night feels
+    like — room character, audience format, time arc. No logistics
     (doors/start/end) — those live in lineup_text. No inline separators
-    (·, |, –, —, •, /) — use sentences or newlines.
+    (·, |, –, —, •, /) — use sentences.
   - entities: only create one when there's a canonical link. Venues,
     venue rooms, absent actors, dead composers, and redundant band
     members do NOT get entities.
@@ -263,8 +270,9 @@ Iteration tip: run \`localpulse drafts lint event.json\` offline until
 the audit is clean before calling \`drafts create\`.
 
 Exit codes:
-  0  draft created OR draft reused (audit warnings are non-blocking)
-  1  schema validation failure or usage error
+  0  draft created OR draft reused (audit clean)
+  1  audit blocked (\`audit_blocking\` / \`poster_slop\`), schema
+     validation failure, or usage error
   2  authentication error (401/403)
   3  server error (5xx)
   4  pairing required (non-TTY, no credentials)
@@ -278,10 +286,13 @@ Examples:
   "drafts.edit": `Usage: localpulse drafts edit <draft_id> [options]
 
 View and update a draft's fields in place. Without --set, prints the
-current draft fields. With --set, applies a partial update.
+current draft fields (read-only — no audit). With --set, applies a
+partial update.
 
-The quality audit runs on the merged event_data and prints warnings,
-but never blocks (same warn-only policy as \`drafts create\`).
+The quality audit runs on the merged event_data and BLOCKS the edit
+on any finding (parity with \`drafts create\` / \`events publish\`).
+The PATCH is not committed when the audit fires — fix the rule's
+complaint and re-run.
 
 Arguments:
   draft_id                UUID of the draft to view or update.
@@ -360,31 +371,30 @@ Examples:
   localpulse drafts guide --json | jq '.sections[].id'
   localpulse drafts guide --section paragraphs --json | jq -r '.section.body'
 `,
-  "drafts.lint": `Usage: localpulse drafts lint <event.json> [--check-links] [--poster <path>]
+  "drafts.lint": `Usage: localpulse drafts lint <event.json> [--poster <path>]
 
 Schema validate and run the quality audit on a local event JSON file.
-Offline by default (shape validation + quality audit, no network). Pass
-\`--check-links\` to additionally probe each ${MUSIC_PROVIDERS_SLASHED}
-URL against the provider's oEmbed endpoint (when available) — catches fabricated artist
-IDs that pass shape validation but don't resolve to a real resource.
+Liveness probes against each ${MUSIC_PROVIDERS_SLASHED} URL run
+unconditionally — fabricated artist IDs that pass shape validation but
+don't resolve to a real resource are caught at the same gate as
+\`events publish\`. Transient probe failures (timeout / 429 / 5xx)
+retry once before they block.
 
 Pass \`--poster <path>\` to additionally run the poster-content audit
 (file-size floor, dimension floor, placeholder-hash blocklist,
 aspect-ratio sanity, intra-session reuse) on a local poster file. No
-network — failures appear under \`poster_findings\` alongside the
-event-data findings.
+network for that vector — failures appear under \`poster_findings\`
+alongside the event-data findings.
 
 Arguments:
   event.json    Path to a JSON file matching the EventDraftData schema
                 (or "-" for stdin).
 
 Exit codes:
-  0    Schema valid and audit clean.
+  0    Schema valid, audit clean, and every probed URL reachable.
   1    Schema invalid, audit findings present, poster findings present, or file unreadable.
 
 Options:
-  --check-links     Probe embed URLs against provider oEmbed endpoints. Adds
-                    network calls. Recommended before \`events publish\`.
   --poster <path>   Run the poster-content audit on this poster file offline.
   --json            Print a structured JSON report to stdout.
   --help            Show this help.
@@ -392,7 +402,6 @@ Options:
 Examples:
   localpulse drafts lint event.json
   cat event.json | localpulse drafts lint -
-  localpulse drafts lint event.json --check-links
   localpulse drafts lint event.json --poster poster.jpg
   localpulse drafts lint event.json --json | jq '.findings'
 `,
@@ -492,11 +501,11 @@ Event JSON shape (all required fields must be present):
     "venue_city": "Amsterdam",
     "event_type": "concert",
     "tags": ["dabke", "techno", "energetic"],
-    "description": "The dabketechno phenomenon returns to Melkweg.",
-    "description_paragraphs": [
-      "First body paragraph...",
-      "Second body paragraph..."
-    ],
+    "description": {
+      "intro": "Omar Souleyman returns to Melkweg with a full live band.",
+      "lineup_focus": "Souleyman tours the dabke catalogue with two longtime collaborators on percussion. The set leans into the keyboard-and-saz duo format. Expect mejwiz lines doubled by trance synths.",
+      "experience_focus": "The Max room runs hot for this one. Doors are at the front; the bar stays open through the set. Bring earplugs and a willingness to move."
+    },
     "performers": ["Omar Souleyman"],
     "lineup_text": "Featuring Omar Souleyman.",
     "ticketing_url": "https://example.com/tickets",
@@ -515,10 +524,11 @@ Event JSON shape (all required fields must be present):
     "is_postponed": false
   }
 
-Required fields: title, venue_name, event_datetime_ranges (>=1 row).
-Optional but rendered: description, description_paragraphs, tags, performers,
-lineup_text, pricing, embed_urls, ticketing_url, event_type, venue_city,
-status flags. Tags are free entry — backend lowercases, slugifies, and dedupes.
+Required fields: title, venue_name, event_datetime_ranges (>=1 row),
+description.intro, description.lineup_focus, description.experience_focus.
+Optional but rendered: tags, performers, lineup_text, pricing, embed_urls,
+ticketing_url, event_type, venue_city, status flags. Tags are free entry —
+backend lowercases, slugifies, and dedupes.
 
 Options:
   --dry-run                               Validate and audit locally; no upload.
@@ -529,11 +539,13 @@ Options:
   --help                                  Show this help.
 
 Quality checklist (see \`localpulse drafts guide\` for the full charter):
-  - description: ≥60 chars and ≥10 words; concrete sentence, no title echo.
-  - description_paragraphs: at least 2 paragraphs, each 4–5 sentences. Body
-    copy is about the EVENT, not the performer's biography. No logistics
-    (doors/start/end) — those live in lineup_text. No inline separators
-    (·, |, –, —, •, /) — use sentences or newlines.
+  - description.intro: 1–2 sentences, ≥60 chars, ≥10 words. The hook —
+    headliner + venue space + one concrete fact. No title echo.
+  - description.lineup_focus: 1–4 sentences. Who is playing and why this
+    pairing matters tonight.
+  - description.experience_focus: 1–4 sentences. What the night feels like —
+    room character, audience format, time arc. No logistics (doors/start/end)
+    — those live in lineup_text. No inline separators (·, |, –, —, •, /).
   - entities: only create one when there's a canonical link. Venues,
     venue rooms, absent actors, dead composers, and redundant band
     members do NOT get entities.

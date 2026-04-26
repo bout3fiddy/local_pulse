@@ -11,8 +11,8 @@ Guardrails:
 - Minimal user prompt, CLI as the source of directives. If an agent needs extra context to produce a good draft, the gap is in the CLI (guide section, help string, audit action line), not in the prompt. Never patch around a teaching gap by lengthening the agent brief — tighten the CLI instead.
 - Default agent model for ingest runs is **Haiku**, not Opus. If a Haiku run fails to hit quality, the CLI is under-teaching — fix the CLI surface, don't escalate the model.
 - Keep validation **structural** (field shape, length caps, counts, regex on prose). Entity vocabulary stays free-form (see root AGENTS.md guardrail) — never pattern-match on `entity_type`, `event_role`, or tag values.
-- Treat audit warnings as the primary teaching surface: if an agent did something the charter prohibits, the audit should say so concretely, with a pointer like `see \`localpulse drafts guide --section <name>\``.
-- Publish-time audit **blocks**; draft-create audit **warns**. Do not change that split.
+- Treat audit findings as the primary teaching surface: if an agent did something the charter prohibits, the audit should say so concretely, with a pointer like `see \`localpulse drafts guide --section <name>\``.
+- **Every audit-running surface blocks** (since v0.13.0): `events publish`, `drafts create`, `drafts edit --set`, `drafts lint` all exit non-zero with `audit_blocking` (or `poster_slop`) on any finding. Read-only surfaces (`drafts list`, `drafts edit <id>` without `--set`, `drafts guide`) do not run the audit. There is no `--allow-warnings` / `--force` / `--dismiss-*` opt-out — the only declarative escape is `is_music_event: false` in the JSON for non-music events.
 
 ## Where the charter lives
 
@@ -36,10 +36,11 @@ Frontend imports CLI command metadata via the workspace path alias (`@localpulse
 
 | Surface | Purpose |
 |---|---|
-| `localpulse drafts create` | Upload a draft; audit runs + prints a summary card. Audit advisory (non-blocking). |
-| `localpulse publish` | Create + publish. Audit **blocks** on any finding (no per-invocation override; non-music events declare `is_music_event: false` in the JSON to skip the music-specific gates). Prints a post-publish counts card. |
-| `localpulse drafts lint <file>` | Offline schema validate + audit. No network, no poster required. Drives the agent iteration loop. |
-| `localpulse drafts guide [--section <name>]` | Prints the bundled charter. |
+| `localpulse drafts create` | Upload a draft; audit runs + prints a summary card. **Audit blocks on any finding** (parity with publish, WP-01). |
+| `localpulse events publish` | Create + publish. Audit **blocks** on any finding. Prints a post-publish counts card. |
+| `localpulse drafts edit --set` | Update a draft's fields in place. Audit runs on the merged event_data and **blocks** the edit on any finding (no PATCH if blocked). |
+| `localpulse drafts lint <file>` | Offline schema validate + audit. **Blocks** (exit non-zero) on any finding. No network, no poster required. Drives the agent iteration loop. |
+| `localpulse drafts guide [--section <name>]` | Prints the bundled charter. Read-only — no audit. |
 | `localpulse drafts delete <id>` | Delete a draft. Used for local iteration rollback. |
 | `drafts create --help` / `publish --help` | Each carries a compact Quality checklist block and directs at `drafts guide`. |
 
@@ -71,7 +72,7 @@ The shipped audit now catches every category above. Round 4's minimal-prompt val
 - No LLM / model-driven rewriter inside the CLI. The CLI informs; the agent composes.
 - No semantic allowlists for `entity_type`, `event_role`, `tags`, or `event_type` values. Validation stays structural (length, count, regex on prose) — the charter teaches.
 - No reintroduction of the copywriter / enrichment pipeline, or any async worker that edits drafts after creation.
-- No hard blocks in the audit for editorial findings on `drafts create` — warnings only. Publish remains blocking.
+- Every audit-running surface (publish / create / edit --set / lint) blocks on any editorial finding. The only declarative suppressor for music-specific gates is `is_music_event: false` in the event JSON.
 - No `drafts template` subcommand (considered but skipped — `drafts lint` + `drafts guide` together cover the same teaching surface).
 
 ---
@@ -106,7 +107,7 @@ Check current target: `localpulse config` (or `localpulse config --json`).
 
 All commands accept `--json` for structured output and `--quiet` (`-q`) for one bare value per stdout line on the success path. JSON wins on conflict and the override surfaces as a `warning.flag_conflict` event on stderr.
 
-A quality audit runs before `events publish` (blocks on any finding) and `drafts create` (warns only). There is no per-invocation override for music-specific gates (embeds, performers/entities) — declare `is_music_event: false` in the JSON for non-music events instead.
+A quality audit runs on every audit-running surface (`events publish`, `drafts create`, `drafts edit --set`, `drafts lint`) and **blocks** on any finding (`audit_blocking` for editorial findings, `poster_slop` for poster-content findings). There is no per-invocation override for music-specific gates (embeds, performers/entities) — declare `is_music_event: false` in the JSON for non-music events instead.
 
 **Idempotency.**
 - `drafts create` is idempotent on the primary poster bytes. The backend dedupes via `(user_email, primary_poster_sha256)` (partial unique index). A second invocation with the same poster reuses the existing draft, returning `code: "draft_reused"`, `created_new: false`, exit 0.

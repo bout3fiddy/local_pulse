@@ -49,6 +49,7 @@ import {
   auditEventDraftData,
   auditPosterContent,
   buildSummaryCard,
+  computeEmbedCoverage,
   computeEventHash,
   formatAuditFindings,
   formatSummaryCard,
@@ -61,14 +62,19 @@ import {
 import {
   DraftInputSchema,
   EVENT_DRAFT_DATA_FIELDS,
-  readEventDraftDataFile,
   validateEventDraftData,
   type Draft,
   type DraftInput,
   type EventDraftData,
 } from "@localpulse/api-contracts";
 import {
+  readEventInputFile,
+  validateEventInput,
+} from "../lib/schema/event-input";
+import { mapInputToWire } from "../lib/wire/event-input-to-wire";
+import {
   buildAuditSummary,
+  reportAuditFindings,
   runCreateAndUpload,
   type AuditSummary,
   type CreateAndUploadResult,
@@ -269,13 +275,12 @@ async function runDraftsList(parsed: ReturnType<typeof parseArgv>, env: Resolved
 }
 
 /**
- * Build the `drafts create --json` success envelope. Extracted so
- * `publishable` is testable in isolation: it MUST gate on both the
- * editorial-audit pass AND the poster-findings count, since `events
- * publish` blocks on poster findings even when `drafts create` only
- * warns. The dry-run envelope (in `_shared.runCreateAndUpload`) uses
- * the same gate; the success envelope must agree or agents that
- * branch on `publishable` get a stale signal between the two paths.
+ * Build the `drafts create --json` success envelope. Reaches this
+ * function only after the audit + poster gates have passed, so
+ * `audit.pass` and `posterFindings.length === 0` always hold and
+ * `publishable: true` is structurally guaranteed. Computing them
+ * defensively keeps the envelope shape stable and the predicate
+ * testable in isolation.
  */
 export function buildDraftsCreateSuccessEnvelope(args: {
   result: CreateAndUploadResult;
@@ -299,6 +304,7 @@ export function buildDraftsCreateSuccessEnvelope(args: {
     summary,
     check_warnings: result.checkWarnings,
     poster_findings: result.posterFindings,
+    embed_coverage: computeEmbedCoverage(result.eventData),
   };
 }
 
@@ -311,7 +317,6 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
 
   const result = await runCreateAndUpload(parsed, env, {
     commandName: "drafts create",
-    auditBlocks: false,
     draftStatus: "ready",
   });
   if (!result) return;
@@ -422,7 +427,7 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
 
   let rawPayload: unknown;
   try {
-    rawPayload = await readEventDraftDataFile(path);
+    rawPayload = await readEventInputFile(path);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const next_action: DraftsLintNextAction = {
@@ -447,24 +452,37 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     return;
   }
 
-  const validation = validateEventDraftData(rawPayload);
-  if (!validation.ok) {
+  // Lint runs the WP-02 three-slot input schema first (slot shape +
+  // sentence caps) and then the wire-shape audit on the mapped payload.
+  // Either layer can surface findings; both pass through the same
+  // `schema_invalid` / audit envelopes.
+  const inputValidation = validateEventInput(rawPayload);
+  if (!inputValidation.ok) {
     emitSchemaInvalid({
       file: path,
-      findings: validation.findings,
+      findings: inputValidation.findings,
       jsonOutput,
     });
     return;
   }
 
-  const eventData = validation.data!;
+  const eventData = mapInputToWire(inputValidation.data!);
+  const wireValidation = validateEventDraftData(eventData);
+  if (!wireValidation.ok) {
+    emitSchemaInvalid({
+      file: path,
+      findings: wireValidation.findings,
+      jsonOutput,
+    });
+    return;
+  }
   const baseAudit = auditEventDraftData(eventData);
-  const checkLinks = hasOption(parsed, "check-links");
-  const livenessAudit = checkLinks
-    ? await auditEmbedUrlLiveness(eventData)
-    : { pass: true, findings: [] as AuditFinding[], warnings: [] as AuditFinding[] };
+  // Liveness probes run unconditionally — there is no `--check-links`
+  // opt-in (every audit-running surface gates uniformly). Tests mock
+  // `globalThis.fetch` to keep the lint suite hermetic; the published
+  // CLI always reaches the network.
+  const livenessAudit = await auditEmbedUrlLiveness(eventData);
   const allFindings = [...baseAudit.findings, ...livenessAudit.findings];
-  const linkWarnings = livenessAudit.warnings ?? [];
 
   // Optional poster-content audit: `--poster <path>` runs the same
   // structural gate that `publish` / `drafts create` apply, offline. No
@@ -515,6 +533,7 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
   }
   const pass = baseAudit.pass && livenessAudit.pass && posterFindings.length === 0;
   const card = buildSummaryCard(eventData, allFindings);
+  const embedCoverage = computeEmbedCoverage(eventData);
 
   if (jsonOutput) {
     if (pass) {
@@ -527,9 +546,8 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
           audit_pass: true,
           findings: [],
           poster_findings: [],
-          link_check_warnings: linkWarnings,
-          link_check_ran: checkLinks,
           summary: card,
+          embed_coverage: embedCoverage,
         })}\n`,
       );
       return;
@@ -568,9 +586,8 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
       audit_pass: false,
       findings: allFindings,
       poster_findings: posterFindings,
-      link_check_warnings: linkWarnings,
-      link_check_ran: checkLinks,
       summary: card,
+      embed_coverage: embedCoverage,
     };
     emitError(envelope, { jsonOutput: true });
     return;
@@ -579,10 +596,6 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
   stdout.write(`Lint: ${path}\n`);
   stdout.write(`Schema: valid\n`);
   stdout.write(formatSummaryCard(card));
-  if (linkWarnings.length > 0) {
-    stdout.write(`Link check warnings (non-blocking):\n`);
-    stdout.write(formatAuditFindings(linkWarnings));
-  }
   if (posterFindings.length > 0) {
     stdout.write(`Poster content findings (lint blocking):\n`);
     for (const f of posterFindings) {
@@ -591,7 +604,7 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     }
   }
   if (pass) {
-    stdout.write(`Audit: clean${checkLinks ? " (link check passed)" : ""}\n`);
+    stdout.write(`Audit: clean (liveness probes passed)\n`);
     return;
   }
   if (allFindings.length > 0) {
@@ -1049,22 +1062,41 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
       mergedEventData = validation.ok ? validation.data! : null;
     }
 
+    // Audit the merged event_data before the PATCH (or before
+    // reporting a dry-run). Any finding blocks both the dry-run preview
+    // and the real PATCH so an agent reading `--dry-run` sees the same
+    // gate they'd hit on commit. Pure top-level edits (no event_data
+    // overrides) skip the audit because there's no merged shape to check.
+    //
+    // Liveness probes run alongside the structural audit — `drafts edit
+    // --set` is documented as an audit-running surface, so a fabricated
+    // `embed_urls[]` URL slipped in via `--set` must trip the same gate
+    // it would on `events publish`.
+    const auditFindings: AuditFinding[] = [];
+    if (mergedEventData) {
+      const baseAudit = auditEventDraftData(mergedEventData);
+      const livenessAudit = await auditEmbedUrlLiveness(mergedEventData);
+      auditFindings.push(...baseAudit.findings, ...livenessAudit.findings);
+    }
+    if (
+      reportAuditFindings(auditFindings, { jsonOutput }) === "block"
+    ) {
+      return;
+    }
+
     if (dryRun) {
       reportDryRunEdit({
         draftBefore,
         topLevel,
         eventDataOverrides,
         mergedEventData,
+        auditFindings,
         jsonOutput,
       });
       return;
     }
 
     const patched = await patchDraft(apiUrl, token, draftId, body);
-
-    const findings: AuditFinding[] = mergedEventData
-      ? auditEventDraftData(mergedEventData).findings
-      : [];
 
     const baseUrl = toFrontendBaseUrl(apiUrl);
     if (jsonOutput) {
@@ -1074,23 +1106,21 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
         draft_id: patched.id,
         draft: patched,
         edit_url: `${baseUrl}/publish/edit/${patched.id}`,
-        audit: buildEditAuditSummary(mergedEventData, findings),
+        audit: buildEditAuditSummary(mergedEventData, auditFindings),
       };
       if (mergedEventData) {
-        out.summary = buildSummaryCard(mergedEventData, findings);
+        out.summary = buildSummaryCard(mergedEventData, auditFindings);
+        out.embed_coverage = computeEmbedCoverage(mergedEventData);
       }
       stdout.write(`${JSON.stringify(out)}\n`);
       return;
     }
 
-    if (findings.length > 0) {
-      process.stderr.write(formatAuditFindings(findings));
-    }
     stdout.write(`Draft updated: ${patched.id}\n`);
     stdout.write(`Status: ${patched.status ?? "(unknown)"}\n`);
     stdout.write(`Edit:   ${baseUrl}/publish/edit/${patched.id}\n`);
     if (mergedEventData) {
-      stdout.write(formatSummaryCard(buildSummaryCard(mergedEventData, findings)));
+      stdout.write(formatSummaryCard(buildSummaryCard(mergedEventData, auditFindings)));
     }
   } catch (err) {
     if (err instanceof CliApiError && err.httpStatus === 404) {
@@ -1164,9 +1194,21 @@ function reportDryRunEdit(args: {
   topLevel: Partial<DraftInput>;
   eventDataOverrides: Partial<EventDraftData>;
   mergedEventData: EventDraftData | null;
+  // Pre-audited by the caller — always empty on the dry-run success
+  // path (any finding routes through `reportAuditFindings` before the
+  // dry-run envelope is built). Threaded in to keep the audit summary
+  // and `pass: true` derivation in one place.
+  auditFindings: AuditFinding[];
   jsonOutput: boolean;
 }): void {
-  const { draftBefore, topLevel, eventDataOverrides, mergedEventData, jsonOutput } = args;
+  const {
+    draftBefore,
+    topLevel,
+    eventDataOverrides,
+    mergedEventData,
+    auditFindings,
+    jsonOutput,
+  } = args;
   const currentTop = (draftBefore ?? {}) as unknown as Record<string, unknown>;
   const currentEventData =
     draftBefore?.event_data
@@ -1179,19 +1221,15 @@ function reportDryRunEdit(args: {
   );
   const changes: FieldChange[] = [...topChanges, ...eventChanges];
 
-  const auditFindings: AuditFinding[] = mergedEventData
-    ? auditEventDraftData(mergedEventData).findings
-    : [];
-
   if (jsonOutput) {
-    stdout.write(
-      `${JSON.stringify(
-        buildDryRunEnvelope("draft", {
-          changes,
-          audit: buildEditAuditSummary(mergedEventData, auditFindings),
-        }),
-      )}\n`,
-    );
+    const payload: Record<string, unknown> = {
+      changes,
+      audit: buildEditAuditSummary(mergedEventData, auditFindings),
+    };
+    if (mergedEventData) {
+      payload.embed_coverage = computeEmbedCoverage(mergedEventData);
+    }
+    stdout.write(`${JSON.stringify(buildDryRunEnvelope("draft", payload))}\n`);
     return;
   }
 
@@ -1201,8 +1239,5 @@ function reportDryRunEdit(args: {
     stdout.write(
       `  ${marker} ${change.field}: ${formatDryRunValue(change.before)} -> ${formatDryRunValue(change.after)}\n`,
     );
-  }
-  if (auditFindings.length > 0) {
-    process.stderr.write(formatAuditFindings(auditFindings));
   }
 }

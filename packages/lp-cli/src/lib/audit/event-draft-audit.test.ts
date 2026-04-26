@@ -144,7 +144,7 @@ describe("auditEventDraftData", () => {
   // for every publishable event. Empty paragraphs trip
   // `auditContent` on `description_paragraphs`; missing `description`
   // trips `auditContent` on `description`.
-  it("blocks when description is present but description_paragraphs is empty", () => {
+  it("blocks when description is present but body slots are empty", () => {
     const result = auditEventDraftData(payloadWith({
       description:
         "A genuinely substantive hook that hits the WP-05 length floor for description copy on the event page.",
@@ -153,8 +153,15 @@ describe("auditEventDraftData", () => {
     expect(
       result.findings.some(
         (f) =>
-          f.field === "description_paragraphs" &&
-          /No `description_paragraphs/.test(f.message),
+          f.field.startsWith("description_paragraphs[") &&
+          /lineup_focus.*empty/i.test(f.message),
+      ),
+    ).toBe(true);
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field.startsWith("description_paragraphs[") &&
+          /experience_focus.*empty/i.test(f.message),
       ),
     ).toBe(true);
   });
@@ -170,7 +177,7 @@ describe("auditEventDraftData", () => {
     expect(
       result.findings.some(
         (f) =>
-          f.field === "description" && /No `description` hook/.test(f.message),
+          f.field === "description" && /description\.intro.*hook/i.test(f.message),
       ),
     ).toBe(true);
   });
@@ -329,43 +336,27 @@ describe("auditEventDraftData", () => {
   });
 
   // Paragraph shape
-  // WP-05: paragraph contract is now the band 4 ≤ sentences ≤ 5.
-  it("flags paragraphs with more than 5 sentences", () => {
+  // WP-02: body-slot contract is now the band 1 ≤ sentences ≤ 4.
+  it("flags body slots with more than 4 sentences", () => {
     const longParagraph =
-      "One. Two. Three. Four sentences. Five sentences. Six sentences in a wall of text.";
+      "One. Two. Three. Four sentences. Five sentences in a wall of text.";
     const result = auditEventDraftData(payloadWith({
-      description_paragraphs: [longParagraph, longParagraph],
+      description_paragraphs: [longParagraph, "Just one sentence body."],
     }));
     expect(
       result.findings.some(
         (f) =>
           f.field === "description_paragraphs[0]" &&
-          /sentences \(max 5\)/.test(f.message),
+          /sentences \(max 4\)/.test(f.message),
       ),
     ).toBe(true);
   });
 
-  it("flags paragraphs with fewer than 4 sentences", () => {
+  it("does not flag short 2- or 3-sentence body slots (1–4 band)", () => {
     const result = auditEventDraftData(payloadWith({
       description_paragraphs: [
         "One idea here. Another sentence. A closing thought.",
         "Body para two. Another sentence. A closing thought. Final sentence.",
-      ],
-    }));
-    expect(
-      result.findings.some(
-        (f) =>
-          f.field === "description_paragraphs[0]" &&
-          /sentence(s)? \(min 4\)/.test(f.message),
-      ),
-    ).toBe(true);
-  });
-
-  it("does not flag paragraphs in the 4–5 sentence band", () => {
-    const result = auditEventDraftData(payloadWith({
-      description_paragraphs: [
-        "One. Two. Three. Four.",
-        "Five. Six. Seven. Eight. Nine.",
       ],
     }));
     expect(
@@ -375,6 +366,59 @@ describe("auditEventDraftData", () => {
           /sentence/.test(f.message),
       ),
     ).toHaveLength(0);
+  });
+
+  it("does not flag body slots in the 1–4 sentence band", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "Single concrete sentence body.",
+        "One. Two. Three. Four.",
+      ],
+    }));
+    expect(
+      result.findings.filter(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /sentence/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  // Closes the `drafts edit --set description=…` bypass: the input
+  // schema enforces 1–2 intro sentences at parse time, but `--set`
+  // jumps straight to the wire shape and skips the schema. The audit
+  // re-runs the cap so a 3-sentence hook still blocks.
+  it("flags an intro slot with more than 2 sentences", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "First. Second. Third sentence sneaks past the schema.",
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description" &&
+          /description\.intro/i.test(f.message) &&
+          /sentences \(max 2\)/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag a 1- or 2-sentence intro", () => {
+    const oneSentence = auditEventDraftData(payloadWith({
+      description: "Single concrete hook sentence describing the night.",
+    }));
+    expect(
+      oneSentence.findings.find(
+        (f) => f.field === "description" && /sentences? \(max 2\)/.test(f.message),
+      ),
+    ).toBeUndefined();
+    const twoSentences = auditEventDraftData(payloadWith({
+      description: "First sentence hook. Second sentence rounds it out.",
+    }));
+    expect(
+      twoSentences.findings.find(
+        (f) => f.field === "description" && /sentences? \(max 2\)/.test(f.message),
+      ),
+    ).toBeUndefined();
   });
 
   // URL-aware sentence counting
@@ -866,10 +910,9 @@ describe("auditEventDraftData", () => {
     ).toHaveLength(0);
   });
 
-  // WP-05: `auditDescriptionParagraphsRequired` requires ≥2 paragraphs
-  // for every event, regardless of `is_music_event` or whether the
-  // description hook is set. Replaces the older `auditThinParagraphs`.
-  it("blocks when description_paragraphs has only one entry", () => {
+  // WP-02: the audit enforces the structural shape of the wire payload —
+  // exactly two body slots, one per of `lineup_focus` / `experience_focus`.
+  it("flags `experience_focus` empty when only one body paragraph is provided", () => {
     const result = auditEventDraftData(payloadWith({
       description: "Syrian dabke returns to Melkweg with a full live band.",
       description_paragraphs: [
@@ -879,13 +922,13 @@ describe("auditEventDraftData", () => {
     expect(
       result.findings.some(
         (f) =>
-          f.field === "description_paragraphs" &&
-          /Only 1 paragraph \(min 2\)/.test(f.message),
+          f.field === "description_paragraphs[1]" &&
+          /experience_focus.*empty/i.test(f.message),
       ),
     ).toBe(true);
   });
 
-  it("blocks when paragraphs list is empty even with strong description", () => {
+  it("flags both body slots empty when description_paragraphs is missing", () => {
     const result = auditEventDraftData(payloadWith({
       description:
         "Syrian dabke returns to Melkweg, with a live band and a new programme of dance music drawn from the Damascus tradition.",
@@ -894,8 +937,15 @@ describe("auditEventDraftData", () => {
     expect(
       result.findings.some(
         (f) =>
-          f.field === "description_paragraphs" &&
-          /No `description_paragraphs/.test(f.message),
+          f.field === "description_paragraphs[0]" &&
+          /lineup_focus.*empty/i.test(f.message),
+      ),
+    ).toBe(true);
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[1]" &&
+          /experience_focus.*empty/i.test(f.message),
       ),
     ).toBe(true);
   });
@@ -1092,23 +1142,26 @@ describe("auditEventDraftData", () => {
 
   // Performers-without-entities: draft has performers listed but no entity
   // rows. People & Places renders empty — agent failure mode we see most.
-  it("warns when performers are listed but no entities exist", () => {
+  it("blocks every performer when entities is empty (fuzzy name parity)", () => {
     const result = auditEventDraftData(payloadWith({
       performers: ["Omar Souleyman", "Support Act"],
       entities: [],
     }));
     const hit = result.findings.find(
-      (f) => f.field === "entities" && /zero entities/.test(f.message),
+      (f) => f.field === "entities" && /Performers without a matching entity/.test(f.message),
     );
     expect(hit).toBeDefined();
-    expect(hit?.action).toContain("Omar Souleyman");
+    expect(hit?.message).toContain("Omar Souleyman");
+    expect(hit?.message).toContain("Support Act");
   });
 
-  it("does not flag performers-without-entities when at least one entity exists", () => {
+  it("does not flag performer coverage when every name has a fuzzy match", () => {
     const result = auditEventDraftData(FULL_PAYLOAD);
     expect(
       result.findings.some(
-        (f) => f.field === "entities" && /zero entities/.test(f.message),
+        (f) =>
+          f.field === "entities" &&
+          /Performers without a matching entity/.test(f.message),
       ),
     ).toBe(false);
   });
@@ -1450,19 +1503,154 @@ describe("auditEmbedUrlLiveness / blocking vs warnings", () => {
     globalThis.fetch = (async () => new Response("Not Found", { status: 404 })) as typeof fetch;
     const result = await auditEmbedUrlLiveness(withOneEmbed);
     expect(result.findings.length).toBe(1);
-    expect(result.warnings.length).toBe(0);
+    // WP-03 dropped the warnings channel — transient probe failures
+    // are now findings (block) too.
     expect(result.pass).toBe(false);
   });
 
-  it("classifies transient network failures as warnings (never blocking)", async () => {
+  it("promotes transient network failures to blocking findings (no warn-only tier)", async () => {
     globalThis.fetch = (async () => {
       throw new Error("connect ECONNREFUSED 127.0.0.1:443");
     }) as typeof fetch;
     const result = await auditEmbedUrlLiveness(withOneEmbed);
-    // `pass` tracks *blocking* findings; a DNS hiccup must not flip it.
-    expect(result.findings.length).toBe(0);
-    expect(result.warnings.length).toBe(1);
-    expect(result.pass).toBe(true);
+    // WP-03: a DNS hiccup retried once and still unreachable blocks
+    // — there is no soft tier agents can reward-hack into routine ingest.
+    expect(result.findings.length).toBe(1);
+    // WP-03 dropped the warnings channel — transient probe failures
+    // are now findings (block) too.
+    expect(result.pass).toBe(false);
+    expect(/unreachable/i.test(result.findings[0]?.message ?? "")).toBe(true);
+  });
+
+  it("does not honour the test escape hatch outside NODE_ENV=test", async () => {
+    // Codex P2: `LP_DISABLE_LIVENESS_PROBES=1` alone must not bypass
+    // the gate — production environments would unset NODE_ENV (or
+    // set it to "production"), which leaves the contract intact.
+    const originalNodeEnv = process.env.NODE_ENV;
+    const originalDisable = process.env.LP_DISABLE_LIVENESS_PROBES;
+    process.env.NODE_ENV = "production";
+    process.env.LP_DISABLE_LIVENESS_PROBES = "1";
+    let probed = 0;
+    globalThis.fetch = (async () => {
+      probed += 1;
+      return new Response("Not Found", { status: 404 });
+    }) as typeof fetch;
+    try {
+      const result = await auditEmbedUrlLiveness(withOneEmbed);
+      expect(probed).toBe(1);
+      expect(result.findings.length).toBe(1);
+    } finally {
+      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalNodeEnv;
+      if (originalDisable === undefined) delete process.env.LP_DISABLE_LIVENESS_PROBES;
+      else process.env.LP_DISABLE_LIVENESS_PROBES = originalDisable;
+    }
+  });
+});
+
+describe("auditEmbedProviderCoverage (WP-03)", () => {
+  function musicEvent(overrides: Partial<EventDraftData> = {}): EventDraftData {
+    return payloadWith({
+      is_music_event: true,
+      embed_urls: [],
+      entities: [],
+      performers: [],
+      ...overrides,
+    });
+  }
+
+  it("blocks a music event with zero music-platform coverage", () => {
+    const result = auditEventDraftData(musicEvent({ performers: ["A"] }));
+    const coverageBlock = result.findings.find(
+      (f) => /no music-platform link populated/i.test(f.message),
+    );
+    expect(coverageBlock).toBeDefined();
+    expect(coverageBlock?.field).toBe("embed_urls");
+  });
+
+  it("passes a music event with one Bandcamp embed", () => {
+    const result = auditEventDraftData(
+      musicEvent({
+        performers: ["A"],
+        embed_urls: [
+          {
+            url: "https://bandcamp.com/EmbeddedPlayer/album=12345/size=large/",
+            platform: "bandcamp",
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.find((f) => /no music-platform link populated/i.test(f.message)),
+    ).toBeUndefined();
+  });
+
+  it("passes a music event with one Spotify entity link only (no event-level embed)", () => {
+    const result = auditEventDraftData(
+      musicEvent({
+        performers: ["Aizy"],
+        entities: [
+          {
+            name: "Aizy",
+            entity_type: "musician",
+            description: "DJ",
+            event_role: "headliner",
+            links: [
+              { type: "spotify", url: "https://open.spotify.com/artist/3GrpEKnBurYtKgc6zfqGI2" },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.find((f) => /no music-platform link populated/i.test(f.message)),
+    ).toBeUndefined();
+  });
+
+  it("does not fire on a non-music event with empty coverage", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        entities: [],
+        performers: [],
+      }),
+    );
+    expect(
+      result.findings.find((f) => /no music-platform link populated/i.test(f.message)),
+    ).toBeUndefined();
+  });
+});
+
+describe("computeEmbedCoverage (WP-03 envelope data)", () => {
+  it("reports populated/empty per music platform in priority order", async () => {
+    const { computeEmbedCoverage } = await import("./event-draft-audit");
+    const coverage = computeEmbedCoverage(
+      payloadWith({
+        embed_urls: [
+          { url: "https://bandcamp.com/EmbeddedPlayer/album=12345/size=large/", platform: "bandcamp" },
+        ],
+        entities: [
+          {
+            name: "Aizy",
+            entity_type: "musician",
+            event_role: "headliner",
+            links: [
+              { type: "spotify", url: "https://open.spotify.com/artist/3GrpEKnBurYtKgc6zfqGI2" },
+            ],
+          },
+        ],
+      }),
+    );
+    const platforms = coverage.map((c) => c.platform);
+    expect(platforms).toEqual(["bandcamp", "spotify", "soundcloud", "youtube"]);
+    const populated = Object.fromEntries(
+      coverage.map((c) => [c.platform, c.populated] as const),
+    );
+    expect(populated.bandcamp).toBe(true);
+    expect(populated.spotify).toBe(true);
+    expect(populated.soundcloud).toBe(false);
+    expect(populated.youtube).toBe(false);
   });
 });
 
@@ -1700,6 +1888,34 @@ describe("contradiction detection", () => {
         (f) => f.field === "entities" && /share zero names/.test(f.message),
       ),
     ).toBe(true);
+  });
+
+  // Reconcile R-ENTITY-01 with the fuzzy parity rule: a draft where
+  // every performer fuzzy-matches an entity (stage-name prefix or
+  // accent variant) must NOT trip the disjoint contradiction. Without
+  // shared normalization the two rules disagree.
+  it("does not flag disjoint when fuzzy parity is satisfied (DJ Aizy ↔ Aizy)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: ["DJ Aizy"],
+        entities: [
+          {
+            name: "Aizy",
+            entity_type: "musician",
+            event_role: "headliner",
+            description: "Resident DJ.",
+            links: null,
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities" && /share zero names/.test(f.message),
+      ),
+    ).toBe(false);
   });
 
   // R-ENTITY-02
@@ -1957,8 +2173,8 @@ describe("WP-05: auditDescriptionSubstance", () => {
   });
 });
 
-describe("WP-05: auditDescriptionParagraphsRequired + auditContent", () => {
-  it("blocks when description is missing even with strong paragraphs", () => {
+describe("WP-02: auditContent + per-slot description shape", () => {
+  it("blocks when description is missing even with strong body slots", () => {
     const result = auditEventDraftData(
       payloadWith({
         description: null,
@@ -1970,12 +2186,12 @@ describe("WP-05: auditDescriptionParagraphsRequired + auditContent", () => {
     );
     expect(
       result.findings.some(
-        (f) => f.field === "description" && /No `description` hook/.test(f.message),
+        (f) => f.field === "description" && /description\.intro.*hook/i.test(f.message),
       ),
     ).toBe(true);
   });
 
-  it("blocks when paragraphs is missing even with strong description", () => {
+  it("blocks when both body slots are empty even with strong description", () => {
     const result = auditEventDraftData(
       payloadWith({
         description:
@@ -1986,17 +2202,43 @@ describe("WP-05: auditDescriptionParagraphsRequired + auditContent", () => {
     expect(
       result.findings.some(
         (f) =>
-          f.field === "description_paragraphs" &&
-          /No `description_paragraphs/.test(f.message),
+          f.field === "description_paragraphs[0]" &&
+          /lineup_focus.*empty/i.test(f.message),
+      ),
+    ).toBe(true);
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[1]" &&
+          /experience_focus.*empty/i.test(f.message),
       ),
     ).toBe(true);
   });
 
-  it("blocks when only one paragraph exists (min 2)", () => {
+  it("flags `experience_focus` empty when only one body slot is filled", () => {
     const result = auditEventDraftData(
       payloadWith({
         description_paragraphs: [
-          "Single para. Two. Three. Four sentences.",
+          "Single body slot. Two. Three. Four sentences.",
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[1]" &&
+          /experience_focus.*empty/i.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags an over-populated `description_paragraphs` (more than 2 slots)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        description_paragraphs: [
+          "Slot one. Two sentences. Three sentences. Four sentences.",
+          "Slot two. Two sentences. Three sentences. Four sentences.",
+          "Slot three sneaks in via --set. Should not happen.",
         ],
       }),
     );
@@ -2004,7 +2246,7 @@ describe("WP-05: auditDescriptionParagraphsRequired + auditContent", () => {
       result.findings.some(
         (f) =>
           f.field === "description_paragraphs" &&
-          /Only 1 paragraph \(min 2\)/.test(f.message),
+          /3 non-empty entries.*exactly 2/.test(f.message),
       ),
     ).toBe(true);
   });
@@ -2143,12 +2385,11 @@ describe("WP-05: auditTagSubstance", () => {
   });
 });
 
-describe("WP-05: auditParticipantEntityCoverage (ungated from is_music_event)", () => {
-  it("blocks even when `is_music_event: false` if performers exist and entities is empty", () => {
+describe("auditParticipantEntityCoverage — fuzzy name parity", () => {
+  it("blocks even when `is_music_event: false` if performers lack matching entities", () => {
     const result = auditEventDraftData(
       payloadWith({
         is_music_event: false,
-        // Music-only checks need to also stand down so they don't add noise.
         embed_urls: [],
         performers: ["Speaker A", "Speaker B", "Speaker C"],
         entities: [],
@@ -2158,10 +2399,131 @@ describe("WP-05: auditParticipantEntityCoverage (ungated from is_music_event)", 
       result.findings.some(
         (f) =>
           f.field === "entities" &&
-          /performer/.test(f.message) &&
-          /zero entities/.test(f.message),
+          /Performers without a matching entity/.test(f.message),
       ),
     ).toBe(true);
+  });
+
+  it("matches performers across stage-name prefix (DJ Aizy ↔ Aizy)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: ["DJ Aizy"],
+        entities: [
+          {
+            name: "Aizy",
+            entity_type: "musician",
+            event_role: "headliner",
+            description: "Resident DJ.",
+            links: null,
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "entities" &&
+          /Performers without a matching entity/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("matches performers across accent folding (Toumani Diabaté ↔ Toumani Diabate)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: ["Toumani Diabaté"],
+        entities: [
+          {
+            name: "Toumani Diabate",
+            entity_type: "musician",
+            event_role: "headliner",
+            description: "Kora player.",
+            links: null,
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "entities" &&
+          /Performers without a matching entity/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("blocks when entities are present but no name fuzzy-matches the performer", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: ["DJ Aizy"],
+        entities: [
+          {
+            name: "Unrelated Promoter Collective",
+            entity_type: "promoter",
+            event_role: "presenter",
+            description: "Promoter.",
+            links: null,
+          },
+        ],
+      }),
+    );
+    const hit = result.findings.find(
+      (f) =>
+        f.field === "entities" &&
+        /Performers without a matching entity/.test(f.message),
+    );
+    expect(hit).toBeDefined();
+    expect(hit?.message).toContain("DJ Aizy");
+  });
+
+  it("accepts an entity with `links: null` when the name fuzzy-matches", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: ["Aizy"],
+        entities: [
+          {
+            name: "Aizy",
+            entity_type: "musician",
+            event_role: "headliner",
+            description: "DJ.",
+            links: null,
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "entities" &&
+          /Performers without a matching entity/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("surfaces missing_entities in finding.data for agent self-correction", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: ["Aizy", "Fabel"],
+        entities: [],
+      }),
+    );
+    const hit = result.findings.find(
+      (f) =>
+        f.field === "entities" &&
+        /Performers without a matching entity/.test(f.message),
+    );
+    expect(hit).toBeDefined();
+    expect(hit?.data?.missing_entities).toEqual(["Aizy", "Fabel"]);
   });
 });
 
