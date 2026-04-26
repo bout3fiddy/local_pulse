@@ -1105,23 +1105,26 @@ describe("auditEventDraftData", () => {
 
   // Performers-without-entities: draft has performers listed but no entity
   // rows. People & Places renders empty — agent failure mode we see most.
-  it("warns when performers are listed but no entities exist", () => {
+  it("blocks every performer when entities is empty (fuzzy name parity)", () => {
     const result = auditEventDraftData(payloadWith({
       performers: ["Omar Souleyman", "Support Act"],
       entities: [],
     }));
     const hit = result.findings.find(
-      (f) => f.field === "entities" && /zero entities/.test(f.message),
+      (f) => f.field === "entities" && /Performers without a matching entity/.test(f.message),
     );
     expect(hit).toBeDefined();
-    expect(hit?.action).toContain("Omar Souleyman");
+    expect(hit?.message).toContain("Omar Souleyman");
+    expect(hit?.message).toContain("Support Act");
   });
 
-  it("does not flag performers-without-entities when at least one entity exists", () => {
+  it("does not flag performer coverage when every name has a fuzzy match", () => {
     const result = auditEventDraftData(FULL_PAYLOAD);
     expect(
       result.findings.some(
-        (f) => f.field === "entities" && /zero entities/.test(f.message),
+        (f) =>
+          f.field === "entities" &&
+          /Performers without a matching entity/.test(f.message),
       ),
     ).toBe(false);
   });
@@ -2292,12 +2295,11 @@ describe("WP-05: auditTagSubstance", () => {
   });
 });
 
-describe("WP-05: auditParticipantEntityCoverage (ungated from is_music_event)", () => {
-  it("blocks even when `is_music_event: false` if performers exist and entities is empty", () => {
+describe("auditParticipantEntityCoverage — fuzzy name parity", () => {
+  it("blocks even when `is_music_event: false` if performers lack matching entities", () => {
     const result = auditEventDraftData(
       payloadWith({
         is_music_event: false,
-        // Music-only checks need to also stand down so they don't add noise.
         embed_urls: [],
         performers: ["Speaker A", "Speaker B", "Speaker C"],
         entities: [],
@@ -2307,10 +2309,131 @@ describe("WP-05: auditParticipantEntityCoverage (ungated from is_music_event)", 
       result.findings.some(
         (f) =>
           f.field === "entities" &&
-          /performer/.test(f.message) &&
-          /zero entities/.test(f.message),
+          /Performers without a matching entity/.test(f.message),
       ),
     ).toBe(true);
+  });
+
+  it("matches performers across stage-name prefix (DJ Aizy ↔ Aizy)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: ["DJ Aizy"],
+        entities: [
+          {
+            name: "Aizy",
+            entity_type: "musician",
+            event_role: "headliner",
+            description: "Resident DJ.",
+            links: null,
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "entities" &&
+          /Performers without a matching entity/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("matches performers across accent folding (Toumani Diabaté ↔ Toumani Diabate)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: ["Toumani Diabaté"],
+        entities: [
+          {
+            name: "Toumani Diabate",
+            entity_type: "musician",
+            event_role: "headliner",
+            description: "Kora player.",
+            links: null,
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "entities" &&
+          /Performers without a matching entity/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("blocks when entities are present but no name fuzzy-matches the performer", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: ["DJ Aizy"],
+        entities: [
+          {
+            name: "Unrelated Promoter Collective",
+            entity_type: "promoter",
+            event_role: "presenter",
+            description: "Promoter.",
+            links: null,
+          },
+        ],
+      }),
+    );
+    const hit = result.findings.find(
+      (f) =>
+        f.field === "entities" &&
+        /Performers without a matching entity/.test(f.message),
+    );
+    expect(hit).toBeDefined();
+    expect(hit?.message).toContain("DJ Aizy");
+  });
+
+  it("accepts an entity with `links: null` when the name fuzzy-matches", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: ["Aizy"],
+        entities: [
+          {
+            name: "Aizy",
+            entity_type: "musician",
+            event_role: "headliner",
+            description: "DJ.",
+            links: null,
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "entities" &&
+          /Performers without a matching entity/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("surfaces missing_entities in finding.data for agent self-correction", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: ["Aizy", "Fabel"],
+        entities: [],
+      }),
+    );
+    const hit = result.findings.find(
+      (f) =>
+        f.field === "entities" &&
+        /Performers without a matching entity/.test(f.message),
+    );
+    expect(hit).toBeDefined();
+    expect(hit?.data?.missing_entities).toEqual(["Aizy", "Fabel"]);
   });
 });
 

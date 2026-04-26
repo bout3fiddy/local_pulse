@@ -27,9 +27,9 @@ export const AUDIT_CHECKS: AuditCheck[] = [
   },
   {
     section: "Lineup",
-    required: "`performers` or `entities`; lineup_text is checked for placeholders + template echoes",
+    required: "`performers` and `entities` with fuzzy name parity; lineup_text is checked for placeholders + template echoes",
     checks:
-      "Music events need at least one performer or entity. When `performers[]` is populated, at least one participant must also appear in `entities[]` (regardless of `is_music_event`) so the People & Places surface isn't empty. lineup_text is rejected when it equals a banned placeholder (TBA, TBC, TBD, \"Coming soon\", \"Lineup TBA\", …), when it echoes the title (≥90% token overlap), or when it matches a template-echo shape (\"Event at <venue>\", \"<performer>.\", \"<title> at <venue>\"). Entities are audited for description, event_role, and links.",
+      "Music events need at least one performer or entity. When `performers[]` is populated, every named performer must have a matching entity in `entities[].name` under fuzzy comparison (Dice's coefficient ≥ 0.6 over normalized character bigrams, with stage-name prefix stripping `DJ ` / `MC ` / `feat. ` and accent folding). `links: null` on the entity is acceptable when no canonical URL exists for that performer — the rule is presence + name parity, not link coverage. lineup_text is rejected when it equals a banned placeholder (TBA, TBC, TBD, \"Coming soon\", \"Lineup TBA\", …), when it echoes the title (≥90% token overlap), or when it matches a template-echo shape (\"Event at <venue>\", \"<performer>.\", \"<title> at <venue>\"). Entities are audited for description, event_role, and links.",
   },
   {
     section: "Music-only checks",

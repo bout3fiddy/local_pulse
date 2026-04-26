@@ -32,6 +32,7 @@ import {
   probeEmbedUrlLiveness,
 } from "./embed-url-liveness";
 import { detectNonEnglish } from "./language-detection";
+import { findMissingEntityCoverage } from "./name-similarity";
 import { sentenceCount } from "../schema/sentences";
 
 const MUSIC_PROVIDERS_COMMA = describeProviders({
@@ -51,6 +52,12 @@ export type AuditFinding = {
   field: string;
   message: string;
   action: string;
+  /** Auxiliary structured data the rule wants to surface alongside the
+   * prose — e.g. `{missing_entities: ["Aizy", "Fabel"]}` from the
+   * fuzzy name-parity rule. Flows through `--json` envelopes verbatim
+   * so agents can map the finding back to specific input items
+   * without parsing the message text. */
+  data?: Record<string, unknown>;
 };
 
 /** Per-music-platform populated/empty signal surfaced as envelope
@@ -1398,17 +1405,31 @@ function auditTagSubstance(data: EventDraftData): AuditFinding[] {
   return findings;
 }
 
+/**
+ * Every named performer must have a matching entity by fuzzy name
+ * parity (Dice's coefficient over normalized character bigrams, with
+ * stage-name prefix stripping and accent folding). Coverage by count
+ * alone is reward-hackable — one entity with any name passes a count
+ * check; a fuzzy match per performer is what the page renderer
+ * actually needs. `links: null` on the entity is acceptable when no
+ * canonical URL exists; the rule is about presence + name parity, not
+ * link coverage. Mis-attribution detection is out of scope.
+ */
 function auditParticipantEntityCoverage(data: EventDraftData): AuditFinding[] {
   const performers = (data.performers ?? []).map((p) => p.trim()).filter(Boolean);
-  const entities = data.entities ?? [];
-  if (performers.length === 0 || entities.length > 0) return [];
-  const headliner = performers[0]!;
+  if (performers.length === 0) return [];
+  const entityNames = (data.entities ?? []).map((e) => e.name);
+  const missing = findMissingEntityCoverage(performers, entityNames);
+  if (missing.length === 0) return [];
+  const quoted = missing.map((name) => `"${name}"`).join(", ");
   return [
-    finding(
-      "entities",
-      `Draft has ${performers.length} performer${performers.length === 1 ? "" : "s"} and zero entities — the People & Places section will render empty.`,
-      `Promote at least "${headliner}" to an entity with a canonical link (Instagram / official site for non-musicians; ${MUSIC_PROVIDERS_PRIORITY_ARROW} for musicians). \`performers\` is a roster, \`entities\` is the discoverable, linkable surface. See \`localpulse drafts guide --section entities\`.`,
-    ),
+    {
+      field: "entities",
+      message: `Performers without a matching entity (fuzzy name parity): ${quoted}.`,
+      action:
+        `\`performers\` is a roster; \`entities\` is the discoverable People & Places surface. Add an entity per performer — \`links: null\` is acceptable when no canonical URL exists for that performer (do not invent one). For musicians, prioritise ${MUSIC_PROVIDERS_PRIORITY_ARROW} when a link is available. See \`localpulse drafts guide --section entities\`.`,
+      data: { missing_entities: missing },
+    },
   ];
 }
 

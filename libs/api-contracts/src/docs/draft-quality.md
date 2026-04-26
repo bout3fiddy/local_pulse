@@ -345,21 +345,37 @@ them to an entity and carry the link there. Do not settle for just a
 `performers` string array; `performers` is a roster, `entities` is
 the discoverable, linkable surface.
 
-**Default posture: every named performer on the bill gets an entity
-unless you have actively confirmed no canonical link exists
-anywhere.** The priority order for musician entities mirrors the
-event-level embed rule — start with Bandcamp, fall back to Spotify,
-then SoundCloud, then YouTube, then any other canonical link.
+**Every named performer on the bill gets an entity.** The audit
+enforces this with fuzzy name parity (Dice's coefficient over
+normalized character bigrams, with stage-name prefix stripping and
+accent folding). `"DJ Aizy"` ↔ `"Aizy"`, `"Toumani Diabaté"` ↔
+`"Toumani Diabate"`, and one-character typos all match; unrelated
+names land below the threshold and block.
+
+The priority order for musician entities mirrors the event-level
+embed rule — start with Bandcamp, fall back to Spotify, then
+SoundCloud, then YouTube, then any other canonical link.
+
+### `links: null` is acceptable
+
+If you cannot find a canonical URL for a performer, set
+`entity.links: null`. The audit does not require any link — only
+that the entity exists with a fuzzy-matching `name`. **Do not skip
+the entity to dodge the link rule, and do not invent a URL to
+satisfy a rule that doesn't apply.** `links: null` keeps the entity
+present on the page (rendered as a name-only People & Places row)
+while honestly signalling "no canonical URL exists."
 
 Entities are structural data, not a place for bios.
 
-Create an entity only when at least one holds:
+Create an entity for:
 
-- It is a performer, speaker, or participant physically involved,
-  **and** you can attach at least one canonical URL (official site,
-  Spotify, SoundCloud, YouTube, Instagram, Bandcamp, label, etc.).
-- It is an organising partner, presenter, collective, label, or
-  concert series with a canonical URL.
+- Every performer, speaker, or participant physically involved.
+  Attach a canonical URL (official site, Spotify, SoundCloud,
+  YouTube, Instagram, Bandcamp, label, etc.) when one exists, or
+  `links: null` when none does.
+- Every organising partner, presenter, collective, label, or concert
+  series with a canonical URL.
 
 Do not create entities for:
 
@@ -372,9 +388,6 @@ Do not create entities for:
 - Band or duo members already represented by the band entity. Fold
   them into `performers` and the band's description.
 - Visual credits: illustrator, designer, photographer.
-
-If an entity has no links and no genuinely structural data, do not
-create it. Use `performers` or mention it in `lineup_text`.
 
 `entity.description` stays **short and structural** (origin,
 instrument, role — one or two lines). Long narrative bios don't
