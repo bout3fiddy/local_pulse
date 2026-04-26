@@ -1,11 +1,13 @@
 export type {
   AuditFinding,
   AuditResult,
+  EmbedProviderCoverage,
   LivenessAuditResult,
 } from "./event-draft-audit";
 export {
   auditEmbedUrlLiveness,
   auditEventDraftData,
+  computeEmbedCoverage,
   countTerminalPunctuation,
   finding,
   formatAuditFindings,

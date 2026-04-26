@@ -421,7 +421,39 @@ a nice-to-have.
   uncertain, omit the embed. See the integrity section.
 
 Non-music events (talks, philosophy nights, markets, screenings) do
-not need embeds. Dismiss the audit warning when it does not apply.
+not need embeds. Declare `is_music_event: false` in the event JSON;
+the music-specific gates skip.
+
+### Liveness probes are mandatory
+
+Every shape-valid embed URL is probed at every audit-running surface
+(`drafts create`, `drafts edit --set`, `drafts lint`, `events
+publish`). YouTube uses the public oEmbed endpoint (which correctly
+returns 404 for fabricated IDs — direct `youtube.com/watch?v=…` URLs
+return 200 even for invalid IDs and are unsafe to trust). Spotify and
+SoundCloud use oEmbed. Bandcamp uses HEAD on the share URL. There is
+no `--check-links` opt-in flag — liveness is always on. Transient
+failures (timeout / 429 / 5xx) retry once with backoff; if still
+unreachable, the operation blocks.
+
+### Per-provider coverage
+
+The `--json` envelope on every audit-running surface carries an
+`embed_coverage[]` array — one entry per music platform with
+`{platform, populated, count}`. Agents read this to see which
+canonicals the draft populates, with no rule attached to non-zero
+counts.
+
+**For `is_music_event: true`, at least one music platform must be
+populated** across `embed_urls[]` and `entities[].links[]`. One real
+Bandcamp link is enough; the rule is not a per-platform quota. Zero
+populated platforms blocks the draft with `embed_provider_coverage_empty`.
+
+`links: null` on an entity is the correct response when no canonical
+URL exists for that performer. Do not invent a URL to satisfy the
+rule — `links: null` keeps the entity present and honest while the
+rule is satisfied by another performer's canonical link or by an
+event-level embed.
 
 ### Entities get their own music link
 
@@ -437,7 +469,7 @@ event-level embed — the event page renders the entity's link card on
 hover/click, and an entity with no music link looks dead even when
 the event-level embed plays fine.
 
-The CLI audit warns when an event has a music-platform `embed_urls`
+The CLI audit blocks when an event has a music-platform `embed_urls`
 entry but one or more entities carry zero music-platform links. Fix
 by adding the link to the entity, not by removing the event embed.
 

@@ -44,6 +44,12 @@ export const AUDIT_CHECKS: AuditCheck[] = [
       "Spotify/YouTube/SoundCloud/Bandcamp/Instagram URLs must match the canonical resource path (e.g. `open.spotify.com/artist/<22-char ID>`). Search URLs (`/search/...`) and URLs with the wrong ID length or wrong host are rejected. Paste the real artist/album/track page, not a search result.",
   },
   {
+    section: "Embed liveness + coverage",
+    required: "every shape-valid embed URL probed; ≥1 music platform populated for music events",
+    checks:
+      "Liveness runs on every audit-running surface — YouTube via public oEmbed (returns 404 for fabricated IDs that direct watch URLs would render as 200), Spotify and SoundCloud via oEmbed, Bandcamp via HEAD on the share URL. There is no `--check-links` opt-in. Transient failures (timeout, 429, 5xx) retry once with backoff; if still unreachable, the operation blocks with `code: \"audit_blocking\"`. The `--json` envelope carries `embed_coverage[]` — `{platform, populated, count}` per music platform — so agents see populated/empty state without the absence being a finding by itself. For `is_music_event: true`, zero populated music platforms blocks (`embed_provider_coverage_empty`); a single real Bandcamp link is enough. `links: null` on an entity is the correct response when no canonical URL exists — do not invent URLs.",
+  },
+  {
     section: "Poster media content",
     required: "real event poster image (≥20 KB, ≥600×600 px, aspect ≤4:1) or video (≥100 KB)",
     checks:

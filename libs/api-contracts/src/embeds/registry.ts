@@ -198,6 +198,12 @@ const bandcamp: EmbedProvider<"bandcamp"> = {
     "Preferred for DIY/indie/experimental artists whose primary distribution is Bandcamp. Requires the Share / Embed URL (bandcamp.com/EmbeddedPlayer/...), not the artist share link.",
   inputHint:
     "Paste the Bandcamp Share / Embed URL (bandcamp.com/EmbeddedPlayer/...), not the artist share link.",
+  // Bandcamp doesn't expose oEmbed; HEAD on the canonical URL returns
+  // 200 for live releases and 404 for removed/private ones — enough to
+  // catch fabricated album IDs at the same gate as the other music
+  // platforms. The probe handles both the EmbeddedPlayer event-level URL
+  // and the artist share URL used in entity links.
+  probe: (url) => ({ url, method: "HEAD" }),
 };
 
 const spotify: EmbedProvider<"spotify"> = {
@@ -405,6 +411,17 @@ const PROVIDERS_BY_ID = new Map<KnownEmbedPlatform, RegisteredEmbedProvider>(
 export const MUSIC_PROVIDER_IDS: ReadonlySet<KnownEmbedPlatform> = new Set(
   EMBED_PROVIDERS.filter((p) => p.category === "music").map((p) => p.id),
 );
+
+/**
+ * Music platform IDs as an ordered tuple. Iteration order is the
+ * registry's `priorityInCategory` (Bandcamp first, then Spotify,
+ * SoundCloud, YouTube). Exposed for the CLI's per-provider coverage
+ * audit, which iterates this list to compute populated/empty state.
+ */
+export const MUSIC_PLATFORMS = EMBED_PROVIDERS
+  .filter((p) => p.category === "music")
+  .sort((a, b) => a.priorityInCategory - b.priorityInCategory)
+  .map((p) => p.id) as readonly KnownEmbedPlatform[];
 
 // -- Lookups -----------------------------------------------------------------
 

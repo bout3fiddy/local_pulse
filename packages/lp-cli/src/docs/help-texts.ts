@@ -371,31 +371,30 @@ Examples:
   localpulse drafts guide --json | jq '.sections[].id'
   localpulse drafts guide --section paragraphs --json | jq -r '.section.body'
 `,
-  "drafts.lint": `Usage: localpulse drafts lint <event.json> [--check-links] [--poster <path>]
+  "drafts.lint": `Usage: localpulse drafts lint <event.json> [--poster <path>]
 
 Schema validate and run the quality audit on a local event JSON file.
-Offline by default (shape validation + quality audit, no network). Pass
-\`--check-links\` to additionally probe each ${MUSIC_PROVIDERS_SLASHED}
-URL against the provider's oEmbed endpoint (when available) — catches fabricated artist
-IDs that pass shape validation but don't resolve to a real resource.
+Liveness probes against each ${MUSIC_PROVIDERS_SLASHED} URL run
+unconditionally — fabricated artist IDs that pass shape validation but
+don't resolve to a real resource are caught at the same gate as
+\`events publish\`. Transient probe failures (timeout / 429 / 5xx)
+retry once before they block.
 
 Pass \`--poster <path>\` to additionally run the poster-content audit
 (file-size floor, dimension floor, placeholder-hash blocklist,
 aspect-ratio sanity, intra-session reuse) on a local poster file. No
-network — failures appear under \`poster_findings\` alongside the
-event-data findings.
+network for that vector — failures appear under \`poster_findings\`
+alongside the event-data findings.
 
 Arguments:
   event.json    Path to a JSON file matching the EventDraftData schema
                 (or "-" for stdin).
 
 Exit codes:
-  0    Schema valid and audit clean.
+  0    Schema valid, audit clean, and every probed URL reachable.
   1    Schema invalid, audit findings present, poster findings present, or file unreadable.
 
 Options:
-  --check-links     Probe embed URLs against provider oEmbed endpoints. Adds
-                    network calls. Recommended before \`events publish\`.
   --poster <path>   Run the poster-content audit on this poster file offline.
   --json            Print a structured JSON report to stdout.
   --help            Show this help.
@@ -403,7 +402,6 @@ Options:
 Examples:
   localpulse drafts lint event.json
   cat event.json | localpulse drafts lint -
-  localpulse drafts lint event.json --check-links
   localpulse drafts lint event.json --poster poster.jpg
   localpulse drafts lint event.json --json | jq '.findings'
 `,

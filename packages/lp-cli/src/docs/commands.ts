@@ -330,8 +330,8 @@ export const DRAFTS_LINT_COMMAND: Command = {
   parentId: "drafts",
   label: "Lint draft JSON",
   navLabel: "Lint",
-  summary: "Schema validate + run quality audit (offline by default; --check-links for network probe)",
-  usage: "localpulse drafts lint <event.json> [--check-links]",
+  summary: "Schema validate + run quality audit (always-on liveness probes for music platforms)",
+  usage: "localpulse drafts lint <event.json> [--poster <path>]",
   args: [
     {
       name: "event.json",
@@ -341,11 +341,6 @@ export const DRAFTS_LINT_COMMAND: Command = {
     },
   ],
   flags: [
-    {
-      name: "--check-links",
-      description:
-        `Probe each shape-valid ${MUSIC_PROVIDERS_SLASHED} URL against the provider's oEmbed endpoint (when available). Catches fabricated IDs that pass shape validation. Adds network calls.`,
-    },
     {
       name: "--poster",
       value: "<path>",
@@ -358,7 +353,6 @@ export const DRAFTS_LINT_COMMAND: Command = {
   examples: [
     { command: "localpulse drafts lint event.json" },
     { command: "cat event.json | localpulse drafts lint -" },
-    { command: "localpulse drafts lint event.json --check-links" },
     { command: "localpulse drafts lint event.json --poster poster.jpg" },
     { command: "localpulse drafts lint event.json --json | jq '.findings'" },
   ],

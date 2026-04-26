@@ -648,10 +648,13 @@ describe("embedProbeEndpoint", () => {
     expect(e?.method).toBe("GET");
   });
 
-  it("returns null for Bandcamp (no probe)", () => {
-    expect(
-      embedProbeEndpoint("https://bandcamp.com/EmbeddedPlayer/album=1/", "bandcamp"),
-    ).toBeNull();
+  it("returns a HEAD probe for Bandcamp (canonical-URL liveness)", () => {
+    const e = embedProbeEndpoint(
+      "https://bandcamp.com/EmbeddedPlayer/album=1/",
+      "bandcamp",
+    );
+    expect(e?.method).toBe("HEAD");
+    expect(e?.url).toContain("bandcamp.com");
   });
 
   it("returns null for Instagram (no probe)", () => {

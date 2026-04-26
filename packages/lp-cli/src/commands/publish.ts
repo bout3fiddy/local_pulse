@@ -9,8 +9,10 @@ import {
 import { emitProgress, type SuccessEnvelope } from "../lib/emit";
 import {
   buildSummaryCard,
+  computeEmbedCoverage,
   formatSummaryCard,
   type DraftSummaryCard,
+  type EmbedProviderCoverage,
   type PosterAuditReason,
 } from "../lib/audit";
 import type { AuditFinding } from "../lib/audit";
@@ -55,6 +57,7 @@ export function buildPublishSuccessEnvelope(args: {
   draftId: string;
   summary: DraftSummaryCard;
   checkWarnings: AuditFinding[];
+  embedCoverage: EmbedProviderCoverage[];
 }): SuccessEnvelope {
   const {
     status: publishStatus,
@@ -71,6 +74,7 @@ export function buildPublishSuccessEnvelope(args: {
     published_new: !args.publishResult.is_duplicate,
     summary: args.summary,
     check_warnings: args.checkWarnings,
+    embed_coverage: args.embedCoverage,
   };
 }
 
@@ -83,7 +87,6 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
 
   const result = await runCreateAndUpload(parsed, env, {
     commandName: "events publish",
-    runLivenessProbe: true,
   });
   if (!result) return;
 
@@ -102,12 +105,14 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
     result.draftId,
   );
   const summary = buildSummaryCard(result.eventData, []);
+  const embedCoverage = computeEmbedCoverage(result.eventData);
   if (jsonOutput) {
     const envelope = buildPublishSuccessEnvelope({
       publishResult,
       draftId: result.draftId,
       summary,
       checkWarnings: result.checkWarnings,
+      embedCoverage,
     });
     stdout.write(`${JSON.stringify(envelope)}\n`);
   } else {

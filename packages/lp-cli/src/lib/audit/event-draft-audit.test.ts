@@ -1463,19 +1463,129 @@ describe("auditEmbedUrlLiveness / blocking vs warnings", () => {
     globalThis.fetch = (async () => new Response("Not Found", { status: 404 })) as typeof fetch;
     const result = await auditEmbedUrlLiveness(withOneEmbed);
     expect(result.findings.length).toBe(1);
-    expect(result.warnings.length).toBe(0);
+    // WP-03 dropped the warnings channel — transient probe failures
+    // are now findings (block) too.
     expect(result.pass).toBe(false);
   });
 
-  it("classifies transient network failures as warnings (never blocking)", async () => {
+  it("promotes transient network failures to blocking findings (no warn-only tier)", async () => {
     globalThis.fetch = (async () => {
       throw new Error("connect ECONNREFUSED 127.0.0.1:443");
     }) as typeof fetch;
     const result = await auditEmbedUrlLiveness(withOneEmbed);
-    // `pass` tracks *blocking* findings; a DNS hiccup must not flip it.
-    expect(result.findings.length).toBe(0);
-    expect(result.warnings.length).toBe(1);
-    expect(result.pass).toBe(true);
+    // WP-03: a DNS hiccup retried once and still unreachable blocks
+    // — there is no soft tier agents can reward-hack into routine ingest.
+    expect(result.findings.length).toBe(1);
+    // WP-03 dropped the warnings channel — transient probe failures
+    // are now findings (block) too.
+    expect(result.pass).toBe(false);
+    expect(/unreachable/i.test(result.findings[0]?.message ?? "")).toBe(true);
+  });
+});
+
+describe("auditEmbedProviderCoverage (WP-03)", () => {
+  function musicEvent(overrides: Partial<EventDraftData> = {}): EventDraftData {
+    return payloadWith({
+      is_music_event: true,
+      embed_urls: [],
+      entities: [],
+      performers: [],
+      ...overrides,
+    });
+  }
+
+  it("blocks a music event with zero music-platform coverage", () => {
+    const result = auditEventDraftData(musicEvent({ performers: ["A"] }));
+    const coverageBlock = result.findings.find(
+      (f) => /no music-platform link populated/i.test(f.message),
+    );
+    expect(coverageBlock).toBeDefined();
+    expect(coverageBlock?.field).toBe("embed_urls");
+  });
+
+  it("passes a music event with one Bandcamp embed", () => {
+    const result = auditEventDraftData(
+      musicEvent({
+        performers: ["A"],
+        embed_urls: [
+          {
+            url: "https://bandcamp.com/EmbeddedPlayer/album=12345/size=large/",
+            platform: "bandcamp",
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.find((f) => /no music-platform link populated/i.test(f.message)),
+    ).toBeUndefined();
+  });
+
+  it("passes a music event with one Spotify entity link only (no event-level embed)", () => {
+    const result = auditEventDraftData(
+      musicEvent({
+        performers: ["Aizy"],
+        entities: [
+          {
+            name: "Aizy",
+            entity_type: "musician",
+            description: "DJ",
+            event_role: "headliner",
+            links: [
+              { type: "spotify", url: "https://open.spotify.com/artist/3GrpEKnBurYtKgc6zfqGI2" },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.find((f) => /no music-platform link populated/i.test(f.message)),
+    ).toBeUndefined();
+  });
+
+  it("does not fire on a non-music event with empty coverage", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        entities: [],
+        performers: [],
+      }),
+    );
+    expect(
+      result.findings.find((f) => /no music-platform link populated/i.test(f.message)),
+    ).toBeUndefined();
+  });
+});
+
+describe("computeEmbedCoverage (WP-03 envelope data)", () => {
+  it("reports populated/empty per music platform in priority order", async () => {
+    const { computeEmbedCoverage } = await import("./event-draft-audit");
+    const coverage = computeEmbedCoverage(
+      payloadWith({
+        embed_urls: [
+          { url: "https://bandcamp.com/EmbeddedPlayer/album=12345/size=large/", platform: "bandcamp" },
+        ],
+        entities: [
+          {
+            name: "Aizy",
+            entity_type: "musician",
+            event_role: "headliner",
+            links: [
+              { type: "spotify", url: "https://open.spotify.com/artist/3GrpEKnBurYtKgc6zfqGI2" },
+            ],
+          },
+        ],
+      }),
+    );
+    const platforms = coverage.map((c) => c.platform);
+    expect(platforms).toEqual(["bandcamp", "spotify", "soundcloud", "youtube"]);
+    const populated = Object.fromEntries(
+      coverage.map((c) => [c.platform, c.populated] as const),
+    );
+    expect(populated.bandcamp).toBe(true);
+    expect(populated.spotify).toBe(true);
+    expect(populated.soundcloud).toBe(false);
+    expect(populated.youtube).toBe(false);
   });
 });
 

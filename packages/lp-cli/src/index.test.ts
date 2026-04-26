@@ -8,6 +8,7 @@ import { describe, expect, it } from "bun:test";
 import { validateEventDraftData } from "@localpulse/api-contracts";
 
 import { computeEventHash } from "./lib/audit";
+import { ENV_DISABLE_LIVENESS_PROBES } from "./lib/audit/embed-url-liveness";
 
 const cwd = new URL("..", import.meta.url).pathname;
 
@@ -24,7 +25,16 @@ function runCliWithEnv(
     cwd,
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, ...envOverrides } as Record<string, string>,
+    // Disable embed liveness probes by default for the test suite.
+    // Real Spotify/SoundCloud/YouTube/Bandcamp calls would make
+    // `runCli` non-deterministic; the audit's network behaviour is
+    // exercised separately in `embed-url-liveness.test.ts` (mocked)
+    // and `embed-url-liveness.network.test.ts` (live network).
+    env: {
+      [ENV_DISABLE_LIVENESS_PROBES]: "1",
+      ...process.env,
+      ...envOverrides,
+    } as Record<string, string>,
   });
 
   return {
@@ -400,6 +410,78 @@ describe("localpulse", () => {
     expect(clearedEnv.dry_run).toBe(true);
     expect(clearedEnv.valid).toBe(true);
     expect(clearedEnv.audit.pass).toBe(true);
+  });
+
+  // WP-03: a music event with zero music-platform coverage blocks
+  // (parity with `events publish` since WP-01). Single Bandcamp link
+  // satisfies the gate.
+  it("drafts create blocks a music event with zero music-platform coverage", async () => {
+    const noEmbeds = {
+      ...VALID_EVENT_INPUT,
+      embed_urls: [],
+      entities: [],
+      is_music_event: true,
+    };
+    const eventFile = await writeEventJson(noEmbeds);
+    const { exitCode, stdout } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(1);
+    const env = JSON.parse(stdout);
+    expect(env.code).toBe("audit_blocking");
+    expect(
+      (env.findings as Array<{ message: string }>).some((f) =>
+        /no music-platform link populated/i.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // WP-03: per-provider coverage flows on the success envelope so an
+  // agent reading `--json` sees which canonicals are populated and
+  // which are empty. Order matches the registry's priority.
+  it("drafts create --dry-run --json carries embed_coverage in the dry-run envelope", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
+    const { exitCode, stdout } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(0);
+    const env = JSON.parse(stdout);
+    expect(Array.isArray(env.embed_coverage)).toBe(true);
+    const platforms = (env.embed_coverage as Array<{ platform: string }>).map(
+      (c) => c.platform,
+    );
+    expect(platforms).toEqual(["bandcamp", "spotify", "soundcloud", "youtube"]);
+    const populated = Object.fromEntries(
+      (env.embed_coverage as Array<{ platform: string; populated: boolean }>).map(
+        (c) => [c.platform, c.populated] as const,
+      ),
+    );
+    expect(populated.spotify).toBe(true);
+    expect(populated.bandcamp).toBe(false);
+  });
+
+  // Regression: --check-links was a per-invocation opt-in for liveness
+  // probes. WP-03 dropped the flag; strict-flag parsing now rejects it.
+  it("drafts lint --check-links is rejected as unknown (flag removed in WP-03)", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
+    const { exitCode, stderr } = runCli(
+      "drafts",
+      "lint",
+      eventFile,
+      "--check-links",
+    );
+    expect(exitCode).not.toBe(0);
+    expect(stderr).toMatch(/--check-links/);
   });
 
   // Regression: WP-02's input-schema layer didn't inherit the wire

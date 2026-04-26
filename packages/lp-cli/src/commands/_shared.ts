@@ -13,6 +13,7 @@ import {
   auditEventDraftData,
   auditPosterContent,
   checkVenueWithPlaces,
+  computeEmbedCoverage,
   computeEventHash,
   formatAuditFindings,
   readRecentPosterHashes,
@@ -171,10 +172,6 @@ export async function runCreateAndUpload(
   env: ResolvedEnv,
   opts: {
     commandName: "events publish" | "drafts create";
-    /** Run the embed-URL liveness probe (oEmbed network call). `true` on
-     * `events publish` only — `drafts create` skips it so the iteration
-     * loop stays offline. */
-    runLivenessProbe: boolean;
     draftStatus?: string;
   },
 ): Promise<CreateAndUploadResult | null> {
@@ -268,6 +265,7 @@ export async function runCreateAndUpload(
       audit: auditSummary,
       poster_findings: [],
       publishable: true,
+      embed_coverage: computeEmbedCoverage(eventData),
     });
     if (jsonOutput) {
       stdout.write(`${JSON.stringify(summary)}\n`);
@@ -284,13 +282,13 @@ export async function runCreateAndUpload(
   const token = await ensureAuthenticatedToken(env, parsed);
 
   const audit = auditEventDraftData(eventData);
-  // Venue check (Places API) and embed URL liveness (oEmbed probes)
+  // Venue check (Places API) and embed URL liveness (oEmbed / HEAD probes)
   // are independent network-bound checks; run them concurrently so the
-  // publish hot path pays the slower of the two, not their sum. The
-  // liveness probe stays gated to `events publish` until WP-03 lifts
-  // it. `findings` = real 404s that block; `warnings` = transient
-  // DNS/timeout failures, surfaced as `check_warnings[]` but never
-  // gating.
+  // publish hot path pays the slower of the two, not their sum.
+  // Liveness runs unconditionally — every audit-running live surface
+  // probes embeds. Both venue and liveness produce only `findings[]`
+  // now (no warning tier); `checkWarnings` carries Places-API
+  // transients only and stays informational.
   const [venueCheck, liveness] = await Promise.all([
     checkVenueWithPlaces(
       eventData.venue_name,
@@ -298,22 +296,16 @@ export async function runCreateAndUpload(
       apiUrl,
       token,
     ),
-    opts.runLivenessProbe
-      ? auditEmbedUrlLiveness(eventData)
-      : Promise.resolve({
-          findings: [] as AuditFinding[],
-          warnings: [] as AuditFinding[],
-        }),
+    auditEmbedUrlLiveness(eventData),
   ]);
   const allFindings = [
     ...audit.findings,
     ...venueCheck.findings,
     ...liveness.findings,
   ];
-  const checkWarnings: AuditFinding[] = [
-    ...venueCheck.warnings,
-    ...liveness.warnings,
-  ];
+  // Only Places-API transients surface as `check_warnings[]`; embed
+  // liveness transients are findings post-WP-03.
+  const checkWarnings: AuditFinding[] = [...venueCheck.warnings];
   if (checkWarnings.length > 0 && !jsonOutput) {
     process.stderr.write("Check warnings (non-blocking):\n");
     process.stderr.write(formatAuditFindings(checkWarnings));

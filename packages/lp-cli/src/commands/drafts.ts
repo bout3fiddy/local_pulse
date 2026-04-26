@@ -49,6 +49,7 @@ import {
   auditEventDraftData,
   auditPosterContent,
   buildSummaryCard,
+  computeEmbedCoverage,
   computeEventHash,
   formatAuditFindings,
   formatSummaryCard,
@@ -303,6 +304,7 @@ export function buildDraftsCreateSuccessEnvelope(args: {
     summary,
     check_warnings: result.checkWarnings,
     poster_findings: result.posterFindings,
+    embed_coverage: computeEmbedCoverage(result.eventData),
   };
 }
 
@@ -315,7 +317,6 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
 
   const result = await runCreateAndUpload(parsed, env, {
     commandName: "drafts create",
-    runLivenessProbe: false,
     draftStatus: "ready",
   });
   if (!result) return;
@@ -476,12 +477,12 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     return;
   }
   const baseAudit = auditEventDraftData(eventData);
-  const checkLinks = hasOption(parsed, "check-links");
-  const livenessAudit = checkLinks
-    ? await auditEmbedUrlLiveness(eventData)
-    : { pass: true, findings: [] as AuditFinding[], warnings: [] as AuditFinding[] };
+  // Liveness probes run unconditionally — there is no `--check-links`
+  // opt-in (every audit-running surface gates uniformly). Tests mock
+  // `globalThis.fetch` to keep the lint suite hermetic; the published
+  // CLI always reaches the network.
+  const livenessAudit = await auditEmbedUrlLiveness(eventData);
   const allFindings = [...baseAudit.findings, ...livenessAudit.findings];
-  const linkWarnings = livenessAudit.warnings ?? [];
 
   // Optional poster-content audit: `--poster <path>` runs the same
   // structural gate that `publish` / `drafts create` apply, offline. No
@@ -544,8 +545,6 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
           audit_pass: true,
           findings: [],
           poster_findings: [],
-          link_check_warnings: linkWarnings,
-          link_check_ran: checkLinks,
           summary: card,
         })}\n`,
       );
@@ -585,8 +584,6 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
       audit_pass: false,
       findings: allFindings,
       poster_findings: posterFindings,
-      link_check_warnings: linkWarnings,
-      link_check_ran: checkLinks,
       summary: card,
     };
     emitError(envelope, { jsonOutput: true });
@@ -596,10 +593,6 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
   stdout.write(`Lint: ${path}\n`);
   stdout.write(`Schema: valid\n`);
   stdout.write(formatSummaryCard(card));
-  if (linkWarnings.length > 0) {
-    stdout.write(`Link check warnings (non-blocking):\n`);
-    stdout.write(formatAuditFindings(linkWarnings));
-  }
   if (posterFindings.length > 0) {
     stdout.write(`Poster content findings (lint blocking):\n`);
     for (const f of posterFindings) {
@@ -608,7 +601,7 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     }
   }
   if (pass) {
-    stdout.write(`Audit: clean${checkLinks ? " (link check passed)" : ""}\n`);
+    stdout.write(`Audit: clean (liveness probes passed)\n`);
     return;
   }
   if (allFindings.length > 0) {

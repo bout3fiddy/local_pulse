@@ -16,6 +16,7 @@ import {
   EMBED_PROVIDERS,
   embedUrlShapeRemedyFor,
   isKnownEmbedLinkType,
+  MUSIC_PLATFORMS,
   MUSIC_PROVIDER_IDS,
   parseAmsterdamDateTime,
   validateAsEntityLink,
@@ -25,7 +26,11 @@ import {
   type KnownEmbedPlatform,
 } from "@localpulse/api-contracts";
 
-import { probeEmbedUrlLiveness } from "./embed-url-liveness";
+import {
+  ENV_DISABLE_LIVENESS_PROBES,
+  MUSIC_EVENT_MIN_PLATFORMS,
+  probeEmbedUrlLiveness,
+} from "./embed-url-liveness";
 import { detectNonEnglish } from "./language-detection";
 import { sentenceCount } from "../schema/sentences";
 
@@ -48,15 +53,28 @@ export type AuditFinding = {
   action: string;
 };
 
+/** Per-music-platform populated/empty signal surfaced as envelope
+ * structured data (not a finding). Agents read this to see which
+ * canonical platforms the draft populates without it being prescriptive. */
+export type EmbedProviderCoverage = {
+  platform: KnownEmbedPlatform;
+  populated: boolean;
+  count: number;
+};
+
 export type AuditResult = {
   pass: boolean;
   findings: AuditFinding[];
 };
 
-/** Extended audit result that distinguishes blocking findings from
- * non-blocking network warnings. `auditEmbedUrlLiveness` returns this
- * shape so callers can merge `findings` into the blocking set while
- * surfacing `warnings` without wedging publish on a DNS hiccup. */
+/**
+ * Result shape for network-bound audits. The `warnings[]` channel is
+ * load-bearing for `checkVenueWithPlaces` (Places API transients
+ * surface there as `check_warnings[]` instead of blocking — Places is
+ * a third-party probe, not an editorial gate). `auditEmbedUrlLiveness`
+ * always returns an empty `warnings` array since transient probe
+ * failures became blocking findings.
+ */
 export type LivenessAuditResult = AuditResult & {
   warnings: AuditFinding[];
 };
@@ -123,6 +141,7 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditUnderlinkedEntities(data),
     ...auditEntityPerformerRatio(data),
     ...auditEmbedPresence(data),
+    ...auditEmbedProviderCoverage(data),
     ...auditTagEchoes(data),
     ...auditSeparatorCharacters(data),
     ...auditBiographicalDensity(data),
@@ -196,16 +215,26 @@ function validateForContext(
 
 /**
  * Network-bound audit: probes each shape-valid embed URL against the
- * platform's oEmbed endpoint. Catches fabricated IDs that pass shape.
+ * platform's verification endpoint (oEmbed for Spotify / SoundCloud /
+ * YouTube; HEAD for Bandcamp). Catches fabricated IDs that pass shape.
  *
- * `localpulse drafts lint` runs this only when `--check-links` is passed;
- * `localpulse events publish` runs it unconditionally before commit. Skips URLs
- * that already failed shape validation — those were flagged by
- * {@link auditEmbedUrlShapes} and probing them adds no signal.
+ * Both `not_found` and `unreachable_transient` are blocking findings —
+ * the latter retries once with backoff before surfacing (handled in
+ * `probeEmbedUrlLiveness`). The `warnings[]` channel is gone; under
+ * the no-warn-only contract, soft tiers reward-hack into routine
+ * ingest. Skips URLs that already failed shape validation —
+ * {@link auditEmbedUrlShapes} flagged those.
  */
 export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<LivenessAuditResult> {
+  // Test-only escape hatch (see `ENV_DISABLE_LIVENESS_PROBES`). Lets
+  // the CLI test suite exercise audit-running surfaces without
+  // spawning real Spotify / SoundCloud / YouTube / Bandcamp HTTP
+  // traffic per `runCli` invocation. Users do not see this — there is
+  // no `--no-liveness` flag and no help-text mention.
+  if (process.env[ENV_DISABLE_LIVENESS_PROBES] === "1") {
+    return { pass: true, findings: [], warnings: [] };
+  }
   const findings: AuditFinding[] = [];
-  const warnings: AuditFinding[] = [];
   const probes = collectEmbedUrlTargets(data)
     .filter(({ url, platform, context }) =>
       validateForContext(url, platform, context).ok,
@@ -218,27 +247,27 @@ export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<Liven
             finding(
               fieldPath,
               `${platform} URL doesn't resolve: ${url}`,
-              `oEmbed probe returned no resource${verdict.detail ? ` (${verdict.detail})` : ""}. The ID is shape-valid but not a real artist/track/video. Paste the URL from the actual ${platform} page, not from memory.`,
+              `Liveness probe returned no resource${verdict.detail ? ` (${verdict.detail})` : ""}. The ID is shape-valid but not a real artist/track/video. Paste the URL from the actual ${platform} page, not from memory.`,
             ),
           );
           return;
         }
-        // Network failure — warn but never block. Agents running offline
-        // and misconfigured DNS hit this path; merging them into blocking
-        // wedges valid publishes on transient conditions. Callers surface
-        // warnings separately.
-        warnings.push(
+        findings.push(
           finding(
             fieldPath,
-            `${platform} liveness check couldn't complete for ${url}`,
-            `Network error: ${verdict.detail ?? "unreachable"}. Re-run with a stable connection to verify.`,
+            `${platform} liveness probe unreachable after retry: ${url}`,
+            `Network error: ${verdict.detail ?? "unreachable"}. The probe retries once with backoff; if it still cannot reach the platform, the operation blocks. Re-run with a stable connection.`,
           ),
         );
       }),
     );
 
   await Promise.all(probes);
-  return { pass: findings.length === 0, findings, warnings };
+  // `warnings[]` is preserved on the return shape for `LivenessAuditResult`
+  // compatibility (venue-check uses the same type for Places transients);
+  // for embed liveness it is always empty since WP-03 promotes transients
+  // to blocking findings.
+  return { pass: findings.length === 0, findings, warnings: [] };
 }
 
 // ---------------------------------------------------------------------------
@@ -939,6 +968,52 @@ function auditTagEchoes(data: EventDraftData): AuditFinding[] {
     }
   }
   return findings;
+}
+
+/**
+ * Per-music-platform coverage across `embed_urls[]` and
+ * `entities[].links[]`. Returns one entry per platform in the
+ * registry's priority order — agents see exactly which canonicals are
+ * populated and which are empty.
+ */
+export function computeEmbedCoverage(data: EventDraftData): EmbedProviderCoverage[] {
+  const counts = new Map<KnownEmbedPlatform, number>(
+    MUSIC_PLATFORMS.map((p) => [p, 0] as const),
+  );
+  const bump = (platform: string): void => {
+    if (!MUSIC_PROVIDER_IDS.has(platform as KnownEmbedPlatform)) return;
+    const id = platform as KnownEmbedPlatform;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  };
+  for (const embed of data.embed_urls ?? []) bump(embed.platform);
+  for (const entity of data.entities ?? []) {
+    for (const link of entity.links ?? []) {
+      if (!isKnownEmbedLinkType(link.type)) continue;
+      bump(link.type.trim().toLowerCase());
+    }
+  }
+  return MUSIC_PLATFORMS.map((platform) => {
+    const count = counts.get(platform) ?? 0;
+    return { platform, populated: count > 0, count };
+  });
+}
+
+/** Block when `is_music_event: true` and zero music-platform coverage
+ * exists across embeds and entity links. The threshold is
+ * `MUSIC_EVENT_MIN_PLATFORMS` (≥1) — one Bandcamp link is enough; the
+ * rule is not a per-platform quota. */
+function auditEmbedProviderCoverage(data: EventDraftData): AuditFinding[] {
+  if (!data.is_music_event) return [];
+  const coverage = computeEmbedCoverage(data);
+  const populated = coverage.filter((c) => c.populated).length;
+  if (populated >= MUSIC_EVENT_MIN_PLATFORMS) return [];
+  return [
+    finding(
+      "embed_urls",
+      `\`is_music_event: true\` but no music-platform link populated across {${MUSIC_PLATFORMS.join(", ")}}.`,
+      `Music events must populate at least ${MUSIC_EVENT_MIN_PLATFORMS} of {${MUSIC_PLATFORMS.join(", ")}} via \`embed_urls[]\` or \`entities[].links[]\`. Priority order: ${MUSIC_PROVIDERS_PRIORITY_ARROW}. \`links: null\` on an entity is acceptable when no canonical URL exists for that performer; do not invent URLs to satisfy the rule. See \`localpulse drafts guide --section embeds\`.`,
+    ),
+  ];
 }
 
 function auditMultipleEmbeds(data: EventDraftData): AuditFinding[] {
