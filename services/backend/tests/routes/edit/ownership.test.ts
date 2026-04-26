@@ -48,8 +48,7 @@ function makeFakeSql() {
       )
     ) {
       const email = String(flat[0]).trim().toLowerCase();
-      // Honor the LIMIT bound in $3 so tests exercise the real production
-      // cap (publish-dashboard regression).
+      // Honor the LIMIT bound in $3 so tests exercise the production cap.
       const limit = Number(flat[2]);
       const rows = Array.from(posters.values())
         .filter(
@@ -183,12 +182,8 @@ describe("GET /api/my-posters", () => {
     expect(body.map((p) => p.poster_id)).toEqual(["p1"]);
   });
 
-  // Regression: the publish dashboard derives the "Published" tab count
-  // from `array.length`, so a silent SQL `LIMIT` on this list endpoint
-  // under-counts users with > limit published posters. The fake SQL above
-  // honors `$3`, so this fails at the legacy `LIMIT 50` and passes once
-  // `USER_POSTERS_LIMIT` is lifted.
-  test("returns all 60 posters when the user owns more than the legacy 50-row cap", async () => {
+  // Publish dashboard counts the "Published" tab via array.length, so a silent SQL LIMIT under-counts.
+  test("returns more rows than the legacy 50-row cap when the user owns that many posters", async () => {
     const SEED_COUNT = 60;
     for (let i = 0; i < SEED_COUNT; i += 1) {
       const id = `bulk-${String(i).padStart(4, "0")}`;
