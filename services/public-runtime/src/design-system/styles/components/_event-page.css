@@ -805,6 +805,19 @@
     pointer-events: none;
   }
 
+  /* Single-string editors (Program section's `lineup_text`) need
+     `pre-wrap` to render embedded `\n`. Paragraph editors render real
+     `<p>` children (see `renderParagraphsInto`) and don't depend on it. */
+  .event-page-about-editor {
+    white-space: pre-wrap;
+  }
+
+  /* Inherited 14px disappears into the 170% line-height; 20px keeps
+     the paragraph break unambiguous without a full blank line. */
+  .event-page-about-editor p + p {
+    margin-top: 20px;
+  }
+
   /* ---- Shared underline-input base (edit mode inputs) ---- */
   .event-page-datetime-input,
   .event-page-venue-input,

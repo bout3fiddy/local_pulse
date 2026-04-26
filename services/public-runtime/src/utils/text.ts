@@ -11,6 +11,25 @@ export function parseParagraphs(text: string): string[] {
     .filter(Boolean);
 }
 
+/**
+ * Round-trips with `parseParagraphs(el.innerText)`: Chrome joins
+ * adjacent block children's text with `\n\n`, so real `<p>` elements
+ * (not `<div>`, not `textContent`) preserve paragraph boundaries on
+ * read-back.
+ */
+export function renderParagraphsInto(
+  el: HTMLElement,
+  paragraphs: readonly string[],
+): void {
+  el.replaceChildren(
+    ...paragraphs.map((text) => {
+      const p = document.createElement('p');
+      p.textContent = text;
+      return p;
+    }),
+  );
+}
+
 export function getInitials(
   name: string | null | undefined,
   maxLetters = 2,
