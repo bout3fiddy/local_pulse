@@ -966,4 +966,44 @@ describe("localpulse", () => {
     expect(validation.ok).toBe(false);
     expect(validation.findings.some((f) => f.field === "entities[0].urls")).toBe(true);
   });
+
+  // The universal `--json` flag is documented as supported by every command.
+  // `drafts guide` used to print charter markdown regardless, breaking that
+  // contract for any agent piping its output through `jq`. Pin both modes.
+  describe("drafts guide --json", () => {
+    it("emits a structured charter envelope with every section body", () => {
+      const { exitCode, stdout } = runCli("drafts", "guide", "--json");
+      expect(exitCode).toBe(0);
+      const parsed = JSON.parse(stdout);
+      expect(parsed.status).toBe("success");
+      expect(parsed.code).toBe("guide_emitted");
+      expect(parsed.format).toBe("markdown");
+      expect(Array.isArray(parsed.sections)).toBe(true);
+      expect(parsed.sections.length).toBeGreaterThan(0);
+      const paragraphs = parsed.sections.find((s: { id: string }) => s.id === "paragraphs");
+      expect(paragraphs).toBeDefined();
+      expect(typeof paragraphs.body).toBe("string");
+      expect(paragraphs.body.length).toBeGreaterThan(0);
+    });
+
+    it("emits a single-section envelope with --section <name>", () => {
+      const { exitCode, stdout } = runCli("drafts", "guide", "--section", "paragraphs", "--json");
+      expect(exitCode).toBe(0);
+      const parsed = JSON.parse(stdout);
+      expect(parsed.status).toBe("success");
+      expect(parsed.code).toBe("guide_emitted");
+      expect(parsed.section.id).toBe("paragraphs");
+      expect(typeof parsed.section.body).toBe("string");
+      expect(parsed.section.body.length).toBeGreaterThan(0);
+      expect(parsed.sections).toBeUndefined();
+    });
+
+    it("still prints raw markdown when --json is not passed", () => {
+      const { exitCode, stdout } = runCli("drafts", "guide", "--section", "paragraphs");
+      expect(exitCode).toBe(0);
+      // Markdown — not JSON. Confirm by attempting to parse and expecting failure.
+      expect(() => JSON.parse(stdout)).toThrow();
+      expect(stdout).toContain("paragraphs");
+    });
+  });
 });

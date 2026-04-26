@@ -24,6 +24,7 @@ export type SuccessCode =
   | "drafts_batch_deleted"
   | "lint_clean"
   | "lint_findings"
+  | "guide_emitted"
   | "edit_read"
   | "edit_applied"
   | "search_results"

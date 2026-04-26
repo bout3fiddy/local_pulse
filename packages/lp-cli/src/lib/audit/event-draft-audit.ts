@@ -188,7 +188,7 @@ function validateForContext(
  * platform's oEmbed endpoint. Catches fabricated IDs that pass shape.
  *
  * `localpulse drafts lint` runs this only when `--check-links` is passed;
- * `localpulse publish` runs it unconditionally before commit. Skips URLs
+ * `localpulse events publish` runs it unconditionally before commit. Skips URLs
  * that already failed shape validation — those were flagged by
  * {@link auditEmbedUrlShapes} and probing them adds no signal.
  */

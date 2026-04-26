@@ -97,9 +97,9 @@ export const EVENTS_PUBLISH_COMMAND: Command = {
   charterRef: true,
   checklist: [
     "description: 1–2 sentence hook, not a copy of paragraph[0].",
-    "description_paragraphs: 2–3 sentences, ≤60 words, ≤200 chars. Event copy is about the EVENT, not the performer's biography. No logistics (doors/start/end) — those live in lineup_text. No inline separators (·, |, –, —, •, /) — use sentences or newlines.",
+    "description_paragraphs: at least 2 paragraphs, each 4–5 sentences. Event copy is about the EVENT, not the performer's biography. No logistics (doors/start/end) — those live in lineup_text. No inline separators (·, |, –, —, •, /) — use sentences or newlines.",
     "entities: only create one when there's a canonical link. Venues, venue rooms, absent actors, dead composers, and redundant band members do NOT get entities.",
-    `embed_urls: music events carry at least one ${MUSIC_PROVIDERS_SLASHED} link. Never invent URLs — omit if uncertain.`,
+    `embed_urls: music events carry exactly ONE ${MUSIC_PROVIDERS_SLASHED} link — the headliner's. Never invent URLs — omit if uncertain.`,
     "ticketing_url: the real buy flow, not the event detail page.",
     "tags: no venue names / rooms / event titles.",
   ],
@@ -226,7 +226,7 @@ export const DRAFTS_CREATE_COMMAND: Command = {
   charterRef: true,
   checklist: [
     "description: 1–2 sentence hook, not a copy of paragraph[0].",
-    "description_paragraphs: 2–3 sentences, ≤60 words, ≤200 chars. Event copy is about the EVENT, not the performer's biography. No logistics (doors/start/end) — those live in lineup_text. No inline separators (·, |, –, —, •, /) — use sentences or newlines.",
+    "description_paragraphs: at least 2 paragraphs, each 4–5 sentences. Event copy is about the EVENT, not the performer's biography. No logistics (doors/start/end) — those live in lineup_text. No inline separators (·, |, –, —, •, /) — use sentences or newlines.",
     "entities: only create one when there's a canonical link. Venues, venue rooms, absent actors, dead composers, and redundant band members do NOT get entities.",
     `embed_urls: music events carry exactly ONE ${MUSIC_PROVIDERS_SLASHED} link — the headliner's. Never invent URLs — omit if uncertain.`,
     "ticketing_url: the real buy flow, not the event detail page.",
@@ -295,13 +295,18 @@ export const DRAFTS_GUIDE_COMMAND: Command = {
   label: "Editorial charter",
   navLabel: "Guide",
   summary: "Print the editorial quality charter (CLI-driven teaching surface)",
-  usage: "localpulse drafts guide [--section <name>]",
+  usage: "localpulse drafts guide [--section <name>] [--json]",
   flags: [
     {
       name: "--section",
       value: "<name>",
       description:
         "Print only one section. Names: architecture, venue, specificity, paragraphs, description, rhythm, mining, voice, entities, embeds, performers, lineup, tags, pricing, translation, integrity, poster-media, workflow.",
+    },
+    {
+      name: "--json",
+      description:
+        "Emit a structured charter envelope ({ status, code: 'guide_emitted', sections | section }) instead of raw markdown.",
     },
     { name: "--help", description: "Show this help." },
   ],
@@ -310,6 +315,7 @@ export const DRAFTS_GUIDE_COMMAND: Command = {
     { command: "localpulse drafts guide --section architecture" },
     { command: "localpulse drafts guide --section specificity" },
     { command: "localpulse drafts guide --section voice" },
+    { command: "localpulse drafts guide --json | jq '.sections[].id'" },
   ],
   charterRef: true,
 

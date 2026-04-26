@@ -282,21 +282,21 @@ export type ManualStepDef = {
 };
 
 export const SAMPLE_MINIMAL_EVENT_JSON = `{
-  "title": "Transient — label night",
-  "venue_name": "De School",
+  "title": "Spring Reading Series: Field Notes from the Polder",
+  "venue_name": "Perdu",
   "venue_city": "Amsterdam",
   "event_datetime_ranges": [
-    { "start": "2026-04-26T22:00:00+02:00", "stop": "2026-04-27T06:00:00+02:00" }
+    { "start": "2026-05-14T20:00:00+02:00", "stop": "2026-05-14T22:00:00+02:00" }
   ],
-  "event_type": "club night",
-  "tags": ["techno", "electro"],
-  "description": "A four-room label night running from late Saturday into Sunday morning.",
+  "event_type": "poetry reading",
+  "tags": ["poetry", "literature", "dutch language"],
+  "is_music_event": false,
+  "description": "An evening of new Dutch and English poetry centered on landscape, water, and the slow grammar of the polder.",
   "description_paragraphs": [
-    "Transient returns with a label-night format across four rooms. Expect a focus on euphoric electro and driving techno — local residents alongside one international headliner.",
-    "Doors at 22:00 through 06:00. One flat ticket tier."
+    "The Spring Reading Series returns with three poets reading work made over the past winter. Each poet has fifteen minutes onstage, followed by a short conversation with the curator. The programme is bilingual: pieces in Dutch are projected with English translations, and the reverse is true for the English readers. The evening is built for listening, with seating in the round and a short break halfway through.",
+    "Doors open one hour before the readings begin so attendees can browse the small-press table that Perdu hosts each season. Drinks are available at the bar throughout the evening. The room holds eighty seats and is wheelchair accessible from the canal-side entrance. Audio recordings of the readings will be published on the Perdu archive a week after the event."
   ],
-  "lineup_text": "Headliner A · Resident B · Resident C · Resident D",
-  "pricing": { "free": false, "amount": 18, "currency": "EUR" }
+  "pricing": { "free": true }
 }`;
 
 export const CLI_MANUAL_TUTORIAL_STEPS: ManualStepDef[] = [
@@ -610,7 +610,7 @@ Exit code: 1 (non-zero on any finding)`,
   "drafts.delete": `Draft 9c55138b-67bd-4e8c-b1a0-2f8c3e4a5d62 deleted.`,
   "drafts.guide": `# Charter section: Paragraphs
 Event paragraphs are about the event, not the performer biography.
-- 2–3 sentences, ≤60 words, ≤200 chars per paragraph.
+- At least 2 paragraphs, each 4–5 sentences.
 - No inline separators (·, |, –, —, •, /). Use sentences or newlines.
 ...
 (full charter, 18 sections — pass --section <name> for one)`,

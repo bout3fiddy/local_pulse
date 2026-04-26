@@ -328,7 +328,7 @@ Examples:
   localpulse drafts edit abc-123 --set status=failed --set error_message="manual"
   localpulse drafts edit abc-123 --json
 `,
-  "drafts.guide": `Usage: localpulse drafts guide [--section <name>]
+  "drafts.guide": `Usage: localpulse drafts guide [--section <name>] [--json]
 
 Print the editorial quality charter — the rules great event drafts
 follow. The CLI audit and \`drafts lint\` warn against these rules.
@@ -339,6 +339,10 @@ Options:
                      description, rhythm, mining, voice, entities, embeds,
                      performers, lineup, tags, pricing, translation,
                      integrity, poster-media, workflow.
+  --json             Emit a structured charter envelope
+                     ({ status, code: "guide_emitted", sections | section })
+                     instead of raw markdown. Use this when piping into
+                     \`jq\` or feeding the charter to another tool.
   --help             Show this help.
 
 Start with \`architecture\` — it's the single most important rule
@@ -353,6 +357,8 @@ Examples:
   localpulse drafts guide --section architecture
   localpulse drafts guide --section specificity
   localpulse drafts guide --section voice
+  localpulse drafts guide --json | jq '.sections[].id'
+  localpulse drafts guide --section paragraphs --json | jq -r '.section.body'
 `,
   "drafts.lint": `Usage: localpulse drafts lint <event.json> [--check-links] [--poster <path>]
 
@@ -373,8 +379,8 @@ Arguments:
                 (or "-" for stdin).
 
 Exit codes:
-  0    Schema valid. Audit may have warnings (printed but non-fatal).
-  1    Schema invalid or file unreadable.
+  0    Schema valid and audit clean.
+  1    Schema invalid, audit findings present, poster findings present, or file unreadable.
 
 Options:
   --check-links     Probe embed URLs against provider oEmbed endpoints. Adds
@@ -531,8 +537,8 @@ Quality checklist (see \`localpulse drafts guide\` for the full charter):
   - entities: only create one when there's a canonical link. Venues,
     venue rooms, absent actors, dead composers, and redundant band
     members do NOT get entities.
-  - embed_urls: music events carry at least one ${MUSIC_PROVIDERS_SLASHED}
-    link. Never invent URLs — omit if uncertain.
+  - embed_urls: music events carry exactly ONE ${MUSIC_PROVIDERS_SLASHED}
+    link — the headliner's. Never invent URLs — omit if uncertain.
   - ticketing_url: the real buy flow, not the event detail page.
   - tags: no venue names / rooms / event titles.
   - poster: real event image, ≥20 KB, ≥600×600 px, aspect ≤4:1.

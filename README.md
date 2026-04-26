@@ -35,7 +35,7 @@ Local Pulse runs as a single-service Railway deployment backed by Railway Postgr
 
 ### Key Features
 
-- **CLI-first ingestion**: `localpulse publish event.json poster.jpg` (or `localpulse drafts create ...` for draft-only) or the webapp's Create-draft form.
+- **CLI-first ingestion**: `localpulse events publish event.json poster.jpg` (or `localpulse drafts create ...` for draft-only) or the webapp's Create-draft form.
 - **Structured deduplication**: metadata-first SQL matching before insert.
 - **Read-only MCP**: `search.events`, `events.get_summary`, `events.get_detail` tools over `/mcp`.
 - **SEO-first rendering**: canonical event URLs, JSON-LD, sitemap.xml, robots.txt.
@@ -83,7 +83,7 @@ Production-only values such as `DATABASE_URL`, `R2_*`, `HANKO_*`, and `SENTRY_DS
 ### Publish Flow
 
 ```
-localpulse publish event.json poster.jpg    (or the webapp Create-draft form)
+localpulse events publish event.json poster.jpg    (or the webapp Create-draft form)
         |
         v
 +---------------------------+
@@ -292,10 +292,9 @@ local_pulse/
 
 ### `posters` table
 
-- Core poster metadata
-- Processing status (pending_enrichment, enriched, failed)
-- Vision analysis results
-- Structured dedupe hints + content hash for deduplication
+- Core poster metadata (file path, content hash, poster_text)
+- Lifecycle status column (`status`, `enriched_at`) — set synchronously by `PublishService` at publish time; the legacy enrichment-worker pipeline that populated these asynchronously was removed in WP-14.
+- Structured dedupe hints + content hash used by `StructuredDedupeService`
 
 ### `events` table
 
@@ -303,12 +302,11 @@ local_pulse/
 - Schedule, location, performers
 - Pricing information
 
-## Cost Optimization
+## Publish Path
 
-- **Vision Models**: Uses cost-effective Gemini Flash Lite
-- **Deduplication**: Structured SQL matching + hash checks prevent redundant processing
-- **Batch Processing**: Worker processes in configurable batches
-- **Smart Enrichment**: Targeted enrichment with caching and deduplication
+- **Synchronous, in-request**: `POST /api/drafts/{id}/publish` runs `PublishService` inline — validate JSON → metadata-first dedupe → insert event + poster + poster_media + search_blob → return event URL. There is no separate enrichment, vision, or queue worker.
+- **Structured deduplication**: `StructuredDedupeService` matches against existing events using metadata + content hashes before any insert.
+- **Editorial discipline lives in the CLI**: `localpulse drafts lint` (offline) and `localpulse events publish` (audit-blocking) gate event quality before anything reaches the public index.
 
 ## Monitoring
 

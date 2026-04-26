@@ -132,7 +132,7 @@ export async function uploadDraftMedia(
 }
 
 // ---------------------------------------------------------------------------
-// Publish transport helpers used by `localpulse publish` / `drafts create`
+// Publish transport helpers used by `localpulse events publish` / `drafts create`
 // and shared with the webapp Create Draft form.
 // ---------------------------------------------------------------------------
 
