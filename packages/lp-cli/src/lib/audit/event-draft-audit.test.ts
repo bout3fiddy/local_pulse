@@ -1890,6 +1890,34 @@ describe("contradiction detection", () => {
     ).toBe(true);
   });
 
+  // Reconcile R-ENTITY-01 with the fuzzy parity rule: a draft where
+  // every performer fuzzy-matches an entity (stage-name prefix or
+  // accent variant) must NOT trip the disjoint contradiction. Without
+  // shared normalization the two rules disagree.
+  it("does not flag disjoint when fuzzy parity is satisfied (DJ Aizy ↔ Aizy)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: ["DJ Aizy"],
+        entities: [
+          {
+            name: "Aizy",
+            entity_type: "musician",
+            event_role: "headliner",
+            description: "Resident DJ.",
+            links: null,
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities" && /share zero names/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
   // R-ENTITY-02
   it("flags entity duplicates by (name, entity_type) (R-ENTITY-02)", () => {
     const result = auditEventDraftData(

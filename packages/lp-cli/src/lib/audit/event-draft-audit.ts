@@ -1655,14 +1655,20 @@ function ruleMusicWithoutAnySignal(data: EventDraftData): AuditFinding[] {
 
 function ruleEntityPerformerDisjoint(data: EventDraftData): AuditFinding[] {
   if (data.entities.length === 0 || data.performers.length === 0) return [];
-  const performerNames = new Set(data.performers.map(lower).filter(Boolean));
-  const overlap = data.entities.some((e) => performerNames.has(lower(e.name)));
-  if (overlap) return [];
+  // Use the same fuzzy name-parity predicate as
+  // `auditParticipantEntityCoverage` so the two rules can't disagree:
+  // a draft with `performers: ["DJ Aizy"]` + `entities: [{name: "Aizy"}]`
+  // passes fuzzy parity AND is no longer flagged as disjoint here.
+  // Falls back to flagging only when no performer maps to any entity
+  // even under stage-prefix / accent / typo tolerance.
+  const entityNames = data.entities.map((e) => e.name);
+  const missing = findMissingEntityCoverage(data.performers, entityNames);
+  if (missing.length < data.performers.length) return [];
   return [
     finding(
       "entities",
-      `\`entities[]\` (${data.entities.length}) and \`performers[]\` (${data.performers.length}) share zero names.`,
-      "Usually entities are the structured, link-carrying version of performers. If an entity is meant to be a promoter/organizer/venue/absent reference, mark its `entity_type` and `event_role` accordingly; otherwise add the matching performer name.",
+      `\`entities[]\` (${data.entities.length}) and \`performers[]\` (${data.performers.length}) share zero names (fuzzy match).`,
+      "Usually entities are the structured, link-carrying version of performers. If an entity is meant to be a promoter/organizer/venue/absent reference, mark its `entity_type` and `event_role` accordingly; otherwise add a matching performer name (stage-name prefixes and accent variants are tolerated).",
     ),
   ];
 }
