@@ -1,10 +1,12 @@
 import { describe, expect, it } from "bun:test";
 
 import {
-  MAX_PARAGRAPH_SENTENCES,
-  MIN_DESCRIPTION_PARAGRAPHS,
-  MIN_PARAGRAPH_SENTENCES,
+  BODY_MAX_SENTENCES,
+  BODY_MIN_SENTENCES,
+  INTRO_MAX_SENTENCES,
+  INTRO_MIN_SENTENCES,
   MIN_TAGS_COUNT,
+  REQUIRED_DESCRIPTION_PARAGRAPHS,
 } from "../lib/audit/event-draft-audit";
 
 import { COMMANDS } from "./commands";
@@ -43,20 +45,39 @@ describe("docs ↔ runtime drift guards", () => {
       expect(stringsContaining("≤200 chars")).toEqual([]);
     });
 
-    it("the published rule reflects the current MIN/MAX_PARAGRAPH_SENTENCES constants", () => {
-      // If an editor ever changes the runtime constants away from 4–5
-      // without updating the rule string, this test fires. The rule
-      // appears in `commands.ts` checklists and `help-texts.ts` quality
+    it("never advertises the deleted v0.12.0 4–5 sentence body cap", () => {
+      // WP-02 (v0.13.0) replaced the 4–5 sentence body window with the
+      // three-slot intro (1–2) + body (1–4) shape. Stale checklists
+      // citing "4–5 sentences" are a bug.
+      expect(stringsContaining("4–5 sentences")).toEqual([]);
+      expect(stringsContaining("4-5 sentences")).toEqual([]);
+    });
+
+    it("the published rule reflects the current BODY_MIN/MAX_SENTENCES constants", () => {
+      // If an editor ever changes the runtime constants without
+      // updating the rule string, this test fires. The rule appears
+      // in `commands.ts` checklists and `help-texts.ts` quality
       // checklists; both should stay in sync.
-      const expected = `${MIN_PARAGRAPH_SENTENCES}–${MAX_PARAGRAPH_SENTENCES} sentences`;
+      const expected = `${BODY_MIN_SENTENCES}–${BODY_MAX_SENTENCES} sentences`;
       const hits = stringsContaining(expected);
       expect(hits.length).toBeGreaterThan(0);
     });
 
-    it("the published rule cites the current MIN_DESCRIPTION_PARAGRAPHS floor", () => {
-      const expected = `at least ${MIN_DESCRIPTION_PARAGRAPHS} paragraph`;
+    it("the published rule reflects the current INTRO_MIN/MAX_SENTENCES constants", () => {
+      const expected = `${INTRO_MIN_SENTENCES}–${INTRO_MAX_SENTENCES} sentences`;
       const hits = stringsContaining(expected);
       expect(hits.length).toBeGreaterThan(0);
+    });
+
+    it("the published checklist names the three description slots", () => {
+      // intro / lineup_focus / experience_focus must appear together in at
+      // least one published surface so an agent reading `--help` or `/dev`
+      // sees the new shape immediately. REQUIRED_DESCRIPTION_PARAGRAPHS keeps
+      // the body slot count tied to the constant.
+      expect(REQUIRED_DESCRIPTION_PARAGRAPHS).toBe(2);
+      expect(stringsContaining("intro").length).toBeGreaterThan(0);
+      expect(stringsContaining("lineup_focus").length).toBeGreaterThan(0);
+      expect(stringsContaining("experience_focus").length).toBeGreaterThan(0);
     });
   });
 

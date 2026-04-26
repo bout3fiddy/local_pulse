@@ -245,11 +245,15 @@ Options:
   --help                                  Show this help.
 
 Quality checklist (see \`localpulse drafts guide\` for the full charter):
-  - description: ≥60 chars and ≥10 words; concrete sentence, no title echo.
-  - description_paragraphs: at least 2 paragraphs, each 4–5 sentences. Body
-    copy is about the EVENT, not the performer's biography. No logistics
+  - description.intro: 1–2 sentences, ≥60 chars, ≥10 words. The hook.
+    Names the headliner, the venue space, and one concrete fact. No
+    title echo.
+  - description.lineup_focus: 1–4 sentences. Who is playing and why this
+    pairing matters tonight (headliner ↔ support).
+  - description.experience_focus: 1–4 sentences. What the night feels
+    like — room character, audience format, time arc. No logistics
     (doors/start/end) — those live in lineup_text. No inline separators
-    (·, |, –, —, •, /) — use sentences or newlines.
+    (·, |, –, —, •, /) — use sentences.
   - entities: only create one when there's a canonical link. Venues,
     venue rooms, absent actors, dead composers, and redundant band
     members do NOT get entities.
@@ -492,11 +496,11 @@ Event JSON shape (all required fields must be present):
     "venue_city": "Amsterdam",
     "event_type": "concert",
     "tags": ["dabke", "techno", "energetic"],
-    "description": "The dabketechno phenomenon returns to Melkweg.",
-    "description_paragraphs": [
-      "First body paragraph...",
-      "Second body paragraph..."
-    ],
+    "description": {
+      "intro": "Omar Souleyman returns to Melkweg with a full live band.",
+      "lineup_focus": "Souleyman tours the dabke catalogue with two longtime collaborators on percussion. The set leans into the keyboard-and-saz duo format. Expect mejwiz lines doubled by trance synths.",
+      "experience_focus": "The Max room runs hot for this one. Doors are at the front; the bar stays open through the set. Bring earplugs and a willingness to move."
+    },
     "performers": ["Omar Souleyman"],
     "lineup_text": "Featuring Omar Souleyman.",
     "ticketing_url": "https://example.com/tickets",
@@ -515,10 +519,11 @@ Event JSON shape (all required fields must be present):
     "is_postponed": false
   }
 
-Required fields: title, venue_name, event_datetime_ranges (>=1 row).
-Optional but rendered: description, description_paragraphs, tags, performers,
-lineup_text, pricing, embed_urls, ticketing_url, event_type, venue_city,
-status flags. Tags are free entry — backend lowercases, slugifies, and dedupes.
+Required fields: title, venue_name, event_datetime_ranges (>=1 row),
+description.intro, description.lineup_focus, description.experience_focus.
+Optional but rendered: tags, performers, lineup_text, pricing, embed_urls,
+ticketing_url, event_type, venue_city, status flags. Tags are free entry —
+backend lowercases, slugifies, and dedupes.
 
 Options:
   --dry-run                               Validate and audit locally; no upload.
@@ -529,11 +534,13 @@ Options:
   --help                                  Show this help.
 
 Quality checklist (see \`localpulse drafts guide\` for the full charter):
-  - description: ≥60 chars and ≥10 words; concrete sentence, no title echo.
-  - description_paragraphs: at least 2 paragraphs, each 4–5 sentences. Body
-    copy is about the EVENT, not the performer's biography. No logistics
-    (doors/start/end) — those live in lineup_text. No inline separators
-    (·, |, –, —, •, /) — use sentences or newlines.
+  - description.intro: 1–2 sentences, ≥60 chars, ≥10 words. The hook —
+    headliner + venue space + one concrete fact. No title echo.
+  - description.lineup_focus: 1–4 sentences. Who is playing and why this
+    pairing matters tonight.
+  - description.experience_focus: 1–4 sentences. What the night feels like —
+    room character, audience format, time arc. No logistics (doors/start/end)
+    — those live in lineup_text. No inline separators (·, |, –, —, •, /).
   - entities: only create one when there's a canonical link. Venues,
     venue rooms, absent actors, dead composers, and redundant band
     members do NOT get entities.

@@ -15,9 +15,9 @@ export const AUDIT_CHECKS: AuditCheck[] = [
   },
   {
     section: "Content",
-    required: "`description` AND `description_paragraphs[]` (both required)",
+    required: "`description.intro`, `description.lineup_focus`, `description.experience_focus` (all three required)",
     checks:
-      "`description` must be ≥60 chars and ≥10 words and must not echo `title` or a single performer name. `description_paragraphs` needs at least 2 paragraphs, each 4–5 sentences. Both fields are independently required for every publishable event — there is no fallback.",
+      "WP-02 (v0.13.0): the CLI input shape carries `description` as a nested block of three named slots. `description.intro` (1–2 sentences) is the hook for feed cards and SEO snippets — must be ≥60 chars and ≥10 words and must not echo `title` or a single performer name. `description.lineup_focus` (1–4 sentences) names who is playing and why the pairing matters tonight. `description.experience_focus` (1–4 sentences) names what the night feels like — room character, audience format, time arc. The wire payload sent to the backend stays flat (`description: string` + `description_paragraphs: [lineup_focus, experience_focus]`); the CLI maps the three slots to the wire shape internally. Sentence counts are enforced via `Intl.Segmenter` (built-in ICU sentence segmentation, locale-aware).",
   },
   {
     section: "Pricing",
@@ -84,7 +84,7 @@ export const PUBLISH_QUALITY_TIPS: string[] = [
   "Add venue_city — events without a city cannot be routed or discovered.",
   "Include pricing info — users expect to know the cost. Set {free: true} or {amount: 25, currency: 'EUR'}.",
   "Add at least one tag for discoverability.",
-  "Include a description or description_paragraphs — event pages need body text.",
+  "Populate all three description slots — `intro` (1–2 sentences), `lineup_focus` (1–4 sentences), `experience_focus` (1–4 sentences). Event pages need body text in every slot.",
   "For paid events, always include a ticketing_url.",
 ];
 

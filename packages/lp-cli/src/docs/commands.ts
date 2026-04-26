@@ -96,8 +96,9 @@ export const EVENTS_PUBLISH_COMMAND: Command = {
   mediaTypesRef: true,
   charterRef: true,
   checklist: [
-    "description: 1–2 sentence hook, not a copy of paragraph[0].",
-    "description_paragraphs: at least 2 paragraphs, each 4–5 sentences. Event copy is about the EVENT, not the performer's biography. No logistics (doors/start/end) — those live in lineup_text. No inline separators (·, |, –, —, •, /) — use sentences or newlines.",
+    "description.intro: 1–2 sentences. The hook — names the headliner, the venue space, and one concrete fact (album, year, scene moment).",
+    "description.lineup_focus: 1–4 sentences. Who is playing and why this pairing matters tonight (headliner ↔ support).",
+    "description.experience_focus: 1–4 sentences. What the night feels like — room character, audience format, time arc (doors → acts → close). No logistics dump (doors/start/end are in event_datetime_ranges; programme detail in lineup_text). No inline separators (·, |, –, —, •, /) — use sentences.",
     "entities: only create one when there's a canonical link. Venues, venue rooms, absent actors, dead composers, and redundant band members do NOT get entities.",
     `embed_urls: music events carry exactly ONE ${MUSIC_PROVIDERS_SLASHED} link — the headliner's. Never invent URLs — omit if uncertain.`,
     "ticketing_url: the real buy flow, not the event detail page.",
@@ -225,8 +226,9 @@ export const DRAFTS_CREATE_COMMAND: Command = {
   mediaTypesRef: true,
   charterRef: true,
   checklist: [
-    "description: 1–2 sentence hook, not a copy of paragraph[0].",
-    "description_paragraphs: at least 2 paragraphs, each 4–5 sentences. Event copy is about the EVENT, not the performer's biography. No logistics (doors/start/end) — those live in lineup_text. No inline separators (·, |, –, —, •, /) — use sentences or newlines.",
+    "description.intro: 1–2 sentences. The hook — names the headliner, the venue space, and one concrete fact (album, year, scene moment).",
+    "description.lineup_focus: 1–4 sentences. Who is playing and why this pairing matters tonight (headliner ↔ support).",
+    "description.experience_focus: 1–4 sentences. What the night feels like — room character, audience format, time arc (doors → acts → close). No logistics dump (doors/start/end are in event_datetime_ranges; programme detail in lineup_text). No inline separators (·, |, –, —, •, /) — use sentences.",
     "entities: only create one when there's a canonical link. Venues, venue rooms, absent actors, dead composers, and redundant band members do NOT get entities.",
     `embed_urls: music events carry exactly ONE ${MUSIC_PROVIDERS_SLASHED} link — the headliner's. Never invent URLs — omit if uncertain.`,
     "ticketing_url: the real buy flow, not the event detail page.",

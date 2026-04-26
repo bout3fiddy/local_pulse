@@ -23,7 +23,12 @@ import {
   type PosterAuditResult,
   type ResolvedPosterFile,
 } from "../lib/audit";
-import { readEventDraftDataFile, validateEventDraftData, type EventDraftData } from "@localpulse/api-contracts";
+import { validateEventDraftData, type EventDraftData } from "@localpulse/api-contracts";
+import {
+  readEventInputFile,
+  validateEventInput,
+} from "../lib/schema/event-input";
+import { mapInputToWire } from "../lib/wire/event-input-to-wire";
 import {
   createEventDraft,
   deleteDraft,
@@ -210,21 +215,34 @@ export async function runCreateAndUpload(
   const jsonOutput = hasOption(parsed, "json");
   const dryRun = hasOption(parsed, "dry-run");
 
-  // Schema validation
-  const rawPayload = await readEventDraftDataFile(eventJsonPath);
-  const validation = validateEventDraftData(rawPayload);
-
-  if (!validation.ok) {
+  // Two-stage validation: the input schema enforces the three-slot
+  // description shape (parse-time slot+sentence caps); the wire schema
+  // re-runs after mapping so its `superRefine` cross-field rules fire
+  // (cancel/sold-out/postpone exclusivity), which the input schema's
+  // `.omit().extend()` chain does not inherit.
+  const rawPayload = await readEventInputFile(eventJsonPath);
+  const inputValidation = validateEventInput(rawPayload);
+  if (!inputValidation.ok) {
     emitSchemaInvalid({
       file: eventJsonPath,
-      findings: validation.findings,
+      findings: inputValidation.findings,
       jsonOutput,
       extra: { valid: false },
     });
     return null;
   }
 
-  const eventData = validation.data!;
+  const eventData: EventDraftData = mapInputToWire(inputValidation.data!);
+  const wireValidation = validateEventDraftData(eventData);
+  if (!wireValidation.ok) {
+    emitSchemaInvalid({
+      file: eventJsonPath,
+      findings: wireValidation.findings,
+      jsonOutput,
+      extra: { valid: false },
+    });
+    return null;
+  }
   const apiUrl = env.api_url;
 
   // Resolve every poster path once — reading bytes + sha256 — so the

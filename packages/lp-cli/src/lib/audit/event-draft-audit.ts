@@ -27,6 +27,7 @@ import {
 
 import { probeEmbedUrlLiveness } from "./embed-url-liveness";
 import { detectNonEnglish } from "./language-detection";
+import { sentenceCount } from "../schema/sentences";
 
 const MUSIC_PROVIDERS_COMMA = describeProviders({
   filter: (p) => p.category === "music",
@@ -74,10 +75,21 @@ const PLACEHOLDER_PATTERNS = /^(test|tbd|untitled|placeholder|todo|xxx|asdf|temp
 
 export const MIN_DESCRIPTION_CHARS = 60;
 export const MIN_DESCRIPTION_WORDS = 10;
-export const MIN_DESCRIPTION_PARAGRAPHS = 2;
-export const MIN_PARAGRAPH_SENTENCES = 4;
-export const MAX_PARAGRAPH_SENTENCES = 5;
 export const MIN_TAGS_COUNT = 3;
+
+// Three-slot description shape (`description.intro` + two body slots).
+// Schema enforces the same caps at parse time; audit re-runs them so
+// `drafts edit --set description_paragraphs=[…]` (which bypasses the
+// input schema) cannot escape the contract.
+export const INTRO_MIN_SENTENCES = 1;
+export const INTRO_MAX_SENTENCES = 2;
+export const BODY_MIN_SENTENCES = 1;
+export const BODY_MAX_SENTENCES = 4;
+export const REQUIRED_DESCRIPTION_PARAGRAPHS = 2;
+const BODY_SLOT_NAMES = [
+  "description.lineup_focus",
+  "description.experience_focus",
+] as const;
 
 export const BANNED_LINEUP_PLACEHOLDERS = [
   "tba",
@@ -103,7 +115,7 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditPricing(data),
     ...auditLineup(data),
     ...auditEntities(data),
-    ...auditParagraphShape(data),
+    ...auditDescriptionBodyShape(data),
     ...auditLanguage(data),
     ...auditDescriptionDuplication(data),
     ...auditLogisticsDuplication(data),
@@ -126,7 +138,6 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     // participant-entity invariant from `is_music_event`, and enforce
     // music-evidence consistency in entity links + prose URLs.
     ...auditDescriptionSubstance(data),
-    ...auditDescriptionParagraphsRequired(data),
     ...auditLineupPlaceholders(data),
     ...auditLineupTemplateEcho(data),
     ...auditTagSubstance(data),
@@ -333,25 +344,41 @@ function auditDiscoverability(data: EventDraftData): AuditFinding[] {
 function auditContent(data: EventDraftData): AuditFinding[] {
   const findings: AuditFinding[] = [];
   const hasDescription = !!data.description?.trim();
-  const hasParagraphs =
-    !!data.description_paragraphs?.length &&
-    data.description_paragraphs.some((p) => p.trim().length > 0);
+  const populated = (data.description_paragraphs ?? []).filter(
+    (p) => p.trim().length > 0,
+  );
 
   if (!hasDescription) {
     findings.push(
       finding(
         "description",
-        "No `description` hook provided.",
-        "Add a `description` — a 1–2 sentence hook for feed cards and SEO snippets. Both `description` and `description_paragraphs[]` are required for every publishable event. Run `localpulse drafts guide --section description`.",
+        "No `description.intro` hook provided.",
+        `\`description.intro\` is the feed-card hook and SEO snippet (1–${INTRO_MAX_SENTENCES} sentences). All three description slots — \`intro\`, \`lineup_focus\`, \`experience_focus\` — are required. Run \`localpulse drafts guide --section description\`.`,
       ),
     );
   }
-  if (!hasParagraphs) {
+  // Treat each empty paragraph slot independently so an agent sees which
+  // body slot is missing — not a single generic finding for both.
+  for (const [index, slot] of BODY_SLOT_NAMES.entries()) {
+    const paragraph = data.description_paragraphs?.[index]?.trim() ?? "";
+    if (paragraph.length === 0) {
+      findings.push(
+        finding(
+          `description_paragraphs[${index}]`,
+          `\`${slot}\` is empty.`,
+          `\`${slot}\` is required (≤${BODY_MAX_SENTENCES} sentences). All three description slots — \`intro\`, \`lineup_focus\`, \`experience_focus\` — must be populated. Run \`localpulse drafts guide --section description\`.`,
+        ),
+      );
+    }
+  }
+  if (populated.length > REQUIRED_DESCRIPTION_PARAGRAPHS) {
+    // `--set description_paragraphs=[a,b,c]` (or worse) bypasses the
+    // schema and ships extra body slots the renderer doesn't model.
     findings.push(
       finding(
         "description_paragraphs",
-        "No `description_paragraphs[]` body provided.",
-        "Add at least two body paragraphs that expand on the hook. Both `description` and `description_paragraphs[]` are required for every publishable event. Run `localpulse drafts guide --section paragraphs`.",
+        `description_paragraphs has ${populated.length} non-empty entries (required: exactly ${REQUIRED_DESCRIPTION_PARAGRAPHS} — \`lineup_focus\` and \`experience_focus\`).`,
+        `The CLI input shape carries exactly two body slots: \`description.lineup_focus\` and \`description.experience_focus\`. Run \`localpulse drafts guide --section description\`.`,
       ),
     );
   }
@@ -598,27 +625,32 @@ function characterOverlap(a: string, b: string): number {
   return prefix / shorter.length;
 }
 
-function auditParagraphShape(data: EventDraftData): AuditFinding[] {
+// Per-slot sentence-count enforcement on the body slots. Re-runs the
+// schema's parse-time check so `drafts edit --set description_paragraphs=…`
+// (which bypasses the input schema) cannot ship a paragraph longer
+// than the structural cap.
+function auditDescriptionBodyShape(data: EventDraftData): AuditFinding[] {
   const paragraphs = data.description_paragraphs ?? [];
   const findings: AuditFinding[] = [];
   for (const [index, paragraph] of paragraphs.entries()) {
     if (!paragraph.trim()) continue;
-    const sentences = countTerminalPunctuation(paragraph);
-    if (sentences < MIN_PARAGRAPH_SENTENCES) {
+    const sentences = sentenceCount(paragraph);
+    const slot = BODY_SLOT_NAMES[index] ?? `description_paragraphs[${index}]`;
+    if (sentences < BODY_MIN_SENTENCES) {
       findings.push(
         finding(
           `description_paragraphs[${index}]`,
-          `Paragraph has ${sentences} sentence${sentences === 1 ? "" : "s"} (min ${MIN_PARAGRAPH_SENTENCES}).`,
-          `Each paragraph must be ${MIN_PARAGRAPH_SENTENCES}–${MAX_PARAGRAPH_SENTENCES} sentences. Develop the paragraph or merge it with another. Run \`localpulse drafts guide --section paragraphs\`.`,
+          `\`${slot}\` has ${sentences} sentence${sentences === 1 ? "" : "s"} (min ${BODY_MIN_SENTENCES}).`,
+          `\`${slot}\` must be ${BODY_MIN_SENTENCES}–${BODY_MAX_SENTENCES} sentences. Run \`localpulse drafts guide --section description\`.`,
         ),
       );
     }
-    if (sentences > MAX_PARAGRAPH_SENTENCES) {
+    if (sentences > BODY_MAX_SENTENCES) {
       findings.push(
         finding(
           `description_paragraphs[${index}]`,
-          `Paragraph has ${sentences} sentences (max ${MAX_PARAGRAPH_SENTENCES}).`,
-          `Each paragraph must be ${MIN_PARAGRAPH_SENTENCES}–${MAX_PARAGRAPH_SENTENCES} sentences. Split this paragraph at the natural topic break. Run \`localpulse drafts guide --section paragraphs\`.`,
+          `\`${slot}\` has ${sentences} sentences (max ${BODY_MAX_SENTENCES}).`,
+          `\`${slot}\` must be ${BODY_MIN_SENTENCES}–${BODY_MAX_SENTENCES} sentences. Split at the natural topic break or condense. Run \`localpulse drafts guide --section description\`.`,
         ),
       );
     }
@@ -1056,6 +1088,9 @@ function auditEntityMusicLinkCoverage(data: EventDraftData): AuditFinding[] {
 // location/language/event taxonomy.
 // ---------------------------------------------------------------------------
 
+// Per-slot substance audit on the intro (`description.intro`, mapped
+// to wire `description`). Findings cite the slot name so the agent
+// touches the input field, not the wire path.
 function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
   const description = data.description?.trim();
   // Missing/empty is already flagged by `auditContent`. Skip here so a
@@ -1071,8 +1106,8 @@ function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
     findings.push(
       finding(
         "description",
-        `\`description\` is ${chars} character${chars === 1 ? "" : "s"} (min ${MIN_DESCRIPTION_CHARS}).`,
-        `\`description\` is the feed-card hook and SEO snippet — it must be substantive. Aim for one full sentence (≥${MIN_DESCRIPTION_CHARS} chars, ≥${MIN_DESCRIPTION_WORDS} words). Run \`localpulse drafts guide --section description\`.`,
+        `\`description.intro\` is ${chars} character${chars === 1 ? "" : "s"} (min ${MIN_DESCRIPTION_CHARS}).`,
+        `\`description.intro\` is the feed-card hook and SEO snippet — it must be substantive. Aim for one full sentence (≥${MIN_DESCRIPTION_CHARS} chars, ≥${MIN_DESCRIPTION_WORDS} words). Run \`localpulse drafts guide --section description\`.`,
       ),
     );
   }
@@ -1080,8 +1115,8 @@ function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
     findings.push(
       finding(
         "description",
-        `\`description\` has ${words} word${words === 1 ? "" : "s"} (min ${MIN_DESCRIPTION_WORDS}).`,
-        `\`description\` must be a full sentence, not a headline. Add concrete detail (programme, performer, room, lineage). Run \`localpulse drafts guide --section description\`.`,
+        `\`description.intro\` has ${words} word${words === 1 ? "" : "s"} (min ${MIN_DESCRIPTION_WORDS}).`,
+        `\`description.intro\` must be a full sentence, not a headline. Add concrete detail (programme, performer, room, lineage). Run \`localpulse drafts guide --section description\`.`,
       ),
     );
   }
@@ -1093,7 +1128,7 @@ function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
       findings.push(
         finding(
           "description",
-          `\`description\` echoes the title ("${title}") at ${(overlap * 100).toFixed(0)}% overlap with only ${words} words.`,
+          `\`description.intro\` echoes the title ("${title}") at ${(overlap * 100).toFixed(0)}% overlap with only ${words} words.`,
           "The hook must add information beyond the title. Describe what happens, not the title again. Run `localpulse drafts guide --section description`.",
         ),
       );
@@ -1107,7 +1142,7 @@ function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
       findings.push(
         finding(
           "description",
-          `\`description\` is just the performer name ("${performers[0]}").`,
+          `\`description.intro\` is just the performer name ("${performers[0]}").`,
           "A name is not a description. Replace with a sentence about the event itself (set, programme, room, lineage). Run `localpulse drafts guide --section description`.",
         ),
       );
@@ -1115,23 +1150,6 @@ function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
   }
 
   return findings;
-}
-
-function auditDescriptionParagraphsRequired(data: EventDraftData): AuditFinding[] {
-  const paragraphs = (data.description_paragraphs ?? []).filter(
-    (p) => p.trim().length > 0,
-  );
-  // Missing entirely is already flagged by `auditContent`. Skip here so a
-  // missing-paragraphs draft doesn't pile two findings at the same field.
-  if (paragraphs.length === 0) return [];
-  if (paragraphs.length >= MIN_DESCRIPTION_PARAGRAPHS) return [];
-  return [
-    finding(
-      "description_paragraphs",
-      `Only ${paragraphs.length} paragraph (min ${MIN_DESCRIPTION_PARAGRAPHS}).`,
-      `Every publishable event needs at least ${MIN_DESCRIPTION_PARAGRAPHS} body paragraphs. Add a second angle (programme, room, lineage, experience). Run \`localpulse drafts guide --section paragraphs\`.`,
-    ),
-  ];
 }
 
 function isBannedLineupPlaceholder(value: string): boolean {

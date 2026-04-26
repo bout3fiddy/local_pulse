@@ -95,117 +95,149 @@ collaboration, origin city) over a long generic claim.
 
 ## paragraphs
 
-`description_paragraphs` is body copy, not a dumping ground.
+`description.lineup_focus` and `description.experience_focus` are the two
+body slots that follow the `intro` hook. Together they make the body of
+the event page. Each has a designated role; both are required.
 
-- **At least 2 paragraphs are required.** Every publishable event
-  needs both `description` (the hook) and `description_paragraphs[]`
-  (the body). One paragraph blocks publish — find a second angle
-  (programme, context, lineage, experience) and write it.
-- **Each paragraph must be 4–5 sentences.** That's the only length
-  contract — no word or character caps apply, because they would
-  conflict with substantive 4–5 sentence paragraphs.
-- One idea per paragraph. Each paragraph earns its place by adding
-  information that is not already in `description` or in another
-  paragraph.
-- Open each paragraph with a concrete hook — not a tagline, not a
+- **Both body slots are required.** `lineup_focus` and
+  `experience_focus` are populated for every publishable event. The
+  CLI rejects a draft that omits either slot.
+- **Each body slot is 1–4 sentences.** Short and sweet, not too
+  prosey. Sentence count is enforced structurally via
+  `Intl.Segmenter` at parse time; a 5-sentence slot blocks the draft
+  before it reaches the audit.
+- **One angle per slot.** `lineup_focus` answers *who is playing and
+  why this pairing matters tonight*. `experience_focus` answers
+  *what the night feels like* — room character, audience format,
+  time arc. Do not blur them.
+- Open each slot with a concrete sentence — not a tagline, not a
   subtitle fragment, not a logistics line.
-- Never put logistics ("Doors 19:30, start 20:30, end 22:15") in
-  `description_paragraphs`. That belongs in `event_datetime_ranges`
-  and `lineup_text`. Structural data appears once.
-- If the source page has more than 10 paragraphs, merge and condense
-  the tail. Compress, don't drop.
+- Never put logistics ("Doors 19:30, start 20:30, end 22:15") in a
+  body slot. That belongs in `event_datetime_ranges` and
+  `lineup_text`. Structural data appears once.
 - Drop venue boilerplate (discount-card clauses, favourites toasts,
   login nudges). Keep the voice of the event, not the venue CMS.
 - **No inline separator characters** in prose: no middle-dot (`·`),
   pipe (`|`), en-dash (`–`), em-dash (`—`), bullet (`•`), or slash
   (` / ` as list separator). Use sentences.
-- **No banned placeholders** anywhere in body copy. A paragraph that
-  is just `TBA`, `TBC`, `Coming soon`, `More info soon`, `Lineup
-  TBA`, or any other entry from the lineup placeholder list blocks
-  publish. If you don't have the body yet, omit the field rather
-  than filling it with a stub.
+- **No banned placeholders** anywhere in body copy. A body slot
+  that is just `TBA`, `TBC`, `Coming soon`, `More info soon`,
+  `Lineup TBA`, or any other entry from the lineup placeholder list
+  blocks publish. If you don't have the body yet, the schema rejects
+  the draft — there is no "stub it out" option.
 
-**BAD — wall of text, 2 sentences but 242 characters:**
+**BAD — wall of text, two sentences in one slot:**
 
-> Sona Jobarteh is the first woman to become a professional kora
-> player from the West African griot dynasties. Her family carries
-> an unbroken line of kora masters, including her grandfather Amadu
-> Bansang Jobarteh and her cousin Toumani Diabaté.
+> **lineup_focus**: Sona Jobarteh is the first woman to become a
+> professional kora player from the West African griot dynasties.
+> Her family carries an unbroken line of kora masters, including
+> her grandfather Amadu Bansang Jobarteh and her cousin Toumani
+> Diabaté.
 
-**GOOD — two short paragraphs, each a scene:**
+**GOOD — both slots populated, each a scene:**
 
-> Sona Jobarteh plays her first Utrecht show at TivoliVredenburg.
-> The set draws on *Fasiya* (2011) and the 2024 touring band.
+> **lineup_focus**: Sona Jobarteh plays her first Utrecht show at
+> TivoliVredenburg. The set draws on *Fasiya* (2011) and the 2024
+> touring band. She is the first woman to work professionally in
+> the griot kora tradition.
 >
-> She is the first woman to work professionally in the griot kora
-> tradition — a lineage that includes her grandfather Amadu Bansang
-> Jobarteh and her cousin Toumani Diabaté.
+> **experience_focus**: Acoustic kora and vocals lead the
+> arrangement against a small rhythm section. The room is programmed
+> for attentive listening, not a club crowd. Tivoli's Grote zaal
+> fills early on weeknights — plan for the queue.
 
 ## description
 
-`description` is a hook, not a paragraph replica.
+A draft's `description` is a nested block of three named slots. The
+same three slots apply across every event type — concerts, club
+nights, talks, markets, exhibitions. Keep prose tight: short and
+sweet, not too prosey.
 
-- **Minimum: ≥60 characters AND ≥10 words.** Required on every
-  publishable event. A one-word hook ("Erykah Badu.") or a single
-  fragment blocks publish.
-- 1 to 2 sentences. Aim for roughly 250 characters.
-- **Must not echo the title.** A description that is the title plus
-  punctuation, or that overlaps the title at ≥80% of its tokens
-  while being shorter than 15 words, blocks publish — the hook
-  must add information beyond what the title already says.
-- **Must not equal a single performer name.** If `performers[]` has
-  exactly one entry and `description.toLowerCase()` equals that
-  name, the hook is just a label. Replace with a sentence about the
-  event itself.
-- Do not copy `description_paragraphs[0]` verbatim. The hook
-  compresses; the paragraphs expand.
-- This is what shows in feed cards and SEO snippets. Make it
-  concrete: who is performing, what kind of evening, one specific
-  detail.
+The CLI maps the three slots to the wire payload as
+`description = description.intro`,
+`description_paragraphs[0] = description.lineup_focus`, and
+`description_paragraphs[1] = description.experience_focus`. The
+mapping happens inside the CLI; the backend stores the flat shape.
 
-### Description paragraphs must add new information
+### intro
 
-`description_paragraphs` **are not a longer version of the hook.**
-If a paragraph's facts are already in `description`, delete the
-paragraph or rewrite it around something new. The hook compresses;
-paragraphs earn their space by expanding — programme, room, context,
-lineage, what the evening is like to sit through. If you cannot find
-a second angle that is not already in the hook, omit the paragraphs
-list and let the hook stand alone.
+Designation: the hook — what the user sees immediately on the feed
+card and in the SEO snippet.
+Length: 1–2 sentences. Aim for roughly 250 characters.
+Substance floor: ≥60 characters AND ≥10 words.
 
-**BAD — hook + "about" paragraph restating the same facts:**
+Contents: name the headliner (or event), the venue space, and one
+concrete fact (a song, album, year, festival, or scene moment that
+makes this date specific). Not a tagline; not a generic flourish — a
+fact.
 
-> **description**: American husband-and-wife duo Ordinary Elephant
-> play Club Nine on a rescheduled Roots-programma date, drawing from
+- **Must not echo the title.** A hook that overlaps the title at
+  ≥80% of its tokens while shorter than 15 words blocks publish.
+- **Must not equal a single performer name.** "Erykah Badu." is a
+  label, not a hook.
+- Do not copy `lineup_focus` verbatim. The hook compresses; the
+  body slots expand.
+
+### lineup_focus
+
+Designation: who is playing and why this pairing matters tonight.
+Length: 1–4 sentences (enforced via `Intl.Segmenter`).
+
+Contents: name performers, say what is notable about them right now
+(recent album, return tour, scene moment), and explain the
+headliner ↔ support relationship if there is one.
+
+### experience_focus
+
+Designation: what the night feels like.
+Length: 1–4 sentences (enforced via `Intl.Segmenter`).
+
+Contents: room or space character (size, feel, single-room or
+multi-room flow), audience format (seated vs standing, age policy),
+and the time arc (doors, openers, primary acts, close). Do not list
+exact times — those belong in `event_datetime_ranges` and
+`lineup_text`.
+
+### All three slots earn their place
+
+The body slots **are not a longer version of the hook.** If a
+slot's facts are already in `intro`, rewrite the slot around
+something new. The hook compresses; the body slots expand —
+programme, room, context, lineage, what the evening is like to sit
+through.
+
+**BAD — intro restated in lineup_focus:**
+
+> **intro**: American husband-and-wife duo Ordinary Elephant play
+> Club Nine on a rescheduled Roots-programma date, drawing from
 > their self-titled 2024 third album of banjo, guitar, mandolin and
 > tightly braided vocals.
 >
-> **description_paragraphs[0]**: Ordinary Elephant, the duo of Peter
-> and Crystal Dalmore, draw from their self-titled 2024 third album.
-> Fourteen short songs built around banjo, guitar, mandolin and two
-> voices that lock together. The husband-and-wife pair work in the
-> lineage of Gillian Welch and David Rawlings.
+> **lineup_focus**: Ordinary Elephant, the duo of Peter and Crystal
+> Dalmore, draw from their self-titled 2024 third album. Fourteen
+> short songs built around banjo, guitar, mandolin and two voices
+> that lock together.
 
 The second block repeats "husband-and-wife duo", "2024 third album",
 "banjo, guitar, mandolin" — everything the hook already carries. The
 reader reads the same sentence twice.
 
-**GOOD — hook carries identity, paragraphs expand around it:**
+**GOOD — intro carries identity, body slots expand around it:**
 
-> **description**: Ordinary Elephant play Club Nine on a rescheduled
+> **intro**: Ordinary Elephant play Club Nine on a rescheduled
 > Roots-programma date, touring their 2024 self-titled third album.
 >
-> **description_paragraphs[0]**: The record collects fourteen short
-> songs with tight two-voice harmony, written in the Gillian Welch
-> and David Rawlings lineage — narrative lyrics, sparse instrumental
-> beds, hymnlike pacing.
+> **lineup_focus**: The record collects fourteen short songs with
+> tight two-voice harmony, written in the Gillian Welch and David
+> Rawlings lineage — narrative lyrics, sparse instrumental beds,
+> hymnlike pacing.
 >
-> **description_paragraphs[1]**: The Utrecht date is the rescheduled
-> 13 May 2026 show. Existing ticket holders were notified by email.
-> Seated, acoustic, no support act.
+> **experience_focus**: Seated, acoustic, no support act. The
+> Utrecht date is the rescheduled 13 May 2026 show. Existing ticket
+> holders were notified by email.
 
-Each paragraph in the GOOD version introduces something the hook
-does not: the sound of the record, the lineage context, the reschedule
+Each slot in the GOOD version introduces something the hook does
+not: the sound of the record, the lineage context, the reschedule
 mechanics and the experience shape.
 
 ## rhythm

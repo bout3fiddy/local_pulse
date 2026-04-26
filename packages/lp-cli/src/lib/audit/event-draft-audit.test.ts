@@ -144,7 +144,7 @@ describe("auditEventDraftData", () => {
   // for every publishable event. Empty paragraphs trip
   // `auditContent` on `description_paragraphs`; missing `description`
   // trips `auditContent` on `description`.
-  it("blocks when description is present but description_paragraphs is empty", () => {
+  it("blocks when description is present but body slots are empty", () => {
     const result = auditEventDraftData(payloadWith({
       description:
         "A genuinely substantive hook that hits the WP-05 length floor for description copy on the event page.",
@@ -153,8 +153,15 @@ describe("auditEventDraftData", () => {
     expect(
       result.findings.some(
         (f) =>
-          f.field === "description_paragraphs" &&
-          /No `description_paragraphs/.test(f.message),
+          f.field.startsWith("description_paragraphs[") &&
+          /lineup_focus.*empty/i.test(f.message),
+      ),
+    ).toBe(true);
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field.startsWith("description_paragraphs[") &&
+          /experience_focus.*empty/i.test(f.message),
       ),
     ).toBe(true);
   });
@@ -170,7 +177,7 @@ describe("auditEventDraftData", () => {
     expect(
       result.findings.some(
         (f) =>
-          f.field === "description" && /No `description` hook/.test(f.message),
+          f.field === "description" && /description\.intro.*hook/i.test(f.message),
       ),
     ).toBe(true);
   });
@@ -329,23 +336,23 @@ describe("auditEventDraftData", () => {
   });
 
   // Paragraph shape
-  // WP-05: paragraph contract is now the band 4 ≤ sentences ≤ 5.
-  it("flags paragraphs with more than 5 sentences", () => {
+  // WP-02: body-slot contract is now the band 1 ≤ sentences ≤ 4.
+  it("flags body slots with more than 4 sentences", () => {
     const longParagraph =
-      "One. Two. Three. Four sentences. Five sentences. Six sentences in a wall of text.";
+      "One. Two. Three. Four sentences. Five sentences in a wall of text.";
     const result = auditEventDraftData(payloadWith({
-      description_paragraphs: [longParagraph, longParagraph],
+      description_paragraphs: [longParagraph, "Just one sentence body."],
     }));
     expect(
       result.findings.some(
         (f) =>
           f.field === "description_paragraphs[0]" &&
-          /sentences \(max 5\)/.test(f.message),
+          /sentences \(max 4\)/.test(f.message),
       ),
     ).toBe(true);
   });
 
-  it("flags paragraphs with fewer than 4 sentences", () => {
+  it("does not flag short 2- or 3-sentence body slots (1–4 band)", () => {
     const result = auditEventDraftData(payloadWith({
       description_paragraphs: [
         "One idea here. Another sentence. A closing thought.",
@@ -353,19 +360,19 @@ describe("auditEventDraftData", () => {
       ],
     }));
     expect(
-      result.findings.some(
+      result.findings.filter(
         (f) =>
           f.field === "description_paragraphs[0]" &&
-          /sentence(s)? \(min 4\)/.test(f.message),
+          /sentence/.test(f.message),
       ),
-    ).toBe(true);
+    ).toHaveLength(0);
   });
 
-  it("does not flag paragraphs in the 4–5 sentence band", () => {
+  it("does not flag body slots in the 1–4 sentence band", () => {
     const result = auditEventDraftData(payloadWith({
       description_paragraphs: [
+        "Single concrete sentence body.",
         "One. Two. Three. Four.",
-        "Five. Six. Seven. Eight. Nine.",
       ],
     }));
     expect(
@@ -866,10 +873,9 @@ describe("auditEventDraftData", () => {
     ).toHaveLength(0);
   });
 
-  // WP-05: `auditDescriptionParagraphsRequired` requires ≥2 paragraphs
-  // for every event, regardless of `is_music_event` or whether the
-  // description hook is set. Replaces the older `auditThinParagraphs`.
-  it("blocks when description_paragraphs has only one entry", () => {
+  // WP-02: the audit enforces the structural shape of the wire payload —
+  // exactly two body slots, one per of `lineup_focus` / `experience_focus`.
+  it("flags `experience_focus` empty when only one body paragraph is provided", () => {
     const result = auditEventDraftData(payloadWith({
       description: "Syrian dabke returns to Melkweg with a full live band.",
       description_paragraphs: [
@@ -879,13 +885,13 @@ describe("auditEventDraftData", () => {
     expect(
       result.findings.some(
         (f) =>
-          f.field === "description_paragraphs" &&
-          /Only 1 paragraph \(min 2\)/.test(f.message),
+          f.field === "description_paragraphs[1]" &&
+          /experience_focus.*empty/i.test(f.message),
       ),
     ).toBe(true);
   });
 
-  it("blocks when paragraphs list is empty even with strong description", () => {
+  it("flags both body slots empty when description_paragraphs is missing", () => {
     const result = auditEventDraftData(payloadWith({
       description:
         "Syrian dabke returns to Melkweg, with a live band and a new programme of dance music drawn from the Damascus tradition.",
@@ -894,8 +900,15 @@ describe("auditEventDraftData", () => {
     expect(
       result.findings.some(
         (f) =>
-          f.field === "description_paragraphs" &&
-          /No `description_paragraphs/.test(f.message),
+          f.field === "description_paragraphs[0]" &&
+          /lineup_focus.*empty/i.test(f.message),
+      ),
+    ).toBe(true);
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[1]" &&
+          /experience_focus.*empty/i.test(f.message),
       ),
     ).toBe(true);
   });
@@ -1957,8 +1970,8 @@ describe("WP-05: auditDescriptionSubstance", () => {
   });
 });
 
-describe("WP-05: auditDescriptionParagraphsRequired + auditContent", () => {
-  it("blocks when description is missing even with strong paragraphs", () => {
+describe("WP-02: auditContent + per-slot description shape", () => {
+  it("blocks when description is missing even with strong body slots", () => {
     const result = auditEventDraftData(
       payloadWith({
         description: null,
@@ -1970,12 +1983,12 @@ describe("WP-05: auditDescriptionParagraphsRequired + auditContent", () => {
     );
     expect(
       result.findings.some(
-        (f) => f.field === "description" && /No `description` hook/.test(f.message),
+        (f) => f.field === "description" && /description\.intro.*hook/i.test(f.message),
       ),
     ).toBe(true);
   });
 
-  it("blocks when paragraphs is missing even with strong description", () => {
+  it("blocks when both body slots are empty even with strong description", () => {
     const result = auditEventDraftData(
       payloadWith({
         description:
@@ -1986,17 +1999,43 @@ describe("WP-05: auditDescriptionParagraphsRequired + auditContent", () => {
     expect(
       result.findings.some(
         (f) =>
-          f.field === "description_paragraphs" &&
-          /No `description_paragraphs/.test(f.message),
+          f.field === "description_paragraphs[0]" &&
+          /lineup_focus.*empty/i.test(f.message),
+      ),
+    ).toBe(true);
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[1]" &&
+          /experience_focus.*empty/i.test(f.message),
       ),
     ).toBe(true);
   });
 
-  it("blocks when only one paragraph exists (min 2)", () => {
+  it("flags `experience_focus` empty when only one body slot is filled", () => {
     const result = auditEventDraftData(
       payloadWith({
         description_paragraphs: [
-          "Single para. Two. Three. Four sentences.",
+          "Single body slot. Two. Three. Four sentences.",
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[1]" &&
+          /experience_focus.*empty/i.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags an over-populated `description_paragraphs` (more than 2 slots)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        description_paragraphs: [
+          "Slot one. Two sentences. Three sentences. Four sentences.",
+          "Slot two. Two sentences. Three sentences. Four sentences.",
+          "Slot three sneaks in via --set. Should not happen.",
         ],
       }),
     );
@@ -2004,7 +2043,7 @@ describe("WP-05: auditDescriptionParagraphsRequired + auditContent", () => {
       result.findings.some(
         (f) =>
           f.field === "description_paragraphs" &&
-          /Only 1 paragraph \(min 2\)/.test(f.message),
+          /3 non-empty entries.*exactly 2/.test(f.message),
       ),
     ).toBe(true);
   });

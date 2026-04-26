@@ -174,7 +174,7 @@ export type EventEntityDraft = EntityDraft;
 // `EventDraftDataSchema` wraps it in `.superRefine` for cross-field
 // contradiction checks; downstream callers that need shape introspection
 // (`.shape`, `.keyof`) reach into `EVENT_DRAFT_DATA_FIELDS` instead.
-const EventDraftDataObjectSchema = z
+export const EventDraftDataObjectSchema = z
   .object({
     title: z.string().min(1).max(MAX_TITLE_LENGTH),
     event_datetime_ranges: z.array(DateRangeSchema).max(MAX_DATETIME_RANGES).default([]),

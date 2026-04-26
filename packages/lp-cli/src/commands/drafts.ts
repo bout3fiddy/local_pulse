@@ -61,12 +61,16 @@ import {
 import {
   DraftInputSchema,
   EVENT_DRAFT_DATA_FIELDS,
-  readEventDraftDataFile,
   validateEventDraftData,
   type Draft,
   type DraftInput,
   type EventDraftData,
 } from "@localpulse/api-contracts";
+import {
+  readEventInputFile,
+  validateEventInput,
+} from "../lib/schema/event-input";
+import { mapInputToWire } from "../lib/wire/event-input-to-wire";
 import {
   buildAuditSummary,
   runCreateAndUpload,
@@ -422,7 +426,7 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
 
   let rawPayload: unknown;
   try {
-    rawPayload = await readEventDraftDataFile(path);
+    rawPayload = await readEventInputFile(path);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const next_action: DraftsLintNextAction = {
@@ -447,17 +451,30 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     return;
   }
 
-  const validation = validateEventDraftData(rawPayload);
-  if (!validation.ok) {
+  // Lint runs the WP-02 three-slot input schema first (slot shape +
+  // sentence caps) and then the wire-shape audit on the mapped payload.
+  // Either layer can surface findings; both pass through the same
+  // `schema_invalid` / audit envelopes.
+  const inputValidation = validateEventInput(rawPayload);
+  if (!inputValidation.ok) {
     emitSchemaInvalid({
       file: path,
-      findings: validation.findings,
+      findings: inputValidation.findings,
       jsonOutput,
     });
     return;
   }
 
-  const eventData = validation.data!;
+  const eventData = mapInputToWire(inputValidation.data!);
+  const wireValidation = validateEventDraftData(eventData);
+  if (!wireValidation.ok) {
+    emitSchemaInvalid({
+      file: path,
+      findings: wireValidation.findings,
+      jsonOutput,
+    });
+    return;
+  }
   const baseAudit = auditEventDraftData(eventData);
   const checkLinks = hasOption(parsed, "check-links");
   const livenessAudit = checkLinks

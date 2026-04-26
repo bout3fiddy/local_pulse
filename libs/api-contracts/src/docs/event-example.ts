@@ -4,6 +4,13 @@
  * `/.well-known/localpulse/event-example.json` so an agent can copy a
  * known-good starting point before fetching the JSON Schema.
  *
+ * **Wire shape, not CLI input shape.** The endpoint documents the JSON
+ * the backend persists. Agents driving the CLI write the three-slot
+ * `description: {intro, lineup_focus, experience_focus}` block — see
+ * `localpulse drafts guide --section description` for that shape and
+ * the per-slot sentence caps. The CLI maps the slots back to the wire
+ * shape (this file's shape) at the request boundary.
+ *
  * `event_datetime_ranges` is generated relative to `now` so the example
  * never rots into "all past" and gets rejected by the audit gate. Update
  * the rest of this fixture whenever a required field is added to the
@@ -60,8 +67,8 @@ export function buildEventExample(now: Date = new Date()) {
     description:
       "Sona Jobarteh brings her band and her debut record into Utrecht's main hall for an attentive sit-down evening.",
     description_paragraphs: [
-      "She is the first woman to work professionally in the griot kora tradition, a lineage that includes her grandfather Amadu Bansang Jobarteh. The evening leans on Mandinka song forms that shape her writing. Set lists pull from Fasiya alongside unreleased material she has been touring through the year. The arrangements stay close to a kora-and-voice core, with percussion and bass tucked in support rather than upfront.",
-      "Acoustic kora and vocals lead the arrangement against a small rhythm section. The room is programmed for attentive listening, not a club crowd. Material from the studio catalogue meets newer pieces written specifically for live presentation. Tivoli's Grote zaal fills early on weeknights, so plan for the queue.",
+      "She is the first woman to work professionally in the griot kora tradition, a lineage that includes her grandfather Amadu Bansang Jobarteh. The evening leans on Mandinka song forms that shape her writing. Set lists pull from Fasiya alongside unreleased material from the 2024 tour.",
+      "Acoustic kora and vocals lead against a small rhythm section. The room is programmed for attentive listening, not a club crowd. Tivoli's Grote zaal fills early on weeknights, so plan for the queue.",
     ],
     performers: ["Sona Jobarteh"],
     lineup_text: "Solo headline set, ~90 minutes, no opener.",

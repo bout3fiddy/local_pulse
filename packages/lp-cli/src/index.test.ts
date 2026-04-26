@@ -34,16 +34,19 @@ function runCliWithEnv(
   };
 }
 
+// Wire shape — matches `EventDraftData` after CLI mapping. Used by the
+// direct `validateEventDraftData(...)` tests below that exercise the
+// wire-shape Zod validator. CLI flow tests (`writeEventJson`) take
+// `VALID_EVENT_INPUT` instead, since `drafts create / lint / events
+// publish` parse the three-slot input shape.
 const VALID_EVENT_PAYLOAD = {
   title: "Omar Souleyman",
   venue_name: "Melkweg",
   venue_city: "Amsterdam",
   event_type: "concert",
   tags: ["dabke", "techno", "energetic"],
-  // WP-05: ≥60 chars, ≥10 words, no title echo.
   description:
     "The Syrian dabke phenomenon returns to Amsterdam with a live band and a new programme of Damascus-via-diaspora dance music.",
-  // WP-05: each paragraph 4–5 sentences, ≥2 paragraphs total.
   description_paragraphs: [
     "Souleyman first toured Western audiences after a compilation lifted his cassette catalogue out of Hasakah weddings. The set leans into the keyboard-and-saz duo format that drove his early international releases. Expect mejwiz lines doubled by trance synths, dabke breakdowns, and the kind of percussive lock that asks the room to keep up. The pacing is built for sweat, not contemplation.",
     "The new live band carries an Amsterdam string quartet adapting the call-and-response sections, plus two longtime collaborators on percussion. Set times run roughly seventy minutes with a short interlude. Doors are at the front of the Melkweg Max room, with the bar staying open through the set. Bring earplugs and a willingness to move.",
@@ -72,12 +75,27 @@ const VALID_EVENT_PAYLOAD = {
   is_cancelled: false,
   is_sold_out: false,
   is_postponed: false,
-  // Music classification is opt-in; without this, the `embed_urls` above
-  // would trip `ruleMusicNonMusicWithEmbeds`.
   is_music_event: true,
   event_datetime_ranges: [
     { start: "2027-05-21T20:00:00+02:00", stop: "2027-05-21T23:00:00+02:00" },
   ],
+};
+
+// CLI input shape: nested `description` block. This is what `drafts
+// create / lint / events publish` parse from `event.json`. The wire
+// shape derived via `mapInputToWire` matches `VALID_EVENT_PAYLOAD`.
+const {
+  description: VALID_INTRO,
+  description_paragraphs: VALID_BODIES,
+  ...VALID_EVENT_REST
+} = VALID_EVENT_PAYLOAD;
+const VALID_EVENT_INPUT = {
+  ...VALID_EVENT_REST,
+  description: {
+    intro: VALID_INTRO,
+    lineup_focus: VALID_BODIES[0],
+    experience_focus: VALID_BODIES[1],
+  },
 };
 
 async function writeEventJson(payload: unknown): Promise<string> {
@@ -86,10 +104,18 @@ async function writeEventJson(payload: unknown): Promise<string> {
   return file;
 }
 
+// Schema-valid input shape, but missing fields the audit flags
+// (no tags, no entities, no embeds, no pricing). Used by tests that
+// exercise the audit gate — must parse the input schema first.
 const MINIMAL_EVENT_PAYLOAD = {
   title: "Omar Souleyman",
   venue_name: "Melkweg",
-  // Music event so the missing embed/lineup signals trip the audit.
+  description: {
+    intro:
+      "The Syrian dabke phenomenon returns to Amsterdam with a live band and a brand-new programme of dance music.",
+    lineup_focus: "Souleyman tours the dabke catalogue with a small percussion section.",
+    experience_focus: "The Max room runs hot. Doors at the front; bar open through the set.",
+  },
   is_music_event: true,
   event_datetime_ranges: [{ start: "2027-06-01T20:00:00+02:00" }],
 };
@@ -160,7 +186,7 @@ describe("localpulse", () => {
   });
 
   it("dry-runs a valid event JSON via publish", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli("events", "publish", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Dry run passed");
@@ -169,7 +195,7 @@ describe("localpulse", () => {
   });
 
   it("outputs structured dry-run JSON for publish", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli(
       "events",
       "publish",
@@ -303,7 +329,7 @@ describe("localpulse", () => {
 
   for (const { label, command, flag, expected } of removedDismissFlagCases) {
     it(`${label} is rejected as a removed flag`, async () => {
-      const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+      const eventFile = await writeEventJson(VALID_EVENT_INPUT);
       const { exitCode, stderr } = runCli(
         ...command,
         eventFile,
@@ -323,7 +349,7 @@ describe("localpulse", () => {
   // come from the music-specific gates.
   it("music draft missing embed_urls blocks publish; flipping is_music_event:false clears the audit", async () => {
     const musicNoEmbed = {
-      ...VALID_EVENT_PAYLOAD,
+      ...VALID_EVENT_INPUT,
       embed_urls: [],
       entities: [],
       performers: [],
@@ -358,6 +384,35 @@ describe("localpulse", () => {
     expect(clearedEnv.dry_run).toBe(true);
     expect(clearedEnv.valid).toBe(true);
     expect(clearedEnv.audit.pass).toBe(true);
+  });
+
+  // Regression: WP-02's input-schema layer didn't inherit the wire
+  // schema's `superRefine` cross-field rules (cancel/sold-out/postpone
+  // exclusivity). Without the second `validateEventDraftData` pass in
+  // `_shared.ts`, a draft with `is_cancelled && is_sold_out` would
+  // silently publish.
+  it("drafts create rejects is_cancelled=true && is_sold_out=true at the wire-schema layer", async () => {
+    const contradiction = {
+      ...VALID_EVENT_INPUT,
+      is_cancelled: true,
+      is_sold_out: true,
+    };
+    const eventFile = await writeEventJson(contradiction);
+    const { exitCode, stdout } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(1);
+    const env = JSON.parse(stdout);
+    expect(env.status).toBe("failure");
+    expect(env.code).toBe("schema_invalid");
+    expect(
+      env.findings.some((f: { field: string }) => f.field === "is_sold_out"),
+    ).toBe(true);
   });
 
   // Regression: before the fix, non-blocking --json with audit findings
@@ -526,7 +581,7 @@ describe("localpulse", () => {
   });
 
   it("drafts create dry-run validates and shows audit warnings", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli("drafts", "create", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Dry run passed");
@@ -580,7 +635,7 @@ describe("localpulse", () => {
   // ---------------------------------------------------------------------------
 
   it("publish --json hard-blocks on a known-placeholder poster (poster_slop envelope)", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout, stderr } = runCli(
       "events",
       "publish",
@@ -610,7 +665,7 @@ describe("localpulse", () => {
   });
 
   it("publish --json on a 400×600 poster reports dimension_floor", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli(
       "events",
       "publish",
@@ -627,7 +682,7 @@ describe("localpulse", () => {
   });
 
   it("publish dry-run on a good poster does not block on poster content", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli(
       "events",
       "publish",
@@ -642,7 +697,7 @@ describe("localpulse", () => {
   });
 
   it("drafts create on a slop poster warns but does not block", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stderr } = runCli(
       "drafts",
       "create",
@@ -663,7 +718,7 @@ describe("localpulse", () => {
   // in JSON mode. The dry-run envelope now carries `poster_findings`
   // directly and gates `publishable` on them.
   it("drafts create --dry-run --json surfaces poster findings and false publishable", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout, stderr } = runCli(
       "drafts",
       "create",
@@ -685,7 +740,7 @@ describe("localpulse", () => {
   });
 
   it("drafts lint --poster surfaces poster findings offline", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli(
       "drafts",
       "lint",
@@ -727,7 +782,7 @@ describe("localpulse", () => {
   // spurious `session_reuse` finding that the equivalent
   // `events publish` retry would skip.
   it("drafts lint --poster threads eventHash so session_reuse skips on retry", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const validation = validateEventDraftData(VALID_EVENT_PAYLOAD);
     expect(validation.ok).toBe(true);
     const eventHash = computeEventHash(validation.data!);
@@ -772,7 +827,7 @@ describe("localpulse", () => {
   });
 
   it("drafts lint --poster still fires session_reuse when eventHash differs", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
 
     const posterPath = join(cwd, "test-fixtures/posters/good-poster.jpg");
     const posterBytes = await readFile(posterPath);
@@ -817,7 +872,7 @@ describe("localpulse", () => {
   // WP-05: `--reuse-poster` was removed. The flag is now in
   // `REMOVED_FLAGS` and a hard error explains there is no waiver.
   it("--reuse-poster is rejected as a removed flag (WP-05)", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stderr } = runCli(
       "events",
       "publish",
@@ -836,7 +891,7 @@ describe("localpulse", () => {
   // ---------------------------------------------------------------------------
 
   it("drafts lint on a clean payload reports no findings", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli("drafts", "lint", eventFile);
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Schema: valid");
@@ -894,7 +949,7 @@ describe("localpulse", () => {
   });
 
   it("drafts lint --json emits structured output", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli("drafts", "lint", eventFile, "--json");
     expect(exitCode).toBe(0);
     const parsed = JSON.parse(stdout);
