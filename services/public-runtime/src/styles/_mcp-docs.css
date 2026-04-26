@@ -430,6 +430,11 @@
     display: grid;
     gap: 1rem;
     min-width: 0;
+    /* Cap the implicit grid track at the container width. Without this,
+       the track sizes to max-content and a long token string in
+       .mcp-token-row__prefix forces the column wider than the modal,
+       defeating the row's flex/text-overflow:ellipsis layout. */
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .mcp-token-action-row {
