@@ -98,6 +98,10 @@ const REMOVED_FLAGS: ReadonlyMap<string, string> = new Map([
     "reuse-poster",
     "`--reuse-poster` has been removed. Poster reuse always blocks publish: a text reason is reward-hackable. Recurring residencies should crop, recolour, or re-shoot the master poster per occurrence.",
   ],
+  [
+    "check-links",
+    "`--check-links` has been removed. Embed-URL liveness probes (Spotify / SoundCloud / YouTube oEmbed; Bandcamp HEAD) now run unconditionally on every audit-running surface (`drafts create`, `drafts edit --set`, `drafts lint`, `events publish`). There is no opt-in or opt-out — the CLI is online-by-design.",
+  ],
 ]);
 
 function flagNamesFor(cmd: Command): ReadonlySet<string> {

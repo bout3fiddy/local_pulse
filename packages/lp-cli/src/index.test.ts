@@ -477,9 +477,12 @@ describe("localpulse", () => {
     expect(populated.bandcamp).toBe(false);
   });
 
-  // Regression: --check-links was a per-invocation opt-in for liveness
-  // probes. WP-03 dropped the flag; strict-flag parsing now rejects it.
-  it("drafts lint --check-links is rejected as unknown (flag removed in WP-03)", async () => {
+  // Regression: `--check-links` was a per-invocation opt-in for
+  // liveness probes; the flag is gone. Agents on stale v0.12.0 help
+  // text passing the flag get a specific migration message (not the
+  // generic "unknown flag" path), the same pattern other removed
+  // flags follow.
+  it("drafts lint --check-links surfaces the removal migration message", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stderr } = runCli(
       "drafts",
@@ -488,7 +491,8 @@ describe("localpulse", () => {
       "--check-links",
     );
     expect(exitCode).not.toBe(0);
-    expect(stderr).toMatch(/--check-links/);
+    expect(stderr).toContain("--check-links` has been removed");
+    expect(stderr).toContain("run unconditionally");
   });
 
   // Regression: WP-02's input-schema layer didn't inherit the wire
