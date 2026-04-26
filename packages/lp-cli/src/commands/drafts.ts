@@ -132,7 +132,19 @@ type DraftsLintNextAction =
     };
 
 type DraftsDeleteNextAction =
-  | { action: "ask_human"; reason: "id_unknown" | "usage" }
+  | {
+      action: "ask_human";
+      // `id_unknown` — the positional draft ID didn't match anything
+      //   the user owns (mainline 404 path).
+      // `usage`      — the operator passed an incompatible flag combo
+      //   (rejected before the wire by argv validation).
+      // `api_error`  — the server returned a non-auth, non-throttle 4xx
+      //   we don't have a self-healing recipe for (400 / 422 / etc.).
+      //   Bugbot-flagged: defaulting these to `id_unknown` would tell
+      //   the operator their draft doesn't exist when the actual fault
+      //   was a malformed request.
+      reason: "id_unknown" | "usage" | "api_error";
+    }
   | { action: "retry"; retry_after_seconds?: number }
   | { action: "fix_auth"; command: string }
   | { action: "skip"; reason: "already_absent" };
@@ -888,7 +900,11 @@ export function classifyDeleteError(err: CliApiError): {
   return {
     code: "api_error_other",
     exitCode: EXIT.general,
-    next_action: { action: "ask_human", reason: "id_unknown" },
+    // 400 / 422 / other generic 4xx — the request itself was rejected
+    // (malformed body, validation failure, …) and we don't have a
+    // self-healing recipe. Reach for an operator instead of claiming
+    // the draft ID is unknown.
+    next_action: { action: "ask_human", reason: "api_error" },
   };
 }
 

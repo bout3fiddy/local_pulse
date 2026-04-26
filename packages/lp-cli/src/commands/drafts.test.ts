@@ -250,12 +250,25 @@ describe("classifyDeleteError", () => {
     expect(next_action.action).toBe("retry");
   });
 
-  it("maps other 4xx to api_error_other + ask_human", () => {
+  it("maps other 4xx to api_error_other + ask_human(api_error)", () => {
     const { code, next_action } = classifyDeleteError(
       new CliApiError("bad request", { httpStatus: 400 }),
     );
     expect(code).toBe("api_error_other");
     expect(next_action.action).toBe("ask_human");
+    // Regression (Bugbot, low severity): the catch-all branch used to
+    // default `reason: "id_unknown"` for every non-401/403/429/5xx,
+    // including 400 / 422. That misled operators into chasing a
+    // missing draft ID when the actual fault was a malformed request.
+    expect((next_action as { reason?: string }).reason).toBe("api_error");
+  });
+
+  it("maps 422 (validation failure) to api_error_other + ask_human(api_error)", () => {
+    const { code, next_action } = classifyDeleteError(
+      new CliApiError("validation failed", { httpStatus: 422 }),
+    );
+    expect(code).toBe("api_error_other");
+    expect((next_action as { reason?: string }).reason).toBe("api_error");
   });
 });
 
