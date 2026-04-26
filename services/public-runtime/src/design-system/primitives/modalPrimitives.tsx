@@ -20,7 +20,7 @@ export function buildModalSurfaceClass(options: {
   const sheetClass = options.mobileSheet ? ' modal-content--sheet' : '';
   const base = `${MODAL_SURFACE_BASE_CLASS}${sheetClass} ${MODAL_SIZE_CLASS[options.size]}`;
   if (options.scrollable) {
-    return `${base} max-h-[90vh] flex flex-col overflow-hidden`;
+    return `${base} max-h-[90dvh] flex flex-col overflow-hidden`;
   }
   return `${base} p-6`;
 }
