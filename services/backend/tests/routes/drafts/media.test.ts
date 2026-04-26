@@ -143,16 +143,21 @@ function mountApp(deps: {
   return app;
 }
 
-// A minimal valid PNG: 1x1 transparent pixel (98 bytes > MIN_IMAGE_SIZE 100?
-// This is under minimum — we'll use a 200-byte PNG so validation passes.)
+// `MIN_IMAGE_BYTES` (WP-01) raised to 20 KB; `MIN_VIDEO_BYTES` raised to
+// 200 KB. Test fixtures pad past those floors so the validator runs the
+// magic-byte path on a representative payload.
+const IMAGE_FIXTURE_PAD_BYTES = 24 * 1024;
+const VIDEO_FIXTURE_PAD_BYTES = 256 * 1024;
+
 function makePngBytes(): Uint8Array {
-  // Base64 of a 1x1 transparent PNG, padded to satisfy MIN_IMAGE_SIZE.
+  // Base64 of a 1x1 transparent PNG, padded past the WP-01 floor so the
+  // image validator clears its size check on the way to magic-byte
+  // verification. PNG decoders stop at the IEND chunk, so the trailing
+  // zero padding remains a valid PNG.
   const b64 =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
   const decoded = Buffer.from(b64, "base64");
-  // Pad to >= 100 bytes by appending zeros AFTER the IEND chunk (PNG parsers
-  // stop there, so the bytes are still a valid PNG for file-type detection).
-  const padding = new Uint8Array(Math.max(0, 128 - decoded.length));
+  const padding = new Uint8Array(Math.max(0, IMAGE_FIXTURE_PAD_BYTES - decoded.length));
   const out = new Uint8Array(decoded.length + padding.length);
   out.set(decoded, 0);
   out.set(padding, decoded.length);
@@ -160,7 +165,7 @@ function makePngBytes(): Uint8Array {
 }
 
 function makeMp4Bytes(): Uint8Array {
-  // Minimal MP4 ftyp header + padding to pass size bounds.
+  // Minimal MP4 ftyp header + padding past the WP-01 video floor.
   const header = new Uint8Array([
     0x00, 0x00, 0x00, 0x20, // size
     0x66, 0x74, 0x79, 0x70, // 'ftyp'
@@ -171,7 +176,7 @@ function makeMp4Bytes(): Uint8Array {
     0x61, 0x76, 0x63, 0x31,
     0x6d, 0x70, 0x34, 0x31,
   ]);
-  const padded = new Uint8Array(2048);
+  const padded = new Uint8Array(VIDEO_FIXTURE_PAD_BYTES);
   padded.set(header, 0);
   return padded;
 }

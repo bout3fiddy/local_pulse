@@ -1,4 +1,5 @@
-import { writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -6,14 +7,24 @@ import { describe, expect, it } from "bun:test";
 
 import { validateEventDraftData } from "@localpulse/api-contracts";
 
+import { computeEventHash } from "./lib/audit";
+
 const cwd = new URL("..", import.meta.url).pathname;
 
 function runCli(...args: string[]): { exitCode: number; stdout: string; stderr: string } {
+  return runCliWithEnv({}, ...args);
+}
+
+function runCliWithEnv(
+  envOverrides: Record<string, string>,
+  ...args: string[]
+): { exitCode: number; stdout: string; stderr: string } {
   const result = Bun.spawnSync({
     cmd: ["bun", "run", "src/index.ts", ...args],
     cwd,
     stdout: "pipe",
     stderr: "pipe",
+    env: { ...process.env, ...envOverrides } as Record<string, string>,
   });
 
   return {
@@ -29,10 +40,16 @@ const VALID_EVENT_PAYLOAD = {
   venue_city: "Amsterdam",
   event_type: "concert",
   tags: ["dabke", "techno", "energetic"],
-  description: "The dabketechno phenomenon returns.",
-  description_paragraphs: ["Body para one.", "Body para two."],
+  // WP-05: ≥60 chars, ≥10 words, no title echo.
+  description:
+    "The Syrian dabke phenomenon returns to Amsterdam with a live band and a new programme of Damascus-via-diaspora dance music.",
+  // WP-05: each paragraph 4–5 sentences, ≥2 paragraphs total.
+  description_paragraphs: [
+    "Souleyman first toured Western audiences after a compilation lifted his cassette catalogue out of Hasakah weddings. The set leans into the keyboard-and-saz duo format that drove his early international releases. Expect mejwiz lines doubled by trance synths, dabke breakdowns, and the kind of percussive lock that asks the room to keep up. The pacing is built for sweat, not contemplation.",
+    "The new live band carries an Amsterdam string quartet adapting the call-and-response sections, plus two longtime collaborators on percussion. Set times run roughly seventy minutes with a short interlude. Doors are at the front of the Melkweg Max room, with the bar staying open through the set. Bring earplugs and a willingness to move.",
+  ],
   performers: ["Omar Souleyman"],
-  lineup_text: "Featuring Omar Souleyman.",
+  lineup_text: "Omar Souleyman with full live band, plus a local opener confirmed closer to the date.",
   ticketing_url: "https://example.com/tickets",
   pricing: { free: false, amount: 18, currency: "EUR" },
   entities: [
@@ -55,6 +72,9 @@ const VALID_EVENT_PAYLOAD = {
   is_cancelled: false,
   is_sold_out: false,
   is_postponed: false,
+  // Music classification is opt-in; without this, the `embed_urls` above
+  // would trip `ruleMusicNonMusicWithEmbeds`.
+  is_music_event: true,
   event_datetime_ranges: [
     { start: "2027-05-21T20:00:00+02:00", stop: "2027-05-21T23:00:00+02:00" },
   ],
@@ -69,6 +89,8 @@ async function writeEventJson(payload: unknown): Promise<string> {
 const MINIMAL_EVENT_PAYLOAD = {
   title: "Omar Souleyman",
   venue_name: "Melkweg",
+  // Music event so the missing embed/lineup signals trip the audit.
+  is_music_event: true,
   event_datetime_ranges: [{ start: "2027-06-01T20:00:00+02:00" }],
 };
 
@@ -77,18 +99,29 @@ const MINIMAL_EVENT_PAYLOAD = {
 // ---------------------------------------------------------------------------
 
 describe("localpulse", () => {
-  it("shows root help with publish, drafts list, drafts create", () => {
+  it("shows root help with events publish, drafts list, drafts create", () => {
     const { exitCode, stdout } = runCli("--help");
     expect(exitCode).toBe(0);
-    expect(stdout).toContain("publish");
+    expect(stdout).toContain("events publish");
+    expect(stdout).toContain("events search");
+    expect(stdout).toContain("events edit");
     expect(stdout).toContain("drafts list");
     expect(stdout).toContain("drafts create");
-    expect(stdout).toContain("search");
     expect(stdout).toContain("auth");
     expect(stdout).toContain("--json");
+    expect(stdout).toContain("--quiet");
     expect(stdout).toContain("Quick start:");
     // ingest must be gone:
     expect(stdout).not.toContain("ingest");
+  });
+
+  it("rejects legacy root verbs publish/search/edit with a redirect to events <verb>", () => {
+    for (const legacy of ["publish", "search", "edit"]) {
+      const { exitCode, stderr } = runCli(legacy);
+      expect(exitCode).toBe(1);
+      expect(stderr).toContain("moved under `events`");
+      expect(stderr).toContain(`events ${legacy}`);
+    }
   });
 
   it("shows version", () => {
@@ -101,28 +134,34 @@ describe("localpulse", () => {
   // publish command
   // ---------------------------------------------------------------------------
 
-  it("shows publish help with --dry-run and scoped dismissal flags", () => {
-    const { exitCode, stdout } = runCli("publish", "--help");
+  it("shows publish help with --dry-run, --json, and no dismiss / reuse flags (WP-05)", () => {
+    const { exitCode, stdout } = runCli("events", "publish", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("event.json");
     expect(stdout).toContain("poster.jpg");
     expect(stdout).toContain("event_datetime_ranges");
     expect(stdout).toContain("--dry-run");
-    expect(stdout).toContain("--dismiss-embeds-warning");
-    expect(stdout).toContain("--dismiss-entities-warning");
+    expect(stdout).not.toContain("--reuse-poster");
+    expect(stdout).not.toContain("--dismiss-");
+    expect(stdout).not.toContain("--force");
     expect(stdout).toContain("--json");
     expect(stdout).toContain("Examples:");
+    expect(stdout).not.toContain("--dismiss-embeds-warning");
+    expect(stdout).not.toContain("--dismiss-entities-warning");
+    // The declarative replacement is named in the help text so an agent
+    // on stale prompts can find the new path without reading the diff.
+    expect(stdout).toContain("is_music_event");
   });
 
   it("requires both event JSON and a poster file for publish", () => {
-    const { exitCode, stderr } = runCli("publish", "event.json");
+    const { exitCode, stderr } = runCli("events", "publish", "event.json");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Usage:");
   });
 
   it("dry-runs a valid event JSON via publish", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
-    const { exitCode, stdout } = runCli("publish", eventFile, "../../README.md", "--dry-run");
+    const { exitCode, stdout } = runCli("events", "publish", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Dry run passed");
     expect(stdout).toContain("Title:  Omar Souleyman");
@@ -132,9 +171,10 @@ describe("localpulse", () => {
   it("outputs structured dry-run JSON for publish", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
     const { exitCode, stdout } = runCli(
+      "events",
       "publish",
       eventFile,
-      "../../README.md",
+      "test-fixtures/posters/good-poster.jpg",
       "--dry-run",
       "--json",
     );
@@ -149,7 +189,7 @@ describe("localpulse", () => {
 
   it("rejects an invalid event JSON before any upload", async () => {
     const eventFile = await writeEventJson({ title: "missing venue" });
-    const { exitCode, stderr } = runCli("publish", eventFile, "../../README.md");
+    const { exitCode, stderr } = runCli("events", "publish", eventFile, "test-fixtures/posters/good-poster.jpg");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("failed validation");
   });
@@ -157,32 +197,34 @@ describe("localpulse", () => {
   it("publish --json on an invalid event JSON emits schema_invalid envelope to stdout, exit 1", async () => {
     const eventFile = await writeEventJson({ title: "missing venue" });
     const { exitCode, stdout, stderr } = runCli(
+      "events",
       "publish",
       eventFile,
-      "../../README.md",
+      "test-fixtures/posters/good-poster.jpg",
       "--json",
     );
     expect(exitCode).toBe(1);
     expect(stderr).toBe("");
     const env = JSON.parse(stdout);
     expect(env).toMatchObject({
-      ok: false,
-      kind: "schema_invalid",
+      status: "failure",
+      code: "schema_invalid",
       exit_code: 1,
       valid: false,
       file: eventFile,
     });
     expect(Array.isArray(env.findings)).toBe(true);
     expect(env.findings.length).toBeGreaterThan(0);
-    expect(typeof env.remedy).toBe("string");
+    expect(env.next_action).toMatchObject({ action: "fix_input" });
   });
 
   it("publish --json blocked by audit emits audit_blocking envelope, exit 1", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
     const { exitCode, stdout, stderr } = runCli(
+      "events",
       "publish",
       eventFile,
-      "../../README.md",
+      "test-fixtures/posters/good-poster.jpg",
       "--dry-run",
       "--json",
     );
@@ -192,42 +234,130 @@ describe("localpulse", () => {
     expect(stderr).toBe("");
     const env = JSON.parse(stdout);
     expect(env).toMatchObject({
-      ok: false,
-      kind: "audit_blocking",
+      status: "failure",
+      code: "audit_blocking",
       exit_code: 1,
       audit_pass: false,
+      next_action: { action: "fix_audit" },
     });
     expect(Array.isArray(env.findings)).toBe(true);
     expect(env.findings.length).toBeGreaterThan(0);
+    // Regression (Bugbot, low severity): `--dry-run` doesn't actually
+    // attempt a publish, so the message must not claim the publish was
+    // blocked — agents that branch on `code` AND read the message could
+    // misread the older "Audit blocked publish:" wording as confirmation
+    // that a commit was attempted.
+    expect(env.message).not.toContain("blocked publish");
   });
 
-  it("publish blocks on audit failure and points at the scoped dismissal flags", async () => {
+  it("publish blocks on audit failure and points at the declarative is_music_event fix", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
-    const { exitCode, stderr } = runCli("publish", eventFile, "../../README.md", "--dry-run");
+    const { exitCode, stderr } = runCli("events", "publish", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Audit:");
-    // Remedy text in the blocking message guides callers toward the
-    // scoped dismissal flags, not the removed --force.
-    expect(stderr).toContain("--dismiss-");
+    // Remedy text in the blocking message names the declarative fix
+    // (`is_music_event: false` for non-music events) — there is no
+    // per-invocation dismiss flag to suggest.
+    expect(stderr).toContain("is_music_event");
+    expect(stderr).not.toContain("--dismiss-");
     expect(stderr).not.toContain("--force");
   });
 
-  // Regression (Fix 8): `--force` is removed. Passing it must fail the
-  // command with a clear message directing users to the new scoped
-  // dismissal flags.
+  // Regression: `--force` was removed in an earlier WP. Passing it must
+  // fail the command with a message that names the declarative
+  // replacement (`is_music_event: false`), NOT the removed
+  // `--dismiss-*-warning` flags.
   it("drafts create --force is a hard error (flag removed)", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
     const { exitCode, stderr } = runCli(
       "drafts",
       "create",
       eventFile,
-      "../../README.md",
+      "test-fixtures/posters/good-poster.jpg",
       "--dry-run",
       "--force",
     );
     expect(exitCode).not.toBe(0);
     expect(stderr).toContain("--force` has been removed");
-    expect(stderr).toContain("--dismiss-embeds-warning");
+    expect(stderr).toContain("is_music_event");
+    expect(stderr).not.toContain("--dismiss-");
+  });
+
+  // The legacy event-audit dismiss flags must be rejected before any
+  // audit runs, with a message that names the declarative replacement
+  // so an agent on stale help text can self-heal.
+  const removedDismissFlagCases = [
+    {
+      label: "publish --dismiss-embeds-warning",
+      command: ["events", "publish"],
+      flag: "--dismiss-embeds-warning=No canonical artist socials on the venue page",
+      expected: "--dismiss-embeds-warning has been removed",
+    },
+    {
+      label: "drafts create --dismiss-entities-warning",
+      command: ["drafts", "create"],
+      flag: "--dismiss-entities-warning=Solo storytelling night, no performer roster to enumerate",
+      expected: "--dismiss-entities-warning has been removed",
+    },
+  ] as const;
+
+  for (const { label, command, flag, expected } of removedDismissFlagCases) {
+    it(`${label} is rejected as a removed flag`, async () => {
+      const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+      const { exitCode, stderr } = runCli(
+        ...command,
+        eventFile,
+        "test-fixtures/posters/good-poster.jpg",
+        "--dry-run",
+        flag,
+      );
+      expect(exitCode).not.toBe(0);
+      expect(stderr).toContain(expected);
+      expect(stderr).toContain("is_music_event");
+    });
+  }
+
+  // A music draft missing embed_urls must block publish with no bypass
+  // available. Flipping the same JSON to `is_music_event: false` clears
+  // the music gates and audits clean — the only findings on this fixture
+  // come from the music-specific gates.
+  it("music draft missing embed_urls blocks publish; flipping is_music_event:false clears the audit", async () => {
+    const musicNoEmbed = {
+      ...VALID_EVENT_PAYLOAD,
+      embed_urls: [],
+      entities: [],
+      performers: [],
+      is_music_event: true,
+    };
+    const musicFile = await writeEventJson(musicNoEmbed);
+    const blocked = runCli(
+      "events",
+      "publish",
+      musicFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(blocked.exitCode).toBe(1);
+    const blockedEnv = JSON.parse(blocked.stdout);
+    expect(blockedEnv.code).toBe("audit_blocking");
+    expect(blockedEnv.findings.length).toBeGreaterThan(0);
+
+    const nonMusic = { ...musicNoEmbed, is_music_event: false };
+    const nonMusicFile = await writeEventJson(nonMusic);
+    const cleared = runCli(
+      "events",
+      "publish",
+      nonMusicFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(cleared.exitCode).toBe(0);
+    const clearedEnv = JSON.parse(cleared.stdout);
+    expect(clearedEnv.dry_run).toBe(true);
+    expect(clearedEnv.valid).toBe(true);
+    expect(clearedEnv.audit.pass).toBe(true);
   });
 
   // Regression: before the fix, non-blocking --json with audit findings
@@ -240,7 +370,7 @@ describe("localpulse", () => {
       "drafts",
       "create",
       eventFile,
-      "../../README.md",
+      "test-fixtures/posters/good-poster.jpg",
       "--dry-run",
       "--json",
     );
@@ -256,9 +386,9 @@ describe("localpulse", () => {
     // land inside the single result doc, not as a separate stdout blob.
     expect(Array.isArray(result.audit.findings)).toBe(true);
     expect(result.audit.findings.length).toBeGreaterThan(0);
-    // New Fix 8 surface: structured dismissals array is always present
-    // (empty when the caller didn't pass any --dismiss-*-warning).
-    expect(Array.isArray(result.audit.dismissals)).toBe(true);
+    // The audit envelope carries no `dismissals[]` array — music gates
+    // are governed by `is_music_event` on the draft, not by a flag.
+    expect(result.audit.dismissals).toBeUndefined();
     // Human-readable warnings still surface on stderr for interactive use.
     expect(stderr).toContain("Audit:");
   });
@@ -278,7 +408,7 @@ describe("localpulse", () => {
   // ---------------------------------------------------------------------------
 
   it("shows search help with --date, --all, --json, and examples", () => {
-    const { exitCode, stdout } = runCli("search", "--help");
+    const { exitCode, stdout } = runCli("events", "search", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("--date");
     expect(stdout).toContain("--city");
@@ -323,6 +453,23 @@ describe("localpulse", () => {
     expect(stderr).toContain("Usage: localpulse drafts edit <draft_id>");
   });
 
+  // Regression (Bugbot, low severity): `events edit <id> --dry-run`
+  // without `--set` used to silently fall through to the read path and
+  // perform a real `fetchEditable` call, leaving the agent to assume
+  // nothing was committed when in fact a request was made. The flag
+  // models the update path; reject the combination as a usage error.
+  it("events edit --dry-run without --set is a usage error", () => {
+    const { exitCode, stderr } = runCli(
+      "events",
+      "edit",
+      "some-poster-id",
+      "--dry-run",
+    );
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("--dry-run");
+    expect(stderr).toContain("--set");
+  });
+
   it("shows drafts list help with --status", () => {
     const { exitCode, stdout } = runCli("drafts", "list", "--help");
     expect(exitCode).toBe(0);
@@ -331,26 +478,28 @@ describe("localpulse", () => {
     expect(stdout).toContain("Examples:");
   });
 
-  it("shows drafts create help with --dry-run and scoped dismissals", () => {
+  it("shows drafts create help with --dry-run and --json only (no override flags, WP-05)", () => {
     const { exitCode, stdout } = runCli("drafts", "create", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("--dry-run");
-    expect(stdout).toContain("--dismiss-embeds-warning");
+    expect(stdout).not.toContain("--reuse-poster");
     expect(stdout).toContain("--json");
     expect(stdout).toContain("Examples:");
+    // No override flags survive on `drafts create --help`.
+    expect(stdout).not.toContain("--dismiss-embeds-warning");
+    expect(stdout).not.toContain("--dismiss-entities-warning");
   });
 
   it("publish --help contains the Quality checklist and points at drafts lint", () => {
-    const { exitCode, stdout } = runCli("publish", "--help");
+    const { exitCode, stdout } = runCli("events", "publish", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Quality checklist");
     expect(stdout).toContain("localpulse drafts lint");
-    // Non-dismissible findings still block publish; the help text makes
-    // that explicit.
-    expect(stdout).toContain("block publish");
+    // The audit prose now states the block contract directly.
+    expect(stdout).toContain("Any finding blocks");
   });
 
-  it("root --help publish line mentions audit-blocking", () => {
+  it("root --help events publish line mentions audit-blocking", () => {
     const { exitCode, stdout } = runCli("--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("audit-blocking");
@@ -378,14 +527,14 @@ describe("localpulse", () => {
 
   it("drafts create dry-run validates and shows audit warnings", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
-    const { exitCode, stdout } = runCli("drafts", "create", eventFile, "../../README.md", "--dry-run");
+    const { exitCode, stdout } = runCli("drafts", "create", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Dry run passed");
   });
 
   it("drafts create dry-run does not block on audit failure", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
-    const { exitCode, stdout, stderr } = runCli("drafts", "create", eventFile, "../../README.md", "--dry-run");
+    const { exitCode, stdout, stderr } = runCli("drafts", "create", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     // drafts create does NOT block on audit — just warns
     expect(exitCode).toBe(0);
     expect(stderr).toContain("Audit:");
@@ -418,6 +567,270 @@ describe("localpulse", () => {
     expect(stderr).toContain("Unknown guide section");
   });
 
+  it("drafts guide --section poster-media exposes the WP-01 charter section", () => {
+    const { exitCode, stdout } = runCli("drafts", "guide", "--section", "poster-media");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("## poster-media");
+    expect(stdout).toContain("≥ 20 KB");
+    expect(stdout).toContain("placeholder-hash blocklist");
+  });
+
+  // ---------------------------------------------------------------------------
+  // WP-01 poster-content audit (publish blocks; drafts create warns)
+  // ---------------------------------------------------------------------------
+
+  it("publish --json hard-blocks on a known-placeholder poster (poster_slop envelope)", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout, stderr } = runCli(
+      "events",
+      "publish",
+      eventFile,
+      "test-fixtures/posters/tiny-grayscale.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(1);
+    expect(stderr).toBe("");
+    const env = JSON.parse(stdout);
+    expect(env).toMatchObject({
+      status: "failure",
+      code: "poster_slop",
+      exit_code: 1,
+      next_action: { action: "fix_poster" },
+    });
+    // The findings[] block carries one entry per failed vector with a
+    // structured `vector` name agents can dispatch on.
+    const vectors = (env.findings as Array<{ vector: string }>).map((f) => f.vector);
+    expect(vectors).toContain("file_size_floor");
+    expect(vectors).toContain("placeholder_hash");
+    expect(vectors).toContain("dimension_floor");
+    // Dominant reason is `placeholder_hash` (highest priority among the
+    // vectors that fired on the tiny grayscale fixture).
+    expect(env.next_action.reason).toBe("placeholder_hash");
+  });
+
+  it("publish --json on a 400×600 poster reports dimension_floor", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout } = runCli(
+      "events",
+      "publish",
+      eventFile,
+      "test-fixtures/posters/small-grayscale.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(1);
+    const env = JSON.parse(stdout);
+    expect(env.code).toBe("poster_slop");
+    const vectors = (env.findings as Array<{ vector: string }>).map((f) => f.vector);
+    expect(vectors).toContain("dimension_floor");
+  });
+
+  it("publish dry-run on a good poster does not block on poster content", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout } = runCli(
+      "events",
+      "publish",
+      eventFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(0);
+    const env = JSON.parse(stdout);
+    expect(env.code).toBe("dry_run_valid");
+  });
+
+  it("drafts create on a slop poster warns but does not block", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stderr } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "test-fixtures/posters/tiny-grayscale.jpg",
+      "--dry-run",
+    );
+    // Dry-run drafts create exits 0 even with poster warnings.
+    expect(exitCode).toBe(0);
+    expect(stderr).toContain("Poster content warnings");
+    expect(stderr).toContain("file_size_floor");
+  });
+
+  // Regression (Codex P2): `--dry-run --json` returned from the
+  // shared create-and-upload helper before `runDraftsCreate` could
+  // fold `posterFindings` into the success envelope, so a poster that
+  // would block at `publish` time silently emitted `publishable: true`
+  // in JSON mode. The dry-run envelope now carries `poster_findings`
+  // directly and gates `publishable` on them.
+  it("drafts create --dry-run --json surfaces poster findings and false publishable", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout, stderr } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "test-fixtures/posters/tiny-grayscale.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(0);
+    // `--json` keeps stderr quiet; the warning rides in the envelope.
+    expect(stderr).toBe("");
+    const env = JSON.parse(stdout);
+    expect(env.code).toBe("dry_run_valid");
+    expect(env.publishable).toBe(false);
+    const vectors = (env.poster_findings as Array<{ vector: string }>).map(
+      (f) => f.vector,
+    );
+    expect(vectors).toContain("file_size_floor");
+  });
+
+  it("drafts lint --poster surfaces poster findings offline", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout } = runCli(
+      "drafts",
+      "lint",
+      eventFile,
+      "--poster",
+      "test-fixtures/posters/tiny-grayscale.jpg",
+      "--json",
+    );
+    // WP-05: `drafts lint` exits non-zero when findings exist (linter
+    // convention, like eslint / prettier / mypy). Agents dispatch on the
+    // exit code without parsing the JSON body.
+    expect(exitCode).toBe(1);
+    const env = JSON.parse(stdout);
+    expect(env.status).toBe("failure");
+    // Regression (Bugbot medium): poster-only lint failures emit
+    // `code: "poster_slop"` (the same code `events publish` uses) so
+    // an agent dispatching on `status -> code -> next_action` reaches
+    // the same fix path through both surfaces. Editorial / liveness
+    // findings still flow through `audit_blocking`.
+    expect(env.code).toBe("poster_slop");
+    const vectors = (env.poster_findings as Array<{ vector: string }>).map(
+      (f) => f.vector,
+    );
+    expect(vectors).toContain("placeholder_hash");
+    expect(vectors).toContain("file_size_floor");
+    // Regression (Bugbot P2): when the failure is poster-only (no
+    // schema/liveness findings), `next_action` must point at the
+    // poster file via `fix_poster`, not at a JSON field via
+    // `fix_input`. The earlier shape `{ action: "fix_input",
+    // target_field: "poster" }` told agents the editorial JSON was
+    // wrong when only the binary was.
+    expect(env.next_action.action).toBe("fix_poster");
+    expect(env.next_action.reason).toBe("placeholder_hash");
+  });
+
+  // Regression for PR #139 follow-up (Bugbot Low): `drafts lint --poster`
+  // must thread `eventHash` into `auditPosterContent` so a retry of
+  // lint against the same `event.json` + poster does NOT surface a
+  // spurious `session_reuse` finding that the equivalent
+  // `events publish` retry would skip.
+  it("drafts lint --poster threads eventHash so session_reuse skips on retry", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const validation = validateEventDraftData(VALID_EVENT_PAYLOAD);
+    expect(validation.ok).toBe(true);
+    const eventHash = computeEventHash(validation.data!);
+
+    const posterPath = join(cwd, "test-fixtures/posters/good-poster.jpg");
+    const posterBytes = await readFile(posterPath);
+    const posterHash = createHash("sha256").update(posterBytes).digest("hex");
+
+    const tmpDir = await mkdtemp(join(tmpdir(), "lp-lint-log-"));
+    const logPath = join(tmpDir, "recent.jsonl");
+    await writeFile(
+      logPath,
+      JSON.stringify({
+        hash: posterHash,
+        timestamp: Date.now(),
+        path: "prior-publish.jpg",
+        eventHash,
+      }) + "\n",
+      "utf8",
+    );
+
+    try {
+      const { exitCode, stdout } = runCliWithEnv(
+        { LP_POSTER_HASH_LOG: logPath },
+        "drafts",
+        "lint",
+        eventFile,
+        "--poster",
+        "test-fixtures/posters/good-poster.jpg",
+        "--json",
+      );
+      // Same event + same poster as the recorded entry → not a reuse.
+      // Lint passes (exit 0, no findings).
+      expect(exitCode).toBe(0);
+      const env = JSON.parse(stdout);
+      expect(env.status).toBe("success");
+      expect(env.code).toBe("lint_clean");
+      expect(env.poster_findings).toEqual([]);
+    } finally {
+      await rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("drafts lint --poster still fires session_reuse when eventHash differs", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+
+    const posterPath = join(cwd, "test-fixtures/posters/good-poster.jpg");
+    const posterBytes = await readFile(posterPath);
+    const posterHash = createHash("sha256").update(posterBytes).digest("hex");
+
+    const tmpDir = await mkdtemp(join(tmpdir(), "lp-lint-log-"));
+    const logPath = join(tmpDir, "recent.jsonl");
+    await writeFile(
+      logPath,
+      JSON.stringify({
+        hash: posterHash,
+        timestamp: Date.now(),
+        path: "different-event.jpg",
+        eventHash: "a".repeat(64),
+      }) + "\n",
+      "utf8",
+    );
+
+    try {
+      const { exitCode, stdout } = runCliWithEnv(
+        { LP_POSTER_HASH_LOG: logPath },
+        "drafts",
+        "lint",
+        eventFile,
+        "--poster",
+        "test-fixtures/posters/good-poster.jpg",
+        "--json",
+      );
+      // Different event but same poster → spam reuse pattern; still blocks.
+      expect(exitCode).toBe(1);
+      const env = JSON.parse(stdout);
+      expect(env.code).toBe("poster_slop");
+      const vectors = (env.poster_findings as Array<{ vector: string }>).map(
+        (f) => f.vector,
+      );
+      expect(vectors).toContain("session_reuse");
+    } finally {
+      await rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  // WP-05: `--reuse-poster` was removed. The flag is now in
+  // `REMOVED_FLAGS` and a hard error explains there is no waiver.
+  it("--reuse-poster is rejected as a removed flag (WP-05)", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stderr } = runCli(
+      "events",
+      "publish",
+      eventFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--reuse-poster=this is a perfectly long reason",
+      "--dry-run",
+    );
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("--reuse-poster");
+    expect(stderr).toContain("has been removed");
+  });
+
   // ---------------------------------------------------------------------------
   // drafts lint
   // ---------------------------------------------------------------------------
@@ -430,10 +843,11 @@ describe("localpulse", () => {
     expect(stdout).toContain("Audit: clean");
   });
 
-  it("drafts lint on a minimal payload surfaces audit findings", async () => {
+  it("drafts lint on a minimal payload surfaces audit findings and exits 1", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
     const { exitCode, stdout } = runCli("drafts", "lint", eventFile);
-    expect(exitCode).toBe(0);
+    // WP-05: lint exits 1 when findings exist.
+    expect(exitCode).toBe(1);
     expect(stdout).toContain("Audit:");
   });
 
@@ -451,14 +865,15 @@ describe("localpulse", () => {
     expect(stderr).toBe("");
     const env = JSON.parse(stdout);
     expect(env).toMatchObject({
-      ok: false,
-      kind: "schema_invalid",
+      status: "failure",
+      code: "schema_invalid",
       exit_code: 1,
       file: eventFile,
       stage: "schema",
     });
     expect(Array.isArray(env.findings)).toBe(true);
     expect(env.findings.length).toBeGreaterThan(0);
+    expect(env.next_action).toMatchObject({ action: "fix_input" });
   });
 
   it("drafts lint --json on unreadable file emits schema_invalid read-stage envelope, exit 1", () => {
@@ -468,11 +883,12 @@ describe("localpulse", () => {
     expect(stderr).toBe("");
     const env = JSON.parse(stdout);
     expect(env).toMatchObject({
-      ok: false,
-      kind: "schema_invalid",
+      status: "failure",
+      code: "schema_invalid",
       exit_code: 1,
       file: missing,
       stage: "read",
+      next_action: { action: "fix_file", path: missing, reason: "read_error" },
     });
     expect(typeof env.error).toBe("string");
   });
@@ -482,7 +898,8 @@ describe("localpulse", () => {
     const { exitCode, stdout } = runCli("drafts", "lint", eventFile, "--json");
     expect(exitCode).toBe(0);
     const parsed = JSON.parse(stdout);
-    expect(parsed.ok).toBe(true);
+    expect(parsed.status).toBe("success");
+    expect(parsed.code).toBe("lint_clean");
     expect(parsed.audit_pass).toBe(true);
     expect(parsed.summary).toBeDefined();
     expect(parsed.summary.paragraphs).toBeDefined();
@@ -504,22 +921,50 @@ describe("localpulse", () => {
     expect(stderr).toBe("");
     const env = JSON.parse(stdout);
     expect(env).toMatchObject({
-      ok: false,
-      kind: "usage_error",
+      status: "failure",
+      code: "usage_error",
       exit_code: 1,
+      next_action: { action: "ask_human", reason: "usage" },
     });
     expect(env.message).toContain("Unknown command: bogus");
-    // 0.10.0: usage_error envelopes now carry a remedy pointing at
-    // `--help` — agents branching on `kind === "usage_error"` see the
-    // recovery path instead of having to scrape message text.
-    expect(typeof env.remedy).toBe("string");
-    expect(env.remedy).toContain("--help");
   });
 
   it("requires a query for search", () => {
-    const { exitCode, stderr } = runCli("search");
+    const { exitCode, stderr } = runCli("events", "search");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Search query is required");
+  });
+
+  // WP-05: per-command unknown-flag rejection. Without this, a typo
+  // (`localpulse search foo --bogus`) silently no-ops instead of
+  // surfacing the mistake.
+  it("rejects unknown flags on `search` with the accepted-list", () => {
+    const { exitCode, stderr } = runCli("events", "search", "foo", "--bogus");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Unknown flag");
+    expect(stderr).toContain("--bogus");
+    expect(stderr).toContain("Accepted flags");
+  });
+
+  it("rejects unknown flags on `publish`", () => {
+    const { exitCode, stderr } = runCli(
+      "events",
+      "publish",
+      "test-fixtures/event.json",
+      "test-fixtures/posters/good-poster.jpg",
+      "--publishable=true",
+      "--dry-run",
+    );
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Unknown flag");
+    expect(stderr).toContain("--publishable");
+  });
+
+  it("rejects flags placed before the command with a helpful pointer", () => {
+    const { exitCode, stderr } = runCli("--json", "events", "search", "foo");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Unknown command: --json");
+    expect(stderr).toContain("Flags must follow the command name");
   });
 
   // ---------------------------------------------------------------------------
@@ -624,5 +1069,45 @@ describe("localpulse", () => {
     const validation = validateEventDraftData(payload);
     expect(validation.ok).toBe(false);
     expect(validation.findings.some((f) => f.field === "entities[0].urls")).toBe(true);
+  });
+
+  // The universal `--json` flag is documented as supported by every command.
+  // `drafts guide` used to print charter markdown regardless, breaking that
+  // contract for any agent piping its output through `jq`. Pin both modes.
+  describe("drafts guide --json", () => {
+    it("emits a structured charter envelope with every section body", () => {
+      const { exitCode, stdout } = runCli("drafts", "guide", "--json");
+      expect(exitCode).toBe(0);
+      const parsed = JSON.parse(stdout);
+      expect(parsed.status).toBe("success");
+      expect(parsed.code).toBe("guide_emitted");
+      expect(parsed.format).toBe("markdown");
+      expect(Array.isArray(parsed.sections)).toBe(true);
+      expect(parsed.sections.length).toBeGreaterThan(0);
+      const paragraphs = parsed.sections.find((s: { id: string }) => s.id === "paragraphs");
+      expect(paragraphs).toBeDefined();
+      expect(typeof paragraphs.body).toBe("string");
+      expect(paragraphs.body.length).toBeGreaterThan(0);
+    });
+
+    it("emits a single-section envelope with --section <name>", () => {
+      const { exitCode, stdout } = runCli("drafts", "guide", "--section", "paragraphs", "--json");
+      expect(exitCode).toBe(0);
+      const parsed = JSON.parse(stdout);
+      expect(parsed.status).toBe("success");
+      expect(parsed.code).toBe("guide_emitted");
+      expect(parsed.section.id).toBe("paragraphs");
+      expect(typeof parsed.section.body).toBe("string");
+      expect(parsed.section.body.length).toBeGreaterThan(0);
+      expect(parsed.sections).toBeUndefined();
+    });
+
+    it("still prints raw markdown when --json is not passed", () => {
+      const { exitCode, stdout } = runCli("drafts", "guide", "--section", "paragraphs");
+      expect(exitCode).toBe(0);
+      // Markdown — not JSON. Confirm by attempting to parse and expecting failure.
+      expect(() => JSON.parse(stdout)).toThrow();
+      expect(stdout).toContain("paragraphs");
+    });
   });
 });

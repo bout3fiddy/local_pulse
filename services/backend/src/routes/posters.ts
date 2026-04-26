@@ -11,7 +11,7 @@ import type { Hono } from "hono";
 import type { AppEnv } from "../app/createApp";
 import { getSettings } from "../config/env";
 import { STATIC_CACHE_CONTROL } from "../config/constants";
-import { simpleError } from "../shared/error-responses";
+import { codedError, simpleError } from "../shared/error-responses";
 import { normalizeStorageKey, StorageKeyError } from "../shared/path-utils";
 import {
   createRangedR2SyncClient,
@@ -129,7 +129,12 @@ export function registerPosterRoutes(
       safeKey = normalizeStorageKey(rawPath);
     } catch (err) {
       if (err instanceof StorageKeyError) {
-        return c.json(simpleError("Invalid poster path"), 400);
+        return c.json(
+          simpleError(
+            "Poster object path is malformed (rejected by storage-key validator). Use the path from `/api/cli/events/:id/editable` or the canonical event detail endpoint.",
+          ),
+          400,
+        );
       }
       throw err;
     }
@@ -137,7 +142,10 @@ export function registerPosterRoutes(
     if (isDraftKey(safeKey)) {
       // Matching a drafts-bucket pattern — refuse silently so enumeration
       // is uninformative.
-      return c.json(simpleError("Poster not found"), 404);
+      return c.json(codedError(
+        "Poster object not found at the requested path — the poster may have been deleted, moved, or the URL is stale.",
+        "poster_not_found",
+      ), 404);
     }
 
     const client = getClient();
@@ -153,7 +161,10 @@ export function registerPosterRoutes(
         headers: { "Accept-Ranges": "bytes" },
       });
     }
-    if (!payload) return c.json(simpleError("Poster not found"), 404);
+    if (!payload) return c.json(codedError(
+        "Poster object not found at the requested path — the poster may have been deleted, moved, or the URL is stale.",
+        "poster_not_found",
+      ), 404);
 
     // Only emit 206 when the upstream actually returned a partial range
     // (indicated by a Content-Range header). If R2 ignored the Range

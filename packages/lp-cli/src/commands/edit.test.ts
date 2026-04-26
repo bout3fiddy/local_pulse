@@ -48,20 +48,20 @@ describe("splitEditSetFields", () => {
 });
 
 describe("formatEditJsonOutput", () => {
-  it("wraps a flat-only update in an edit_result envelope", () => {
+  it("wraps a flat-only update in an edit_applied success envelope", () => {
     const patchResult = { event_updated: true, title: "New Title" };
     expect(formatEditJsonOutput(patchResult, null)).toEqual({
-      ok: true,
-      kind: "edit_result",
+      status: "success",
+      code: "edit_applied",
       event: patchResult,
     });
   });
 
-  it("wraps an entities-only update in an edit_result envelope", () => {
+  it("wraps an entities-only update in an edit_applied success envelope", () => {
     const replaced = { status: "replaced" as const, count: 3 };
     expect(formatEditJsonOutput(undefined, replaced)).toEqual({
-      ok: true,
-      kind: "edit_result",
+      status: "success",
+      code: "edit_applied",
       entities: replaced,
     });
   });
@@ -70,8 +70,8 @@ describe("formatEditJsonOutput", () => {
     const patchResult = { event_updated: true };
     const replaced = { status: "replaced" as const, count: 2 };
     expect(formatEditJsonOutput(patchResult, replaced)).toEqual({
-      ok: true,
-      kind: "edit_result",
+      status: "success",
+      code: "edit_applied",
       event: patchResult,
       entities: replaced,
     });

@@ -35,6 +35,25 @@ export const DATETIME_AMSTERDAM_REGEX =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}([+-]\d{2}:\d{2})$/;
 
 /**
+ * Unanchored variant — matches the same shape as `DATETIME_AMSTERDAM_REGEX`
+ * anywhere inside a longer string. Used by audit rules that probe whether
+ * a free-form field (e.g. `lineup_text`) carries an embedded timestamp.
+ */
+export const DATETIME_AMSTERDAM_REGEX_UNANCHORED =
+  /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}([+-]\d{2}:\d{2})/;
+
+/**
+ * Parse an offset-bearing ISO datetime string to an epoch-millis number.
+ * Returns `null` when `Date.parse` cannot interpret the string. Centralizes
+ * the contract that offset-bearing strings parse unambiguously: every
+ * value represents the same UTC instant regardless of the host timezone.
+ */
+export function parseAmsterdamDateTime(value: string): number | null {
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
  * Canonical strict writer datetime.
  *
  * Every newly-persisted event datetime (draft create/save, publish, edit)

@@ -17,7 +17,7 @@
  * 409 DUPLICATE ENVELOPE:
  *   On a strong metadata match, `PublishDuplicateError` is thrown
  *   BEFORE the poster upsert fires. The route handler maps it to
- *       { detail: { code: "duplicate", details: { poster_id } } }
+ *       { detail: { code: "duplicate_event", message, details: { poster_id, event_url? } } }
  *   per `PublishDuplicateErrorSchema`.
  */
 
@@ -170,9 +170,12 @@ function buildDedupeCandidate(
 function validateEventData(raw: Record<string, unknown>): EventDraftData {
   const parsed = EventDraftDataSchema.safeParse(raw);
   if (parsed.success) return parsed.data;
-  throw new InvalidEventDataError("Event data failed schema validation", {
-    errors: parsed.error.issues,
-  });
+  throw new InvalidEventDataError(
+    `Draft \`event_data\` failed schema validation (${parsed.error.issues.length} issue${parsed.error.issues.length === 1 ? "" : "s"}) — see \`details.errors[]\` for per-field paths.`,
+    {
+      errors: parsed.error.issues,
+    },
+  );
 }
 
 /**

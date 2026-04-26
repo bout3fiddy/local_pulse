@@ -141,10 +141,10 @@ describe("resolveTabFromHash", () => {
   });
 
   it("routes per-command cli sub-page hashes to the cli tab", () => {
-    // Regression for PR #136 Codex finding: /dev#cli-ref-commands:search
+    // Regression for PR #136 Codex finding: /dev#cli-ref-commands:events.search
     // must land on the CLI tab with the search command active, not the
     // default MCP tab.
-    const subId = refCommandSectionId("search");
+    const subId = refCommandSectionId("events.search");
     expect(resolveTabFromHash(`#${subId}`)).toEqual({
       tab: "cli",
       section: subId,
@@ -240,24 +240,25 @@ describe("DevDocs", () => {
     expect(draftsLintLink?.textContent?.trim()).toBe("lint");
     expect(draftsLintLink?.getAttribute("data-depth")).toBe("2");
 
-    // Standalone commands (no CLI parent) also land at depth 1.
+    // Subcommands under the `events` parent (events.publish, events.search,
+    // events.edit) land at depth 2.
     const publishLink = container.querySelector(
-      'a[href="#cli-ref-commands:publish"]',
+      'a[href="#cli-ref-commands:events.publish"]',
     );
     expect(publishLink?.textContent?.trim()).toBe("publish");
-    expect(publishLink?.getAttribute("data-depth")).toBe("1");
+    expect(publishLink?.getAttribute("data-depth")).toBe("2");
   });
 
   it("keeps 'All commands' highlighted when viewing any per-command sub-page", () => {
     // Regression for PR #136 Bugbot finding: navigating to
-    // cli-ref-commands:search must leave "All commands" visibly active in
-    // the sidebar (via parent-id prefix match), not orphan the user.
+    // cli-ref-commands:events.search must leave "All commands" visibly active
+    // in the sidebar (via parent-id prefix match), not orphan the user.
     const { container } = renderDevDocs();
     fireEvent.click(screen.getAllByRole("button", { name: /^cli$/i })[0]!);
 
-    // Click the nested `search` sidebar entry.
+    // Click the nested `events.search` sidebar entry.
     const searchLink = container.querySelector(
-      'a[href="#cli-ref-commands:search"]',
+      'a[href="#cli-ref-commands:events.search"]',
     ) as HTMLElement;
     expect(searchLink).toBeTruthy();
     fireEvent.click(searchLink);
@@ -320,14 +321,14 @@ describe("DevDocs", () => {
     // Before collapse, children are present in the sidebar.
     expect(q("cli-ref-commands:drafts")).toBeTruthy();
     expect(q("cli-ref-commands:drafts.lint")).toBeTruthy();
-    expect(q("cli-ref-commands:publish")).toBeTruthy();
+    expect(q("cli-ref-commands:events.publish")).toBeTruthy();
 
     // Click to collapse — children disappear from the sidebar.
     fireEvent.click(allCommandsLink);
     expect(allCommandsLink.getAttribute("aria-expanded")).toBe("false");
     expect(q("cli-ref-commands:drafts")).toBeFalsy();
     expect(q("cli-ref-commands:drafts.lint")).toBeFalsy();
-    expect(q("cli-ref-commands:publish")).toBeFalsy();
+    expect(q("cli-ref-commands:events.publish")).toBeFalsy();
 
     // Click again — children return.
     fireEvent.click(allCommandsLink);

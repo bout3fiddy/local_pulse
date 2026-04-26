@@ -49,6 +49,7 @@ mock.module("../../src/db/pool", () => ({
 
 // Mock the read-service surface.
 const searchEventsMock = mock(async (_args: unknown) => [] as unknown[]);
+const searchPastEventsMock = mock(async (_args: unknown) => [] as unknown[]);
 const getEventDetailMock = mock(async (_args: unknown) => null as unknown);
 const getEventBySlugMock = mock(async (_args: unknown) => null as unknown);
 const getEventsBatchMock = mock(
@@ -58,6 +59,7 @@ const getCityCountsMock = mock(async (_args: unknown) => [] as unknown[]);
 
 mock.module("../../src/services/events/read-service", () => ({
   searchEvents: searchEventsMock,
+  searchPastEvents: searchPastEventsMock,
   getEventDetail: getEventDetailMock,
   getEventBySlug: getEventBySlugMock,
   getEventsBatch: getEventsBatchMock,
@@ -69,6 +71,7 @@ mock.module("../../src/services/events/read-service", () => ({
 // this also lets individual cases assert `not.toHaveBeenCalled()` cleanly.
 beforeEach(() => {
   searchEventsMock.mockClear();
+  searchPastEventsMock.mockClear();
   getEventDetailMock.mockClear();
   getEventBySlugMock.mockClear();
   getEventsBatchMock.mockClear();
@@ -529,6 +532,209 @@ describe("GET /api/events", () => {
     const ts = captured!.window_start as Date;
     expect(ts.toISOString()).toBe("2026-04-26T00:00:00.000Z");
   });
+
+  // Regression: the original handler defaulted to `?limit=50` and
+  // capped at `SEARCH_LIMIT_MAX = 100`, producing the chip-vs-grid
+  // mismatch that motivated this refactor (chip says "Amsterdam 66"
+  // but only ~30 cards land on screen). With no `?limit=`, the route
+  // now returns every matching row in one response (up to the hard
+  // ceiling) and emits no cursor — the caller can paginate explicitly
+  // when they want.
+  test("returns all matching rows and no cursor when ?limit= is omitted", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return Array.from({ length: 137 }, (_, i) => ({ poster_id: `p${i}` }));
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      events: unknown[];
+      count: number;
+      has_more: boolean;
+      next_cursor: string | null;
+    };
+    expect(body.events).toHaveLength(137);
+    expect(body.count).toBe(137);
+    expect(body.has_more).toBe(false);
+    expect(body.next_cursor).toBeNull();
+    // Pagination peek (`offset + limit + 1`) doesn't apply here — the
+    // service is asked to return up to the hard ceiling in one go and
+    // sliced locally. `offset` MUST NOT be forwarded: the read-service
+    // applies SQL OFFSET on filter / list paths, so passing it here
+    // would double-skip rows when the local slicer reapplies it
+    // (Codex-flagged P1).
+    expect(captured!.offset).toBeUndefined();
+    expect(captured!.limit).toBeGreaterThanOrEqual(137);
+  });
+
+  // Regression (Corridor security): without a server-side ceiling on
+  // `?limit=` and the no-limit path, a public caller could ask for
+  // `?limit=999999999` (or hammer the no-limit path) and force an
+  // unbounded fetch. `?limit=` is clamped to `CURSOR_MAX_OFFSET` so
+  // cursor pagination always works, and the no-limit path is bounded
+  // by `LIST_LIMIT_HARD_MAX` separately.
+  test("clamps oversized ?limit= to the cursor depth ceiling", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events?limit=999999999");
+    expect(res.status).toBe(200);
+    // fetchLimit = offset 0 + clamped(limit) + 1 = 501 at the hard
+    // ceiling; a billion-row request can never reach the read-service.
+    expect(captured!.limit).toBe(501);
+  });
+
+  // Regression (Codex P2): when `?limit=` exceeded `CURSOR_MAX_OFFSET`,
+  // `nextOffset` could overshoot the depth ceiling and the handler
+  // emitted `has_more: false` / `next_cursor: null` even with more
+  // rows queued — silently truncating the result set. Clamping
+  // `?limit=` to the depth ceiling keeps cursor advancement honest.
+  test("emits next_cursor when limit equals the cursor depth ceiling and more rows exist", async () => {
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      const { limit } = args as { limit: number };
+      return Array.from({ length: limit }, (_, i) => ({ poster_id: `p${i}` }));
+    });
+    const app = buildApp();
+    // 1000 is silently clamped to CURSOR_MAX_OFFSET (500).
+    const res = await app.request("/api/events?limit=1000");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      events: unknown[];
+      has_more: boolean;
+      next_cursor: string | null;
+    };
+    // 500 in the page + a 501st-row peek means more data exists,
+    // and the second page's offset is exactly at the ceiling — so
+    // the cursor MUST be emitted.
+    expect(body.events).toHaveLength(500);
+    expect(body.has_more).toBe(true);
+    expect(body.next_cursor).not.toBeNull();
+  });
+
+  // Regression (Codex P1, double cursor offset): `buildListResponse`
+  // used to pass `offset` into the read-service AND slice the result
+  // again with the same `offset`. On filter / past paths that apply
+  // SQL OFFSET, the second slice double-skipped rows so cursor pages
+  // could go empty while data still existed. The handler must hand the
+  // caller a window that starts at row `offset` of the matching set —
+  // never row `2 * offset`.
+  test("does not double-apply cursor offset to the read-service", async () => {
+    const all = Array.from({ length: 40 }, (_, i) => ({ poster_id: `p${i}` }));
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      // Simulate the SQL-OFFSET behaviour the read-service applies on
+      // filter / list paths: the rows it returns already start at
+      // `args.offset`. If the route forwards `offset` AND slices again
+      // locally, the response page is shifted twice (p20–p24 instead
+      // of p10–p14).
+      const argRecord = args as { limit: number; offset?: number };
+      const offset = argRecord.offset ?? 0;
+      return all.slice(offset, offset + argRecord.limit);
+    });
+    const app = buildApp();
+    const cursor = Buffer.from("10", "utf-8").toString("base64url");
+    const res = await app.request(`/api/events?limit=5&cursor=${cursor}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { events: Array<{ poster_id: string }> };
+    expect(body.events.map((e) => e.poster_id)).toEqual([
+      "p10",
+      "p11",
+      "p12",
+      "p13",
+      "p14",
+    ]);
+    // Pinning the contract: the route must NOT forward `offset` to
+    // the read-service. Local slicing is the single source of truth.
+    expect(captured!.offset).toBeUndefined();
+  });
+
+  // Regression: an explicit `?limit=` above the legacy `SEARCH_LIMIT_MAX`
+  // (100) used to be silently clamped down. Now the route honours the
+  // requested page size verbatim up to the hard ceiling. Cursor
+  // pagination still works for callers that opt in.
+  test("does not clamp explicit ?limit= below the legacy ceiling", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events?limit=500");
+    expect(res.status).toBe(200);
+    // fetchLimit = offset 0 + limit 500 + 1 = 501.
+    expect(captured!.limit).toBe(501);
+  });
+});
+
+describe("GET /api/events/past", () => {
+  test("returns past-only rows from searchPastEvents", async () => {
+    searchPastEventsMock.mockImplementation(async () => [
+      { poster_id: "old-1" },
+      { poster_id: "old-2" },
+    ]);
+    const app = buildApp();
+    const res = await app.request("/api/events/past");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      events: Array<{ poster_id: string }>;
+      count: number;
+      has_more: boolean;
+      next_cursor: string | null;
+    };
+    expect(body.events.map((e) => e.poster_id)).toEqual(["old-1", "old-2"]);
+    expect(body.count).toBe(2);
+    expect(body.has_more).toBe(false);
+    expect(body.next_cursor).toBeNull();
+    // Past route must not accidentally call the upcoming wrapper.
+    expect(searchEventsMock).not.toHaveBeenCalled();
+    expect(searchPastEventsMock).toHaveBeenCalled();
+  });
+
+  test("forwards city filter to the past wrapper", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchPastEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events/past?city=amsterdam");
+    expect(res.status).toBe(200);
+    expect(captured!.city).toBe("amsterdam");
+  });
+
+  test("paginates with cursor + limit like /api/events", async () => {
+    const all = Array.from({ length: 30 }, (_, i) => ({ poster_id: `p${i}` }));
+    searchPastEventsMock.mockImplementation(async (args: unknown) => {
+      const wide = all.slice(0, (args as { limit: number }).limit);
+      return wide;
+    });
+    const app = buildApp();
+    const cursor = Buffer.from("5", "utf-8").toString("base64url");
+    const res = await app.request(`/api/events/past?limit=5&cursor=${cursor}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      events: Array<{ poster_id: string }>;
+      has_more: boolean;
+      next_cursor: string | null;
+    };
+    expect(body.events.map((e) => e.poster_id)).toEqual([
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+    ]);
+    expect(body.has_more).toBe(true);
+    expect(body.next_cursor).toBe(
+      Buffer.from("10", "utf-8").toString("base64url"),
+    );
+  });
 });
 
 describe("POST /api/events/search", () => {
@@ -631,7 +837,7 @@ describe("GET /api/events/:poster_id", () => {
     const res = await app.request("/api/events/not-a-poster");
     expect(res.status).toBe(404);
     const body = (await res.json()) as { detail: string };
-    expect(body.detail).toBe("Event not found");
+    expect(body.detail).toContain("Event not found");
   });
 
   test("200 when detail is present", async () => {

@@ -2,10 +2,16 @@ import { stdout } from "node:process";
 
 import { CLI_TIME_INTENTS, type CliTimeIntent } from "@localpulse/api-contracts";
 
-import { hasOption, readNumberOption, readStringOption, type parseArgv } from "../lib/argv";
-import { searchCliEvents } from "../lib/cli-read-client";
-import type { SearchEventCard } from "../lib/cli-read-types";
-import type { ResolvedEnv } from "../lib/config";
+import {
+  hasOption,
+  readNumberOption,
+  readStringOption,
+  validateFlags,
+  type ResolvedEnv,
+  type parseArgv,
+} from "../lib/runtime";
+import type { SuccessEnvelope } from "../lib/emit";
+import { searchCliEvents, type SearchEventCard } from "../lib/wire";
 import { searchHelp } from "../help";
 
 export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
@@ -13,10 +19,11 @@ export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: Resol
     stdout.write(searchHelp());
     return;
   }
+  validateFlags(parsed, "events/search", "events search");
 
   const query = parsed.positionals.join(" ").trim();
   if (!query) {
-    throw new Error("Search query is required.\n  localpulse search \"amsterdam\"\n  localpulse search --help");
+    throw new Error("Search query is required.\n  localpulse events search \"amsterdam\"\n  localpulse events search --help");
   }
 
   const jsonOutput = hasOption(parsed, "json");
@@ -35,7 +42,16 @@ export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: Resol
   });
 
   if (jsonOutput) {
-    stdout.write(`${JSON.stringify({ ok: true, ...result }, null, 2)}\n`);
+    const envelope: SuccessEnvelope = { status: "success", code: "search_results", ...result };
+    stdout.write(`${JSON.stringify(envelope, null, 2)}\n`);
+    return;
+  }
+
+  const quietOutput = hasOption(parsed, "quiet");
+  if (quietOutput) {
+    for (const card of result.results) {
+      stdout.write(`${card.frontend_url}\n`);
+    }
     return;
   }
 
@@ -49,7 +65,7 @@ export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: Resol
   }
 
   if (result.next_cursor !== null) {
-    stdout.write(`\n(more results: localpulse search "${query}" --cursor ${result.next_cursor})\n`);
+    stdout.write(`\n(more results: localpulse events search "${query}" --cursor ${result.next_cursor})\n`);
   }
 }
 
@@ -78,6 +94,6 @@ function readDateFilterOption(
     return value as CliTimeIntent;
   }
   throw new Error(
-    `\`--date\` must be ${CLI_TIME_INTENTS.join(", ")}.\n  localpulse search "amsterdam" --date today --tz Europe/Amsterdam`,
+    `\`--date\` must be ${CLI_TIME_INTENTS.join(", ")}.\n  localpulse events search "amsterdam" --date today --tz Europe/Amsterdam`,
   );
 }

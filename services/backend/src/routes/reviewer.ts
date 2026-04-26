@@ -23,6 +23,7 @@ import { authRequired } from "../middleware/auth";
 import { validateBody } from "../middleware/validate";
 import { isReviewerAllowed, requireReviewer } from "../services/reviewer";
 import { EmailAllowlistError } from "../shared/email-allowlist";
+import { AuthErrorMessages } from "../shared/error-messages";
 import { raiseHttpError, simpleError } from "../shared/error-responses";
 
 interface FeedbackRow {
@@ -39,7 +40,7 @@ export function registerReviewerRoutes(app: Hono<AppEnv>): void {
   app.get("/api/reviewer/status", authRequired(), (c) => {
     const user = c.get("user");
     if (!user) {
-      raiseHttpError(401, simpleError("Token missing email claim"));
+      raiseHttpError(401, simpleError(AuthErrorMessages.TOKEN_MISSING_EMAIL));
     }
     const body: ReviewerStatus = {
       is_reviewer: isReviewerAllowed(user.email),
@@ -54,7 +55,7 @@ export function registerReviewerRoutes(app: Hono<AppEnv>): void {
     async (c) => {
       const user = c.get("user");
       if (!user) {
-        raiseHttpError(401, simpleError("Token missing email claim"));
+        raiseHttpError(401, simpleError(AuthErrorMessages.TOKEN_MISSING_EMAIL));
       }
       const payload = c.get("validatedBody") as ReviewerFeedback;
 
@@ -102,7 +103,9 @@ export function registerReviewerRoutes(app: Hono<AppEnv>): void {
         `;
         const row = rows[0];
         if (!row) {
-          raiseHttpError(500, simpleError("Failed to save feedback"));
+          raiseHttpError(500, simpleError(
+            "Could not save reviewer feedback (DB write failed). Retry safe in 30s; the feedback was not persisted.",
+          ));
         }
         const body: ReviewerFeedbackResponse = {
           id: String(row.id),
@@ -114,7 +117,9 @@ export function registerReviewerRoutes(app: Hono<AppEnv>): void {
           raiseHttpError(err.statusCode, simpleError(err.message));
         }
         console.error("Failed to save reviewer feedback:", err);
-        raiseHttpError(500, simpleError("Failed to save feedback"));
+        raiseHttpError(500, simpleError(
+            "Could not save reviewer feedback (DB write failed). Retry safe in 30s; the feedback was not persisted.",
+          ));
       }
     },
   );

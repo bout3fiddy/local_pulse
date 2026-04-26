@@ -45,7 +45,9 @@ interface DraftRow {
 
 function parseEventData(raw: unknown): Record<string, unknown> {
   if (raw === null || raw === undefined) {
-    throw new InvalidEventDataError("Draft has no event_data");
+    throw new InvalidEventDataError(
+      "Draft has no `event_data` payload.",
+    );
   }
   if (typeof raw === "object" && !Array.isArray(raw)) {
     return raw as Record<string, unknown>;
@@ -58,12 +60,17 @@ function parseEventData(raw: unknown): Record<string, unknown> {
       }
       throw new Error("event_data did not parse to an object");
     } catch (err) {
-      throw new InvalidEventDataError("Draft event_data is not valid JSON", {
-        error: err instanceof Error ? err.message : String(err),
-      });
+      throw new InvalidEventDataError(
+        `Draft \`event_data\` is not valid JSON (${err instanceof Error ? err.message : String(err)}).`,
+        {
+          error: err instanceof Error ? err.message : String(err),
+        },
+      );
     }
   }
-  throw new InvalidEventDataError("Draft has no event_data");
+  throw new InvalidEventDataError(
+    "Draft `event_data` is the wrong shape (expected object, got array or primitive).",
+  );
 }
 
 export interface DraftVenueSnapshot {
@@ -133,7 +140,7 @@ export async function selectDraftForUpdate(
   )) as unknown as DraftRow[];
 
   const row = draftRows[0];
-  if (!row) throw new DraftNotFoundError();
+  if (!row) throw new DraftNotFoundError(args.draftId);
 
   const mediaRows = (await conn.unsafe(
     `
@@ -146,11 +153,17 @@ export async function selectDraftForUpdate(
     [args.draftId] as unknown as never[],
   )) as unknown as DraftMediaRow[];
 
-  if (mediaRows.length === 0) throw new MissingDraftMediaError();
+  if (mediaRows.length === 0) {
+    throw new MissingDraftMediaError(
+      `Draft ${args.draftId} has no media attached.`,
+    );
+  }
 
   const primary = mediaRows.find((m) => m.is_primary === true) ?? mediaRows[0];
   if (!primary || !primary.storage_path) {
-    throw new MissingDraftMediaError("Primary draft media has no storage_path");
+    throw new MissingDraftMediaError(
+      `Draft ${args.draftId} primary media row exists but has no \`storage_path\` — the upload was interrupted.`,
+    );
   }
 
   return {

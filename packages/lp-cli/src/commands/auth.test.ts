@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { access } from "node:fs/promises";
 
-import { parseArgv } from "../lib/argv";
-import { saveCredentials } from "../lib/credentials";
+import { parseArgv } from "../lib/runtime";
 import {
   getPendingDevicePath,
   loadPendingDevice,
   savePendingDevice,
+  saveCredentials,
   type PendingDevice,
-} from "../lib/pending-device";
+} from "../lib/auth";
 import {
   captureStderr,
   captureStdout,
@@ -82,7 +82,7 @@ describe("auth status --json", () => {
     process.exitCode = previousExitCode.value;
   });
 
-  test("no token + no pending → auth_failed envelope with --device remedy", async () => {
+  test("no token + no pending → auth_required envelope with fix_auth next_action", async () => {
     const captured = captureStdout();
     try {
       await runAuth(parseArgv(["status", "--json"]), {
@@ -94,17 +94,20 @@ describe("auth status --json", () => {
     }
     const line = captured.chunks.join("").trimEnd();
     const parsed = JSON.parse(line) as Record<string, unknown>;
-    expect(parsed.ok).toBe(false);
-    expect(parsed.kind).toBe("auth_failed");
+    expect(parsed.status).toBe("failure");
+    expect(parsed.code).toBe("auth_required");
     expect(parsed.exit_code).toBe(2);
     expect(parsed.authenticated).toBe(false);
     expect(parsed.reason).toBe("no_token");
     expect(parsed.api_url).toBe("https://localpulse.nl");
-    expect(String(parsed.remedy)).toContain("auth login --device");
+    expect(parsed.next_action).toEqual({
+      action: "fix_auth",
+      command: "auth login --device",
+    });
     expect(process.exitCode).toBe(2);
   });
 
-  test("no token + valid pending pairing → pairing_required envelope", async () => {
+  test("no token + valid pending pairing → auth_device_pairing_required envelope", async () => {
     await savePendingDevice(PENDING);
     const captured = captureStdout();
     try {
@@ -116,15 +119,16 @@ describe("auth status --json", () => {
       captured.restore();
     }
     const parsed = JSON.parse(captured.chunks.join("").trimEnd()) as Record<string, unknown>;
-    expect(parsed.ok).toBe(false);
-    expect(parsed.kind).toBe("pairing_required");
+    expect(parsed.status).toBe("failure");
+    expect(parsed.code).toBe("auth_device_pairing_required");
     expect(parsed.exit_code).toBe(4);
     expect(parsed.user_code).toBe(PENDING.user_code);
     expect(parsed.verification_uri_complete).toBe(PENDING.verification_uri_complete);
+    expect((parsed.next_action as Record<string, unknown>).action).toBe("pair_device");
     expect(process.exitCode).toBe(4);
   });
 
-  test("no token + pending issued for a different api_url → auth_failed (pairing is stale)", async () => {
+  test("no token + pending issued for a different api_url → auth_required (pairing is stale)", async () => {
     await savePendingDevice({ ...PENDING, api_url: "http://localhost:8000" });
     const captured = captureStdout();
     try {
@@ -136,7 +140,7 @@ describe("auth status --json", () => {
       captured.restore();
     }
     const parsed = JSON.parse(captured.chunks.join("").trimEnd()) as Record<string, unknown>;
-    expect(parsed.kind).toBe("auth_failed");
+    expect(parsed.code).toBe("auth_required");
   });
 
   test("human-mode pairing_required block keeps blank-line separators", async () => {
@@ -170,7 +174,7 @@ describe("auth status --json", () => {
     );
   });
 
-  test("auth_optional (local dev) → ok:true not-required envelope", async () => {
+  test("auth_optional (local dev) → auth_anonymous success envelope", async () => {
     const captured = captureStdout();
     try {
       await runAuth(parseArgv(["status", "--json"]), {
@@ -181,7 +185,8 @@ describe("auth status --json", () => {
       captured.restore();
     }
     const parsed = JSON.parse(captured.chunks.join("").trimEnd()) as Record<string, unknown>;
-    expect(parsed.ok).toBe(true);
+    expect(parsed.status).toBe("success");
+    expect(parsed.code).toBe("auth_anonymous");
     expect(parsed.auth_required).toBe(false);
     expect(parsed.authenticated).toBe(false);
     expect(parsed.api_url).toBe("http://localhost:8000");

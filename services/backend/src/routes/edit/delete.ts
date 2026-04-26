@@ -30,7 +30,13 @@ import {
   defaultPosterStorage,
   type PosterStorage,
 } from "../../services/edit/poster-storage";
-import { simpleError } from "../../shared/error-responses";
+import { AuthErrorMessages } from "../../shared/error-messages";
+import {
+  posterNotEditableState,
+  posterNotFound,
+  posterOwnerMismatch,
+} from "../../shared/error-builders";
+import { codedError, simpleError } from "../../shared/error-responses";
 
 export interface RegisterDeleteOptions {
   /** Inject a custom storage adapter (tests / local-mode). */
@@ -45,19 +51,16 @@ export function registerDeleteRoute(
 
   app.delete("/api/poster/:posterId", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError("Not authenticated"), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
     const posterId = c.req.param("posterId");
 
     try {
       const sql = getPool();
       const poster = await fetchPosterMetadata(sql, posterId);
-      if (!poster) return c.json(simpleError("Poster not found"), 404);
+      if (!poster) return c.json(posterNotFound(posterId), 404);
 
       if (!ownsByEmail(poster.uploaded_by, user.email)) {
-        return c.json(
-          simpleError("You do not have permission to delete this poster"),
-          403,
-        );
+        return c.json(posterOwnerMismatch(posterId), 403);
       }
 
       // Delete must accept the same status set as PATCH: an `enriched`
@@ -65,7 +68,7 @@ export function registerDeleteRoute(
       // its owner. The prior narrow `PUBLISHED_POSTER_STATUSES` check
       // rejected `enriched` with a 409 even though PATCH accepted it.
       if (!isPublishableStatus(poster.status)) {
-        return c.json(simpleError("Poster is not published yet"), 409);
+        return c.json(posterNotEditableState(posterId, poster.status), 409);
       }
 
       const filePath = poster.file_path;
@@ -85,7 +88,7 @@ export function registerDeleteRoute(
       }
 
       const deleted = await deletePosterAndChildren(sql, posterId);
-      if (!deleted) return c.json(simpleError("Poster not found"), 404);
+      if (!deleted) return c.json(posterNotFound(posterId), 404);
 
       const mediaObjectPaths: string[] = [];
       for (const row of mediaRows) {
@@ -119,7 +122,12 @@ export function registerDeleteRoute(
       });
     } catch (err) {
       console.error("Error deleting poster", err);
-      return c.json(simpleError("Failed to delete poster"), 500);
+      return c.json(
+        simpleError(
+          `Could not delete poster ${posterId} (DB transaction failed). Retry safe in 30s; the poster was not deleted.`,
+        ),
+        500,
+      );
     }
   });
 }

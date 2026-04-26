@@ -132,20 +132,29 @@ function setEnv(overrides: Record<string, string | undefined>): void {
   resetSettingsForTesting();
 }
 
+// `MIN_IMAGE_BYTES` (WP-01) = 20 KB. `MIN_VIDEO_BYTES` = 200 KB. Test
+// fixtures are sized to clear those floors with headroom — production
+// posters are well above. The PNG/JPEG builders fill 256×256 frames with
+// high-frequency noise so the encoders produce ≥20 KB output.
+const IMAGE_FIXTURE_PAD_BYTES = 24 * 1024;
+const VIDEO_FIXTURE_PAD_BYTES = 256 * 1024;
+
 async function buildPngBytes(): Promise<Uint8Array> {
-  const buf = await sharp({
-    create: { width: 32, height: 32, channels: 3, background: { r: 10, g: 20, b: 30 } },
-  })
+  const dim = 256;
+  const { randomBytes } = await import("node:crypto");
+  const noise = randomBytes(dim * dim * 3);
+  const buf = await sharp(noise, { raw: { width: dim, height: dim, channels: 3 } })
     .png()
     .toBuffer();
   return new Uint8Array(buf);
 }
 
 async function buildJpegBytes(): Promise<Uint8Array> {
-  const buf = await sharp({
-    create: { width: 32, height: 32, channels: 3, background: { r: 10, g: 20, b: 30 } },
-  })
-    .jpeg()
+  const dim = 256;
+  const { randomBytes } = await import("node:crypto");
+  const noise = randomBytes(dim * dim * 3);
+  const buf = await sharp(noise, { raw: { width: dim, height: dim, channels: 3 } })
+    .jpeg({ quality: 90 })
     .toBuffer();
   return new Uint8Array(buf);
 }
@@ -159,7 +168,7 @@ function buildWebpBytes(): Uint8Array {
   const b64 =
     "UklGRkoAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAQUxQSAoAAAAAAAAAAAAAAAAAAABWUDggGgAAADABAJ0BKgEAAQADgDAlAAADAAD+/6qqAAAAAA==";
   const decoded = new Uint8Array(Buffer.from(b64, "base64"));
-  const padded = new Uint8Array(Math.max(decoded.length, 256));
+  const padded = new Uint8Array(Math.max(decoded.length, IMAGE_FIXTURE_PAD_BYTES));
   padded.set(decoded, 0);
   return padded;
 }
@@ -177,7 +186,7 @@ function buildGifBytes(): Uint8Array {
   const decoded = new Uint8Array(
     hex.match(/.{2}/g)!.map((h) => parseInt(h, 16)),
   );
-  const padded = new Uint8Array(Math.max(decoded.length, 256));
+  const padded = new Uint8Array(Math.max(decoded.length, IMAGE_FIXTURE_PAD_BYTES));
   padded.set(decoded, 0);
   return padded;
 }
@@ -194,7 +203,7 @@ function buildMp4Bytes(): Uint8Array {
     0x61, 0x76, 0x63, 0x31,
     0x6d, 0x70, 0x34, 0x31,
   ]);
-  const padded = new Uint8Array(2048);
+  const padded = new Uint8Array(VIDEO_FIXTURE_PAD_BYTES);
   padded.set(header, 0);
   return padded;
 }

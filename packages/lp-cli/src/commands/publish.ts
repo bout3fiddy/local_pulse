@@ -1,39 +1,76 @@
 import { stdout } from "node:process";
 
-import { EXIT } from "../docs/flags";
-import { hasOption, type parseArgv } from "../lib/argv";
-import { toFrontendBaseUrl } from "../lib/api-url";
-import { emitError, emitProgress, type ErrorEnvelope } from "../lib/emit";
-import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
-import { CliApiError, publishDraft } from "../lib/upload-client";
-import type { ResolvedEnv } from "../lib/config";
+import { hasOption, validateFlags, type ResolvedEnv, type parseArgv } from "../lib/runtime";
+import {
+  publishDraft,
+  toFrontendBaseUrl,
+  type PublishDraftResult,
+} from "../lib/wire";
+import { emitProgress, type SuccessEnvelope } from "../lib/emit";
+import {
+  buildSummaryCard,
+  formatSummaryCard,
+  type DraftSummaryCard,
+  type PosterAuditReason,
+} from "../lib/audit";
+import type { AuditFinding } from "../lib/audit";
 import { publishHelp } from "../help";
 import { runCreateAndUpload } from "./_shared";
 
+// Per-command `NextAction` vocabulary. The shared layer only guarantees
+// `{action: string}` exists on failure envelopes; each command declares
+// its own tight union so adding a new variant is a local change.
+// `duplicate_already_published` flows through the shared classifier via
+// `lib/emit/remedies.ts`.
+export type PublishNextAction =
+  | {
+      action: "fix_poster";
+      reason: PosterAuditReason;
+      floor?: { bytes?: number; width?: number; height?: number };
+    }
+  | {
+      action: "skip";
+      reason: "duplicate";
+      existing_resource_id: string;
+      existing_url: string | null;
+    }
+  | { action: "fix_input"; target_field: string; charter_section?: string }
+  | { action: "fix_audit" }
+  | { action: "fix_auth"; command: string }
+  | { action: "retry"; retry_after_seconds?: number; reason?: string }
+  | { action: "ask_human"; reason: string };
+
 /**
- * Shape the `duplicate_event` envelope from the backend 409 body. Only
- * promotes known fields (`poster_id`, `event_url`) — any other keys
- * under `details` (e.g. `similarity`, future additions) stay out of the
- * envelope so agents don't branch on shape they can't rely on.
+ * Build the `events publish --json` success envelope from the backend
+ * `publishDraft` response. Two contracts are enforced here:
  *
- * Exported for unit testing.
+ *   1. Lift `publishResult.status` into `publish_status` so it doesn't
+ *      collide with the envelope-level `status` discriminant.
+ *   2. Strip `is_duplicate` from the spread — `published_new` is the
+ *      single canonical duplicate-state field on the envelope. Carrying
+ *      both invites agents to branch on the wrong one.
  */
-export function buildDuplicateEnvelope(
-  dup: Record<string, unknown>,
-): ErrorEnvelope {
-  const posterId = typeof dup.poster_id === "string" ? dup.poster_id : "unknown";
-  const eventUrl = typeof dup.event_url === "string" ? dup.event_url : undefined;
+export function buildPublishSuccessEnvelope(args: {
+  publishResult: PublishDraftResult;
+  draftId: string;
+  summary: DraftSummaryCard;
+  checkWarnings: AuditFinding[];
+}): SuccessEnvelope {
+  const {
+    status: publishStatus,
+    is_duplicate: _isDuplicate,
+    ...publishRest
+  } = args.publishResult;
+  void _isDuplicate;
   return {
-    ok: false,
-    kind: "duplicate_event",
-    message: `Duplicate event detected: poster_id=${posterId}`,
-    remedy: eventUrl
-      ? "A matching event already exists. Do not retry — use `event_url` or edit the existing event."
-      : "A matching event already exists. Do not retry — look the event up via `localpulse search` and use it, or edit the existing event.",
-    exit_code: EXIT.duplicate,
-    duplicate: true,
-    poster_id: posterId,
-    ...(eventUrl ? { event_url: eventUrl } : {}),
+    status: "success",
+    code: "published",
+    draft_id: args.draftId,
+    publish_status: publishStatus,
+    ...publishRest,
+    published_new: !args.publishResult.is_duplicate,
+    summary: args.summary,
+    check_warnings: args.checkWarnings,
   };
 }
 
@@ -42,9 +79,10 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
     stdout.write(publishHelp());
     return;
   }
+  validateFlags(parsed, "events/publish", "events publish");
 
   const result = await runCreateAndUpload(parsed, env, {
-    commandName: "publish",
+    commandName: "events publish",
     auditBlocks: true,
   });
   if (!result) return;
@@ -55,46 +93,39 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
     jsonOutput,
     humanText: "Publishing...\n",
   });
-  try {
-    const publishResult = await publishDraft(result.apiUrl, result.token, result.draftId);
-    const summary = buildSummaryCard(result.eventData, []);
-    if (jsonOutput) {
-      stdout.write(
-        `${JSON.stringify({
-          ok: true,
-          draft_id: result.draftId,
-          ...publishResult,
-          summary,
-          check_warnings: result.checkWarnings,
-        })}\n`,
-      );
-    } else {
-      stdout.write(`Published: ${publishResult.poster_id}\n`);
-      const baseUrl = toFrontendBaseUrl(result.apiUrl);
-      stdout.write(`Event: ${baseUrl}${publishResult.event_url}\n`);
-      if (publishResult.is_duplicate) {
-        stdout.write("(Duplicate of an existing event — server returned the canonical URL.)\n");
-      }
-      stdout.write(
-        formatSummaryCard(summary, {
-          closer: "Event is live. Refine in the web editor if anything looks off.",
-        }),
-      );
+  // 409 duplicate, 5xx, auth, etc. all bubble up to the shared
+  // classifier in `lib/emit`, which builds the canonical failure
+  // envelope from `remedies.ts`.
+  const publishResult = await publishDraft(
+    result.apiUrl,
+    result.token,
+    result.draftId,
+  );
+  const summary = buildSummaryCard(result.eventData, []);
+  if (jsonOutput) {
+    const envelope = buildPublishSuccessEnvelope({
+      publishResult,
+      draftId: result.draftId,
+      summary,
+      checkWarnings: result.checkWarnings,
+    });
+    stdout.write(`${JSON.stringify(envelope)}\n`);
+  } else {
+    const baseUrl = toFrontendBaseUrl(result.apiUrl);
+    const fullEventUrl = `${baseUrl}${publishResult.event_url}`;
+    if (hasOption(parsed, "quiet")) {
+      stdout.write(`${fullEventUrl}\n`);
+      return;
     }
-  } catch (error) {
-    if (error instanceof CliApiError) {
-      const detail = error.body && typeof error.body === "object" ? (error.body as Record<string, unknown>).detail : undefined;
-      const detailObj = detail && typeof detail === "object" ? (detail as Record<string, unknown>) : undefined;
-      if (error.httpStatus === 409 && detailObj?.details && typeof detailObj.details === "object") {
-        // Selective promotion of backend fields: the blind `...dup`
-        // spread the old path used leaked arbitrary backend additions
-        // (e.g. `similarity`) into the envelope and risked shadowing
-        // canonical fields if the backend shipped matching keys.
-        const envelope = buildDuplicateEnvelope(detailObj.details as Record<string, unknown>);
-        emitError(envelope, { jsonOutput, humanText: `${envelope.message}\n` });
-        return;
-      }
+    stdout.write(`Published: ${publishResult.poster_id}\n`);
+    stdout.write(`Event: ${fullEventUrl}\n`);
+    if (publishResult.is_duplicate) {
+      stdout.write("(Duplicate of an existing event — server returned the canonical URL.)\n");
     }
-    throw error;
+    stdout.write(
+      formatSummaryCard(summary, {
+        closer: "Event is live. Refine in the web editor if anything looks off.",
+      }),
+    );
   }
 }

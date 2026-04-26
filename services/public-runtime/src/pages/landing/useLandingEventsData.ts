@@ -18,7 +18,11 @@ export function gateLoadMoreWhenSearching(
   };
 }
 
-const EVENTS_PAGE_LIMIT = 50;
+// First page asks for no `?limit=` — the backend returns every
+// upcoming row in one response. `loadMore` only fires if a future
+// server-side cap reintroduces `has_more`; this constant sets the
+// page size for that path.
+const EVENTS_PAGE_LIMIT_FOR_LOAD_MORE = 50;
 const EMPTY_EVENTS: EventSummary[] = [];
 
 export interface UseLandingEventsDataResult {
@@ -63,7 +67,7 @@ export function useLandingEventsData(isBrowser: boolean): UseLandingEventsDataRe
 
   const [firstPage, { refetch }] = createResource<EventsResponse>(
     async (): Promise<EventsResponse> => {
-      return await fetchEvents({ limit: EVENTS_PAGE_LIMIT });
+      return await fetchEvents();
     },
     cachedEvents ? { initialValue: cachedEvents } : undefined,
   );
@@ -91,7 +95,7 @@ export function useLandingEventsData(isBrowser: boolean): UseLandingEventsDataRe
     const fetchGen = generation;
     setIsLoadingMore(true);
     setLoadMoreError(null);
-    void fetchEvents({ limit: EVENTS_PAGE_LIMIT, cursor: nextCursor })
+    void fetchEvents({ limit: EVENTS_PAGE_LIMIT_FOR_LOAD_MORE, cursor: nextCursor })
       .then((page) => {
         if (fetchGen !== generation) return;
         // Cursor windows can overlap when rows shift between requests;

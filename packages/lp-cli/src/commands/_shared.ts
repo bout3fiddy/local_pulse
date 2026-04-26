@@ -1,27 +1,37 @@
-import { createHash } from "node:crypto";
 import { stdout } from "node:process";
 
 import { EXIT } from "../docs/flags";
-import { hasOption, readStringOption, type parseArgv } from "../lib/argv";
-import { emitError, emitProgress, emitSchemaInvalid } from "../lib/emit";
-import { ensureAuthenticatedToken } from "../lib/ensure-auth";
+import {
+  hasOption,
+  type ResolvedEnv,
+  type parseArgv,
+} from "../lib/runtime";
+import { buildDryRunEnvelope, emitError, emitProgress, emitSchemaInvalid, type FailureEnvelope } from "../lib/emit";
+import { ensureAuthenticatedToken } from "../lib/auth";
 import {
   auditEmbedUrlLiveness,
   auditEventDraftData,
+  auditPosterContent,
+  checkVenueWithPlaces,
+  computeEventHash,
   formatAuditFindings,
+  readRecentPosterHashes,
+  recordPostAuditSession,
+  resolvePosterFile,
   type AuditFinding,
-} from "../lib/event-draft-audit";
+  type PosterAuditFinding,
+  type PosterAuditResult,
+  type ResolvedPosterFile,
+} from "../lib/audit";
 import { readEventDraftDataFile, validateEventDraftData, type EventDraftData } from "@localpulse/api-contracts";
 import {
   createEventDraft,
   deleteDraft,
   detectMediaType,
+  fetchDraft,
   patchDraftEventData,
   uploadDraftMedia,
-} from "../lib/upload-client";
-import { fetchDraft } from "../lib/cli-read-client";
-import { checkVenueWithPlaces } from "../lib/venue-check";
-import type { ResolvedEnv } from "../lib/config";
+} from "../lib/wire";
 
 export type CreateAndUploadResult = {
   draftId: string;
@@ -29,151 +39,67 @@ export type CreateAndUploadResult = {
   apiUrl: string;
   token: string;
   /** Pre-upload audit findings (schema audit + venue check + URL liveness).
-   * Non-dismissible findings block publish; dismissible ones (`embed_urls`
-   * missing, `performers` missing on music events) can be waived via
-   * `--dismiss-embeds-warning` / `--dismiss-entities-warning` and are
-   * recorded separately on `dismissedFindings` with the reason text. */
+   * On `publish` any finding blocks; on `drafts create` they warn only. */
   findings: AuditFinding[];
-  /** Findings the caller explicitly dismissed with a scoped flag. Never
-   * "skipped" (we always ran the audit); just "reviewed and overridden
-   * by the caller with a reason". The reason is surfaced on stderr so
-   * a human operator can see what was waived — there is no backend
-   * audit-log write. */
-  dismissedFindings: DismissedFinding[];
   /** Non-blocking network-probe warnings (embed liveness couldn't
    * complete, venue-check unreachable). Threaded out so `publish --json`
    * can surface them as `check_warnings[]` instead of silently dropping
    * them when stderr isn't being read. */
   checkWarnings: AuditFinding[];
+  /** True when the backend's `(user, primary_poster_sha256)` partial unique
+   * index dedup-collided and we reused an existing draft instead of
+   * inserting a new row. `drafts create` flips this into the success
+   * envelope as `code:"draft_reused"` + `created_new:false` so retries
+   * are observably idempotent without the agent having to inspect a
+   * progress event. */
+  collided: boolean;
+  /** Non-blocking poster-content findings (size/dimension/aspect/
+   * placeholder/reuse). On `publish` poster findings always block, so
+   * this list is empty there; on `drafts create` callers fold these
+   * into the success envelope so `--json` callers see the same warnings
+   * the human path writes to stderr. */
+  posterFindings: PosterAuditFinding[];
 };
 
-export interface DismissedFinding {
-  readonly rule: "embeds" | "entities";
-  readonly reason: string;
-  readonly finding: AuditFinding;
-}
-
-/** Discriminated-union shape for the `audit` block in `--json` output.
- * `dismissals` lists the scoped waivers the caller applied. Automation
- * keyed off `pass` must branch on `dismissals.length > 0` to distinguish
- * "clean" from "overridden with a reason". */
 export type AuditSummary = {
   pass: boolean;
   findings: AuditFinding[];
-  dismissals: DismissedFinding[];
 };
 
 export function buildAuditSummary(args: {
   findings: AuditFinding[];
-  dismissals: DismissedFinding[];
 }): AuditSummary {
   return {
-    pass: args.findings.length === 0 && args.dismissals.length === 0,
+    pass: args.findings.length === 0,
     findings: args.findings,
-    dismissals: args.dismissals,
   };
 }
-
-const DISMISSAL_REASON_MIN_LENGTH = 20;
-
-interface Dismissals {
-  readonly embeds?: string;
-  readonly entities?: string;
-}
-
-function readDismissals(parsed: ReturnType<typeof parseArgv>): Dismissals {
-  const embedsReason = readStringOption(parsed, "dismiss-embeds-warning");
-  const entitiesReason = readStringOption(parsed, "dismiss-entities-warning");
-  for (const [flag, reason] of [
-    ["--dismiss-embeds-warning", embedsReason],
-    ["--dismiss-entities-warning", entitiesReason],
-  ] as const) {
-    if (reason !== undefined && reason.trim().length < DISMISSAL_REASON_MIN_LENGTH) {
-      throw new Error(
-        `${flag} requires a reason of at least ${DISMISSAL_REASON_MIN_LENGTH} characters. Got: "${reason}".`,
-      );
-    }
-  }
-  return {
-    embeds: embedsReason?.trim(),
-    entities: entitiesReason?.trim(),
-  };
-}
-
-/** Route a finding to its dismissal bucket, if any. Mapping matches the
- * field names emitted by `auditEmbedPresence` (embed_urls) and
- * `auditLineup`/`auditPerformersWithoutEntities` (performers/entities). */
-function dismissalRuleFor(finding: AuditFinding): "embeds" | "entities" | null {
-  if (finding.field === "embed_urls") return "embeds";
-  if (finding.field === "performers" || finding.field === "entities") return "entities";
-  return null;
-}
-
-function partitionDismissible(
-  findings: AuditFinding[],
-  dismissals: Dismissals,
-): { blocking: AuditFinding[]; dismissed: DismissedFinding[] } {
-  const blocking: AuditFinding[] = [];
-  const dismissed: DismissedFinding[] = [];
-  for (const finding of findings) {
-    const rule = dismissalRuleFor(finding);
-    if (rule === "embeds" && dismissals.embeds) {
-      dismissed.push({ rule, reason: dismissals.embeds, finding });
-      continue;
-    }
-    if (rule === "entities" && dismissals.entities) {
-      dismissed.push({ rule, reason: dismissals.entities, finding });
-      continue;
-    }
-    blocking.push(finding);
-  }
-  return { blocking, dismissed };
-}
-
-const MIN_MEDIA_FILE_SIZE = 100;
 
 function reportFindings(
   findings: AuditFinding[],
-  dismissed: DismissedFinding[],
   opts: { jsonOutput: boolean; blocks: boolean },
 ): "continue" | "block" {
-  // Surface the dismissals on stderr for humans — in `--json` mode the
-  // receipts already ride on `audit.dismissals[]` in stdout JSON, so
-  // duplicating them to stderr is noise for agent orchestrators.
-  if (dismissed.length > 0 && !opts.jsonOutput) {
-    const lines = dismissed
-      .map((d) => `  [dismissed:${d.rule}] ${d.finding.field}: ${d.finding.message} — reason: ${d.reason}`)
-      .join("\n");
-    process.stderr.write(`Audit findings dismissed:\n${lines}\n`);
-  }
-
   if (findings.length === 0) return "continue";
   if (opts.blocks) {
-    // Blocking audit (publish): emit the canonical error envelope so
-    // agents branch on kind === "audit_blocking". Exit 1 signals the
-    // block. Dismissible findings (embed_urls / performers / entities)
-    // can be waived with `--dismiss-embeds-warning="<reason>"` or
-    // `--dismiss-entities-warning="<reason>"` (minimum 20-char reason).
-    // Non-dismissible findings (past datetime, trivial title/venue, URL
-    // shape, URL liveness, description, pricing, etc.) never waive —
-    // fix them in the draft.
     const count = findings.length;
-    emitError(
-      {
-        ok: false,
-        kind: "audit_blocking",
-        message: `Audit blocked publish: ${count} finding${count === 1 ? "" : "s"}.`,
-        remedy:
-          "Fix the findings. Embed-missing and lineup-missing findings may be waived with `--dismiss-embeds-warning=\"<reason>\"` / `--dismiss-entities-warning=\"<reason>\"` (reason ≥20 chars).",
-        exit_code: EXIT.general,
-        audit_pass: false,
-        findings,
-      },
-      {
-        jsonOutput: opts.jsonOutput,
-        humanText: `${formatAuditFindings(findings)}Dismissible findings accept a scoped --dismiss-*-warning="<reason>" flag; non-dismissible ones must be fixed in the draft.\n`,
-      },
-    );
+    // Avoid the word "publish" in the message — `events publish
+    // --dry-run` reaches this branch without an in-flight publish, and
+    // the older "Audit blocked publish:" wording trips agents that
+    // branch on `code` and read the message as confirmation that a
+    // commit was attempted (Bugbot-flagged).
+    const envelope: FailureEnvelope = {
+      status: "failure",
+      code: "audit_blocking",
+      message: `Audit blocked: ${count} finding${count === 1 ? "" : "s"}. Publish is not available until they're resolved.`,
+      next_action: { action: "fix_audit" },
+      exit_code: EXIT.general,
+      audit_pass: false,
+      findings,
+    };
+    emitError(envelope, {
+      jsonOutput: opts.jsonOutput,
+      humanText: `${formatAuditFindings(findings)}Fix the finding(s) above to unblock publish. For music-specific gates (embeds, performers, entities) on non-music events, declare \`is_music_event: false\` in the event JSON instead.\n`,
+    });
     return "block";
   }
   // Non-blocking warn (drafts create): warnings go to stderr only.
@@ -183,42 +109,90 @@ function reportFindings(
   return "continue";
 }
 
-async function readFileAndHash(path: string): Promise<{ bytes: Buffer; sha256Hex: string }> {
-  const { readFile } = await import("node:fs/promises");
-  const bytes = await readFile(path);
-  const sha256Hex = createHash("sha256").update(bytes).digest("hex");
-  return { bytes, sha256Hex };
-}
-
-export async function validateMediaFilePaths(primary: string, extras: string[]): Promise<void> {
-  const { stat } = await import("node:fs/promises");
+export async function resolveMediaFiles(
+  primary: string,
+  extras: string[],
+): Promise<ResolvedPosterFile[]> {
   if (extras.length > 2) {
     throw new Error("At most 2 extra media files allowed.");
   }
-  const check = async (path: string, label: string) => {
-    if (!path?.trim()) {
-      throw new Error(`${label} path is empty`);
-    }
-    let info;
-    try {
-      info = await stat(path);
-    } catch {
-      throw new Error(`File not found: ${path} (${label})`);
-    }
-    if (info.size < MIN_MEDIA_FILE_SIZE) {
-      throw new Error(`${label} file is too small (${info.size} bytes, minimum ${MIN_MEDIA_FILE_SIZE}): ${path}`);
-    }
-  };
-  await check(primary, "poster");
-  for (const [i, p] of extras.entries()) {
-    await check(p, `extra-media[${i}]`);
+  const out: ResolvedPosterFile[] = [];
+  out.push(await resolvePosterFile(primary, true));
+  for (const path of extras) {
+    out.push(await resolvePosterFile(path, false));
   }
+  return out;
+}
+
+/** Format a poster-content `findings[]` block into a brick-wall stderr
+ *  block. Each finding gets a labelled vector + observed/threshold lines
+ *  so a human reader can trace which check fired. */
+function formatPosterFindings(findings: readonly PosterAuditFinding[]): string {
+  const lines: string[] = [];
+  for (const f of findings) {
+    lines.push(`  [${f.vector}] ${f.file}: ${f.message}`);
+    lines.push(`    -> ${f.action}`);
+  }
+  return lines.length > 0 ? lines.join("\n") + "\n" : "";
+}
+
+/**
+ * Wire poster-audit findings into the v2 failure envelope. `publish`
+ * blocks (returns "block"); `drafts create` warns to stderr and stays
+ * on the happy path.
+ *
+ * WP-05 removed the `--reuse-poster=<reason>` waiver, so every poster
+ * finding (including session reuse) is treated uniformly: block on
+ * `publish`, warn on `drafts create`. There is no per-invocation
+ * dismissal channel.
+ */
+function reportPosterAudit(
+  audit: PosterAuditResult,
+  opts: { jsonOutput: boolean; blocks: boolean },
+): "continue" | "block" {
+  const blocking = audit.findings;
+  if (blocking.length === 0) return "continue";
+  if (!opts.blocks) {
+    // Non-blocking warn (drafts create) — surface findings on stderr
+    // for the human path. In `--json` mode the caller (`runDraftsCreate`)
+    // folds `posterFindings` from `CreateAndUploadResult` into the
+    // success envelope so machine readers don't lose the warning.
+    if (!opts.jsonOutput) {
+      process.stderr.write("Poster content warnings (non-blocking):\n");
+      process.stderr.write(formatPosterFindings(blocking));
+    }
+    return "continue";
+  }
+  // Blocking path: publish gets the v2 failure envelope.
+  const dominantReason = audit.dominantReason ?? "too_small";
+  const dominantFile = audit.dominantFile ?? blocking[0]!.file;
+  const next_action: Record<string, unknown> = {
+    action: "fix_poster",
+    reason: dominantReason,
+  };
+  if (audit.floor) {
+    next_action.floor = audit.floor;
+  }
+  const envelope: FailureEnvelope = {
+    status: "failure",
+    code: "poster_slop",
+    message: `Poster rejected: ${blocking.length} finding${blocking.length === 1 ? "" : "s"}.`,
+    next_action: next_action as FailureEnvelope["next_action"],
+    exit_code: EXIT.general,
+    file: dominantFile,
+    findings: blocking,
+  };
+  emitError(envelope, {
+    jsonOutput: opts.jsonOutput,
+    humanText: `Poster rejected (${blocking.length} finding${blocking.length === 1 ? "" : "s"}):\n${formatPosterFindings(blocking)}`,
+  });
+  return "block";
 }
 
 export async function runCreateAndUpload(
   parsed: ReturnType<typeof parseArgv>,
   env: ResolvedEnv,
-  opts: { commandName: "publish" | "drafts create"; auditBlocks: boolean; draftStatus?: string },
+  opts: { commandName: "events publish" | "drafts create"; auditBlocks: boolean; draftStatus?: string },
 ): Promise<CreateAndUploadResult | null> {
   if (parsed.positionals.length < 2) {
     throw new Error(
@@ -236,13 +210,6 @@ export async function runCreateAndUpload(
   const jsonOutput = hasOption(parsed, "json");
   const dryRun = hasOption(parsed, "dry-run");
 
-  if (hasOption(parsed, "force")) {
-    throw new Error(
-      "`--force` has been removed. Use `--dismiss-embeds-warning=\"<reason>\"` or `--dismiss-entities-warning=\"<reason>\"` for dismissible findings (reason ≥20 chars). Non-dismissible findings (past datetime, URL shape, URL liveness, etc.) must be fixed in the draft.",
-    );
-  }
-  const dismissals = readDismissals(parsed);
-
   // Schema validation
   const rawPayload = await readEventDraftDataFile(eventJsonPath);
   const validation = validateEventDraftData(rawPayload);
@@ -252,7 +219,6 @@ export async function runCreateAndUpload(
       file: eventJsonPath,
       findings: validation.findings,
       jsonOutput,
-      remedy: "Fix the reported fields and rerun `localpulse drafts lint` until clean.",
       extra: { valid: false },
     });
     return null;
@@ -261,17 +227,47 @@ export async function runCreateAndUpload(
   const eventData = validation.data!;
   const apiUrl = env.api_url;
 
-  await validateMediaFilePaths(primaryMedia, extraMedia);
+  // Resolve every poster path once — reading bytes + sha256 — so the
+  // poster-content audit and the upload step share a single read.
+  const resolved = await resolveMediaFiles(primaryMedia, extraMedia);
+
+  // Poster-content audit (file-size floor, placeholder hash, dimension
+  // floor, aspect ratio, intra-session reuse). `publish` blocks; `drafts
+  // create` warns. The session-reuse vector reads the persistent
+  // recent-hash log; failure to read it falls through to "no recent
+  // hashes" so the publish path never wedges on log IO. `eventHash` ties
+  // the prior log entry to the event it was published against so a retry
+  // of the same `event.json` + poster is not blocked here — the backend's
+  // `(user_email, primary_poster_sha256)` collision-reuse path handles
+  // retry idempotency.
+  const eventHash = computeEventHash(eventData);
+  const recentHashes = await readRecentPosterHashes();
+  const posterAudit = await auditPosterContent(resolved, {
+    recentHashes,
+    eventHash,
+  });
+  const posterOutcome = reportPosterAudit(posterAudit, {
+    jsonOutput,
+    blocks: opts.auditBlocks,
+  });
+  if (posterOutcome === "block") {
+    return null;
+  }
 
   if (dryRun) {
     const dryRunAudit = auditEventDraftData(eventData);
-    const { blocking, dismissed } = partitionDismissible(dryRunAudit.findings, dismissals);
-    if (reportFindings(blocking, dismissed, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
+    if (reportFindings(dryRunAudit.findings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
       return null;
     }
-    const summary = {
-      ok: true as const,
-      dry_run: true as const,
+    const auditSummary = buildAuditSummary({ findings: dryRunAudit.findings });
+    // Poster findings on `drafts create` (auditBlocks=false) are
+    // non-blocking but `publish` would still reject them. Surface them
+    // in the dry-run envelope so `--json` callers see the same warning
+    // the human-mode stderr block writes, AND fold them into
+    // `publishable` so a too-small/placeholder poster never reports
+    // `publishable: true`.
+    const dryRunPosterFindings = opts.auditBlocks ? [] : posterAudit.findings;
+    const summary = buildDryRunEnvelope("drafts.create", {
       valid: true,
       event_json: eventJsonPath,
       primary_media: primaryMedia,
@@ -279,8 +275,10 @@ export async function runCreateAndUpload(
       title: eventData.title,
       venue: eventData.venue_name,
       api_url: env.api_url,
-      audit: buildAuditSummary({ findings: blocking, dismissals: dismissed }),
-    };
+      audit: auditSummary,
+      poster_findings: dryRunPosterFindings,
+      publishable: auditSummary.pass && dryRunPosterFindings.length === 0,
+    });
     if (jsonOutput) {
       stdout.write(`${JSON.stringify(summary)}\n`);
     } else {
@@ -330,18 +328,20 @@ export async function runCreateAndUpload(
     process.stderr.write("Check warnings (non-blocking):\n");
     process.stderr.write(formatAuditFindings(checkWarnings));
   }
-  const { blocking, dismissed } = partitionDismissible(allFindings, dismissals);
-  if (reportFindings(blocking, dismissed, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
+  if (reportFindings(allFindings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
     return null;
   }
-  // `findings` on the return value is the post-dismissal remainder —
-  // callers format it into the summary card + JSON output.
-  const findings: AuditFinding[] = blocking;
+  // `findings` on the return value is the full audit set; callers format
+  // it into the summary card + JSON output. On `publish` this only flows
+  // when `findings` is empty (any finding blocks); on `drafts create` it
+  // flows with the warnings attached.
+  const findings: AuditFinding[] = allFindings;
 
-  // Read + hash the primary poster once. Hash enables the backend's
-  // `(user, poster_sha256)` active-draft dedupe; bytes are reused for
-  // the media upload so we don't re-read a multi-MB video off disk.
-  const primary = await readFileAndHash(primaryMedia);
+  // The primary poster has already been read+hashed by the poster
+  // audit; reuse its bytes for the backend's `(user, poster_sha256)`
+  // active-draft dedupe and for the upload step (no second disk read).
+  const primaryResolved = resolved.find((r) => r.isPrimary)!;
+  const primary = { bytes: primaryResolved.bytes, sha256Hex: primaryResolved.sha256Hex };
 
   const progress = (
     event: string,
@@ -449,13 +449,23 @@ export async function runCreateAndUpload(
     throw err;
   }
 
+  // Record the primary poster's hash to the persistent session log so a
+  // later invocation can detect reuse. Best-effort — the helper swallows
+  // IO errors; we don't want a state-dir hiccup to fail a successful
+  // publish. `eventHash` is stored alongside so a retry against the same
+  // event.json is recognised as a retry, not a fresh reuse.
+  await recordPostAuditSession(resolved, eventHash);
+
   return {
     draftId: draft.id,
     eventData,
     apiUrl,
     token,
     findings,
-    dismissedFindings: dismissed,
     checkWarnings,
+    collided,
+    // Non-blocking-only: on `publish` (auditBlocks=true) poster findings
+    // would have already blocked above, so this list is empty there.
+    posterFindings: opts.auditBlocks ? [] : posterAudit.findings,
   };
 }

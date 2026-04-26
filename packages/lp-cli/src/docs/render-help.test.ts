@@ -15,6 +15,7 @@ import {
   draftsListHelp,
   draftsLintHelp,
   editHelp,
+  eventsHelp,
   publishHelp,
   rootHelp,
   searchHelp,
@@ -28,9 +29,10 @@ import {
 describe("render-help snapshots", () => {
   const cases: Array<[string, () => string]> = [
     ["root", () => rootHelp()],
-    ["publish", () => publishHelp()],
-    ["search", () => searchHelp()],
-    ["edit", () => editHelp()],
+    ["events", () => eventsHelp()],
+    ["events.publish", () => publishHelp()],
+    ["events.search", () => searchHelp()],
+    ["events.edit", () => editHelp()],
     ["drafts", () => draftsHelp()],
     ["drafts.list", () => draftsListHelp()],
     ["drafts.create", () => draftsCreateHelp()],
@@ -56,8 +58,8 @@ describe("render-help snapshots", () => {
   }
 
   test("renderHelp returns the same string as renderHelpById for the same id", () => {
-    const cmd = commandById("publish");
-    expect(renderHelp(cmd)).toBe(renderHelpById("publish"));
+    const cmd = commandById("events.publish");
+    expect(renderHelp(cmd)).toBe(renderHelpById("events.publish"));
   });
 
   test("auth.status / auth.logout fall back to the auth parent help", () => {

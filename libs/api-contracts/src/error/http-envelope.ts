@@ -23,6 +23,13 @@ import { z } from "zod";
 
 export const StructuredErrorDetailSchema = z.object({
   code: z.string(),
+  // Optional human-readable message that rides alongside the machine
+  // `code`. The CLI's `extractApiErrorMessage` reads this in priority
+  // order (`detail.message` first, then `detail.code`), so populating
+  // it lets agents surface a useful sentence instead of an opaque
+  // taxonomy token. Keep messages action-bearing (see
+  // `services/backend/AGENTS.md` § Error message discipline).
+  message: z.string().optional(),
   details: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -42,6 +49,11 @@ export const ApiErrorEnvelopeSchema = z.object({
   detail: z.union([z.string(), StructuredErrorDetailSchema]),
   code: z.string().optional(),
   validation_issues: z.array(ValidationIssueSchema).optional(),
+  // Optional free-form hint string for LLM/CLI callers that want a one-
+  // line nudge alongside the structured `validation_issues[]` (e.g. the
+  // canonical keys for an endpoint). Set by callers that pass `{ hint }`
+  // into `validateQuery`; absent on most envelopes.
+  hint: z.string().optional(),
 });
 
 export type ApiErrorEnvelope = z.infer<typeof ApiErrorEnvelopeSchema>;

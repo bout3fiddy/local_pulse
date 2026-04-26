@@ -50,7 +50,12 @@ export function registerVenueRoutes(app: Hono<AppEnv>): void {
         return c.json({ suggestions });
       } catch (err) {
         console.error("Venue autocomplete failed:", err);
-        raiseHttpError(500, simpleError("Failed to fetch venue suggestions"));
+        raiseHttpError(
+          500,
+          simpleError(
+            "Could not fetch venue suggestions (Google Places API call failed or upstream timed out). Retry safe in 30s; if persistent, this is an upstream/credentials incident.",
+          ),
+        );
       }
     },
   );

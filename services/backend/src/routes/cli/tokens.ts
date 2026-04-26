@@ -17,7 +17,7 @@ import type { AppEnv } from "../../app/createApp";
 import { getPool } from "../../db/pool";
 import { authRequired, requireJwtUser } from "../../middleware/auth";
 import { validateBody } from "../../middleware/validate";
-import { simpleError } from "../../shared/error-responses";
+import { codedError, simpleError } from "../../shared/error-responses";
 import {
   CliTokenAdminError,
   createCliTokenForUser,
@@ -34,11 +34,19 @@ const CreateCliTokenRequestSchema = z.object({
     .default("Primary CLI Token"),
 });
 
-type ErrorResult = { status: number; body: { detail: string } };
+type ErrorResult = {
+  status: number;
+  body: ReturnType<typeof simpleError> | ReturnType<typeof codedError>;
+};
 
 function toErrorResponse(err: unknown): ErrorResult {
   if (err instanceof CliTokenAdminError) {
-    return { status: err.status, body: simpleError(err.message) };
+    return {
+      status: err.status,
+      body: err.errorCode
+        ? codedError(err.message, err.errorCode)
+        : simpleError(err.message),
+    };
   }
   if (err instanceof ZodError) {
     return {
@@ -46,7 +54,12 @@ function toErrorResponse(err: unknown): ErrorResult {
       body: simpleError(err.issues[0]?.message ?? "Invalid request body"),
     };
   }
-  return { status: 500, body: simpleError("Internal server error") };
+  return {
+    status: 500,
+    body: simpleError(
+      "CLI-token management failed unexpectedly (see server logs). Retry safe in 30s; if persistent, this is an ops incident.",
+    ),
+  };
 }
 
 export function registerCliTokenRoutes(app: Hono<AppEnv>): void {

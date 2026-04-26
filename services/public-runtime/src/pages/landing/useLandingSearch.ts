@@ -35,6 +35,13 @@ interface UseLandingEventFiltersOptions {
   activeTab: Accessor<FilterTab>;
   likedPosterIds: Accessor<Set<string>>;
   maxEventTypeTabs: number;
+  /**
+   * Past-only feed for the Past tab. Required in production callers
+   * (the backend's `/api/events` is upcoming + undated only, so a
+   * client-side filter on `sourceEvents` would always be empty).
+   * Kept optional to avoid forcing every test fixture to wire it.
+   */
+  pastEvents?: Accessor<EventSummary[]>;
 }
 
 export interface LandingSearchState {
@@ -311,7 +318,13 @@ export function useLandingEventFilters(
     sourceEvents().filter((event) => !isEventPast(event))
   );
 
-  const pastEvents = createMemo(() => filterPastEvents(sourceEvents()));
+  // Past tab: derive from search results when a search is active
+  // (those still mix past + future), otherwise read the dedicated
+  // /api/events/past resource the caller wires in.
+  const pastEvents = createMemo(() => {
+    if (search.searchActive()) return filterPastEvents(sourceEvents());
+    return options.pastEvents?.() ?? filterPastEvents(sourceEvents());
+  });
 
   const topEventTypeTabs = createMemo((): EventTypeTab[] =>
     buildEventTypeTabs(nonPastEvents(), options.maxEventTypeTabs)

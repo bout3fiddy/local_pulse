@@ -96,11 +96,10 @@ describe("GET /.well-known/localpulse/event-schema.json", () => {
       (f) => f.field,
     );
     expect(summary!.required).toEqual(alwaysRequired);
-    // Two OR groups: content + lineup.
-    expect(summary!.one_of).toEqual([
-      ["description", "description_paragraphs"],
-      ["performers", "entities"],
-    ]);
+    // WP-05: `description` and `description_paragraphs` were promoted out
+    // of the legacy `oneOf` group — both are now always-required.
+    // `[performers, entities]` is the only surviving group (music-gated).
+    expect(summary!.one_of).toEqual([["performers", "entities"]]);
     expect(summary!.audit_url).toBe(
       "https://localpulse.nl/.well-known/localpulse/audit-checks.json",
     );

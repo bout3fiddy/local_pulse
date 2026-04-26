@@ -6,9 +6,10 @@ offline. The structural JSON schema is enforced elsewhere — this
 file is about editorial craft.
 
 Run `localpulse drafts guide --section <name>` to print one section.
-Section names: architecture, specificity, paragraphs, description,
-rhythm, mining, voice, entities, embeds, performers, lineup, tags,
-pricing, translation, integrity, workflow.
+Section names: architecture, venue, specificity, paragraphs,
+description, rhythm, mining, voice, entities, embeds, performers,
+lineup, tags, pricing, translation, integrity, poster-media,
+workflow.
 
 ## architecture
 
@@ -96,17 +97,16 @@ collaboration, origin city) over a long generic claim.
 
 `description_paragraphs` is body copy, not a dumping ground.
 
-- **Prefer 2 or 3 paragraphs.** One is usually too thin — if all you
-  have is one, either merge it into `description` and omit the
-  paragraphs, or find a second angle (programme, context, lineage,
-  experience) and write two. Four or more is usually too much.
-- **2 to 3 sentences per paragraph.** Hard warn above 60 words or
-  200 characters.
+- **At least 2 paragraphs are required.** Every publishable event
+  needs both `description` (the hook) and `description_paragraphs[]`
+  (the body). One paragraph blocks publish — find a second angle
+  (programme, context, lineage, experience) and write it.
+- **Each paragraph must be 4–5 sentences.** That's the only length
+  contract — no word or character caps apply, because they would
+  conflict with substantive 4–5 sentence paragraphs.
 - One idea per paragraph. Each paragraph earns its place by adding
   information that is not already in `description` or in another
   paragraph.
-- Prefer more, shorter paragraphs over a few dense ones. A wall
-  that passes the sentence count is still a wall.
 - Open each paragraph with a concrete hook — not a tagline, not a
   subtitle fragment, not a logistics line.
 - Never put logistics ("Doors 19:30, start 20:30, end 22:15") in
@@ -119,6 +119,11 @@ collaboration, origin city) over a long generic claim.
 - **No inline separator characters** in prose: no middle-dot (`·`),
   pipe (`|`), en-dash (`–`), em-dash (`—`), bullet (`•`), or slash
   (` / ` as list separator). Use sentences.
+- **No banned placeholders** anywhere in body copy. A paragraph that
+  is just `TBA`, `TBC`, `Coming soon`, `More info soon`, `Lineup
+  TBA`, or any other entry from the lineup placeholder list blocks
+  publish. If you don't have the body yet, omit the field rather
+  than filling it with a stub.
 
 **BAD — wall of text, 2 sentences but 242 characters:**
 
@@ -140,10 +145,20 @@ collaboration, origin city) over a long generic claim.
 
 `description` is a hook, not a paragraph replica.
 
+- **Minimum: ≥60 characters AND ≥10 words.** Required on every
+  publishable event. A one-word hook ("Erykah Badu.") or a single
+  fragment blocks publish.
 - 1 to 2 sentences. Aim for roughly 250 characters.
-- Do not copy `description_paragraphs[0]` verbatim. If you only
-  have enough material for the hook, omit the paragraphs list
-  rather than padding.
+- **Must not echo the title.** A description that is the title plus
+  punctuation, or that overlaps the title at ≥80% of its tokens
+  while being shorter than 15 words, blocks publish — the hook
+  must add information beyond what the title already says.
+- **Must not equal a single performer name.** If `performers[]` has
+  exactly one entry and `description.toLowerCase()` equals that
+  name, the hook is just a label. Replace with a sentence about the
+  event itself.
+- Do not copy `description_paragraphs[0]` verbatim. The hook
+  compresses; the paragraphs expand.
 - This is what shows in feed cards and SEO snippets. Make it
   concrete: who is performing, what kind of evening, one specific
   detail.
@@ -420,6 +435,27 @@ what order.** It is not a logistics-and-pricing dump.
 - For single-artist shows with no support: one short line noting
   set length or format ("~90 min, no support") still beats empty.
 
+**Banned placeholders.** The CLI rejects `lineup_text` (and any
+paragraph or `description`) that equals one of these literal
+strings, case-insensitive:
+
+```
+TBA, TBC, TBD, To be announced,
+Coming soon, More info soon,
+Details TBA, Lineup TBA, Artists TBA
+```
+
+If you don't have the lineup yet, **omit the field** rather than
+filling it with a stub. A placeholder lineup blocks publish.
+
+**Banned template-echo shapes.** `lineup_text`, `description`, and
+each paragraph are also matched against shapes built from fields
+the draft already declares: `Event at <venue_name>`,
+`<performer> live`, `<venue_name> presents`, `<performer>.`, and
+`<title> at <venue_name>`. Any exact match (case-insensitive,
+optional trailing period) blocks publish — those are reward-hack
+outputs, not editorial copy.
+
 Things that do **not** belong in `lineup_text`:
 
 - Doors / start / end times. Those live in `event_datetime_ranges`.
@@ -447,10 +483,18 @@ Formatting:
 
 Tags drive discovery. Keep them clean.
 
+- **Minimum: 3 tags.** Fewer than 3 blocks publish.
 - Lowercase, slug-ish, no leading `#`.
-- Include: city, format (concert, club night, philosophy night,
+- **At least one tag must be neither `venue_city` nor
+  `event_type`** after normalization. The platform already routes
+  on those two fields, so a tag set that just repeats them
+  (e.g. `["amsterdam", "concert"]` on a concert in Amsterdam) adds
+  nothing and blocks publish.
+- Include: format (concert, club night, philosophy night,
   market, film concert), one or two genre tokens, one mood tag
-  only when the source genuinely signals it.
+  only when the source genuinely signals it. The `venue_city` and
+  `event_type` fields already carry the city + format — tags should
+  add detail beyond those.
 - Do NOT include: venue name, venue rooms, the event title, or
   programming brand names. Those pollute discovery.
 
@@ -474,14 +518,19 @@ Tags drive discovery. Keep them clean.
 
 ## translation
 
-Translate source language to English for the body.
+**Body copy must be in English.** The audit runs over `description`
+and `description_paragraphs[i]` and blocks `publish` when either
+reads as non-English. `drafts create` surfaces the finding as a
+warning.
 
 - Preserve proper names, album and song titles, opus numbers, book
-  titles, and short quoted phrases verbatim.
+  titles, and short quoted phrases verbatim. Wrap them in `*…*`,
+  `_…_`, or `"…"` so the title-strip preprocessor leaves them out
+  of language detection.
 - Do not anglicise titles.
 - The `title` field stays in the source language when the event is
-  marketed that way (for example a Dutch festival name). Translate
-  the body, not the brand.
+  marketed that way (for example a Dutch festival name). The audit
+  does not run over `title` — translate the body, not the brand.
 
 ## integrity
 
@@ -497,6 +546,144 @@ from the source you scraped.
   and note the ambiguity in `lineup_text`.
 - If the source is thin, the draft should be thin. Short and honest
   beats long and padded.
+
+### Contradiction rules
+
+Field combinations that are structurally impossible (or near-certain
+mistakes) are caught at one of two layers. Schema-level rules reject
+the wire shape before any audit runs; audit-level rules block
+`publish` and warn on `drafts create`. The full inventory:
+
+**Status flags** (mutually exclusive)
+
+- **R-STATUS-01** — `is_cancelled && is_sold_out` is rejected at the
+  schema layer. Sold-out describes a live event with no remaining
+  tickets; a cancelled event has no tickets at all. Keep one.
+- **R-STATUS-02** — `is_cancelled && is_postponed` is rejected at the
+  schema layer. Postponed means rescheduled; cancelled means not
+  happening. If the original date was cancelled and a new one
+  announced, set `is_postponed: true` and update
+  `event_datetime_ranges[].start`.
+- **R-STATUS-03** — audit-layer warning when `is_postponed &&
+  is_sold_out`. Drop `is_sold_out` unless the new-date capacity is
+  genuinely sold out.
+
+**Temporal ranges**
+
+- **R-TIME-01** — `stop < start` inside a single range is rejected
+  by `DateRangeSchema` (already enforced).
+- **R-TIME-02** — overlapping `event_datetime_ranges` are flagged.
+  Recurring events should use disjoint ranges; a multi-day festival
+  should use one range per day.
+- **R-TIME-03** — all ranges in the past warns at audit time
+  (already enforced via `auditCoreFields`).
+- **R-TIME-04** — `stop` without `start` is structurally impossible
+  (`start` is required).
+- **R-TIME-05** — 3+ ranges, ≤ 7 days between consecutive starts,
+  same weekday looks like a weekly series mis-submitted as one
+  event. Split into one draft per occurrence.
+
+**Pricing**
+
+- **R-PRICE-01** — `pricing.free === true && amount > 0` is rejected
+  at the schema layer (`PricingSchema`). Either set `free: false` or
+  drop `amount`.
+- **R-PRICE-02..04** — paid events require `amount`, `currency`, and
+  `ticketing_url` (already enforced by `auditPricing`).
+- **R-PRICE-05** — `pricing.free === true && ticketing_url` warns:
+  free events don't need a ticket URL. Registration-gated events
+  should be `free: false, amount: 0`.
+
+**Music gating**
+
+- **R-MUSIC-01** — `is_music_event: false` paired with non-empty
+  `embed_urls` is flagged. Embeds are music-specific; either remove
+  the embeds or set `is_music_event: true`.
+- **R-MUSIC-03** — music events with zero performers, entities, and
+  embeds are flagged. The page identifies no one as playing.
+
+**Entity / performer**
+
+- **R-ENTITY-01** — `entities[]` and `performers[]` sharing zero
+  names is flagged. Entities are usually the structured version of
+  performers; if an entity is meant to be a promoter/organizer/venue,
+  mark its `entity_type` and `event_role` accordingly.
+- **R-ENTITY-02** — duplicate entities by `(name, entity_type)` are
+  flagged. Merge into one row and combine `description`,
+  `event_role`, and `links[]`.
+- **R-ENTITY-03** — duplicate names in `performers[]` are flagged
+  (defensive — the CLI normalizer already dedupes on `drafts
+  create` / `publish`).
+- **R-ENTITY-04** — `entities[i].name === venue_name` is flagged.
+  The venue is not a performer entity.
+
+**Title / venue**
+
+- **R-TITLE-01** — `title === venue_name` is flagged. The title
+  describes the event, not the venue.
+- **R-TITLE-02** — `title` prefixing the venue with `—` / `:` / `@`
+  is flagged. Feed cards render venue separately.
+
+**Tags**
+
+- **R-TAGS-01** — tags echoing `venue_name` are flagged (already
+  enforced by `auditTagEchoes`).
+
+**Description / lineup self-reference**
+
+- **R-DESC-01** — description containing `venue_name` verbatim is
+  flagged. The venue renders separately on the event page.
+- **R-DESC-02** — descriptions shorter than 20 characters warn —
+  the field renders as the feed-card hook and SEO snippet.
+- **R-DESC-03** — description byte-identical to
+  `description_paragraphs[0]` is flagged. The hook should add a
+  different angle from paragraph one.
+- **R-LINEUP-01** — `lineup_text` containing pricing tokens is
+  flagged (already enforced by `auditPricingInLineup`).
+- **R-LINEUP-02** — `lineup_text === title` is flagged. Lineup
+  describes running order, not the title.
+- **R-LINEUP-03** — `lineup_text` containing logistics tokens
+  (`doors`/`start`/`end`) or an embedded ISO timestamp is flagged.
+  Logistics belong in `event_datetime_ranges` and pricing fields.
+
+## poster-media
+
+The poster is the event's image. The CLI rejects throwaway posters at
+`publish` time and warns on them at `drafts create` time. A poster
+must clear five structural checks:
+
+1. **File size ≥ 20 KB.** Real JPEG event posters at 1200×1800 land at
+   150–400 KB; WebP at the same dimensions at 60–150 KB. Anything
+   under 20 KB is either a stub (ImageMagick `canvas:gray`), an icon,
+   or a truncated upload — none of which represent the event.
+2. **Short side ≥ 600 px.** Instagram-style 1080×1080 flyers pass.
+   200×200 thumbnails and 400×600 scans do not. Upscaling a low-res
+   scan does not count — find a higher-resolution source.
+3. **Aspect ratio ≤ 4:1.** Stage banners (100×1800 strips) and
+   square icons (200×200) are not posters. Real posters cluster
+   around `1:1.5` (A-series paper) through `1:1.7` aspects.
+4. **Not in the placeholder-hash blocklist.** The CLI ships a seed
+   list of sha256 digests known to be throwaway content. The
+   2026-04-24 incident posted ~49 events with two ImageMagick stub
+   files; those bytes will never publish through the CLI again.
+5. **Not reused intra-session.** The CLI keeps a 7-day rolling log
+   of primary-poster sha256 digests. Reusing the same poster on a
+   different event blocks `publish`. There is no waiver flag —
+   recurring residencies must crop, recolour, or re-shoot the master
+   poster per occurrence. A text "reason" is reward-hackable, so the
+   CLI does not accept one.
+
+If no real poster exists, **do not retry with another stub**. Return
+to the source and ask the human. An event without a real poster is
+not ready to publish.
+
+When `publish` blocks, the failure envelope carries `code:
+"poster_slop"` with `next_action: { action: "fix_poster", reason,
+floor }`. The dominant `reason` is the most actionable vector
+(`placeholder_hash` > `too_small` > `dimension_floor` >
+`aspect_ratio` > `session_reuse`); every blocking finding still
+appears in `findings[]` with its `vector` so an agent can render
+every problem at once.
 
 ## workflow
 

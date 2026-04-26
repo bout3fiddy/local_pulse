@@ -26,19 +26,19 @@ See the package on [npm](https://www.npmjs.com/package/@localpulse/cli).
 localpulse auth login --token lp_cli_...
 
 # Search upcoming events
-localpulse search "techno amsterdam"
+localpulse events search "techno amsterdam"
 
 # Search with filters
-localpulse search "festival" --date weekend --tz Europe/Amsterdam
+localpulse events search "festival" --date weekend --tz Europe/Amsterdam
 
 # Include past events
-localpulse search "amsterdam" --all
+localpulse events search "amsterdam" --all
 
 # Structured JSON output
-localpulse search "berlin" --json
+localpulse events search "berlin" --json
 
 # Publish an event in one shot (audit blocks on warnings)
-localpulse publish event.json poster.jpg
+localpulse events publish event.json poster.jpg
 
 # Create a draft without publishing (publish later from the web editor)
 localpulse drafts create event.json poster.jpg
@@ -57,25 +57,29 @@ Authenticate with a CLI token. Get one at [localpulse.nl/dev](https://localpulse
 
 Remove stored credentials.
 
-### `publish <event.json> <poster.jpg> [extras…]`
+### `events publish <event.json> <poster.jpg> [extras…]`
 
-Publish an event to Local Pulse from a structured JSON + poster (image or video). Runs schema validation, the editorial quality audit (audit warnings BLOCK publish — use `--force` to bypass), uploads media, creates + publishes the draft, and prints the live event URL. Pass `--dry-run` to validate without uploading.
+Publish an event to Local Pulse from a structured JSON + poster (image or video). Runs schema validation, the editorial quality audit (audit findings BLOCK publish; non-music events declare `is_music_event: false` in the JSON to skip the music-specific gates), uploads media, creates + publishes the draft, and prints the live event URL. Pass `--dry-run` to validate without uploading.
 
 ### `drafts create <event.json> <poster.jpg> [extras…]`
 
-Same upload pipeline as `publish`, but leaves the draft at `ready` status so you can review and publish it later from the web editor. Audit warnings are printed but do NOT block creation.
+Same upload pipeline as `events publish`, but leaves the draft at `ready` status so you can review and publish it later from the web editor. Audit findings are printed as warnings but do NOT block creation.
 
 ### `drafts lint <event.json>`
 
-Offline schema + editorial audit — no network. Useful before running `publish`.
+Offline schema + editorial audit — no network. Useful before running `events publish`.
 
 ### `drafts list`, `drafts delete <id>`, `drafts guide`
 
 Manage drafts and print the editorial charter.
 
-### `search <query>`
+### `events search <query>`
 
 Search upcoming events by default. Supports `--city`, `--date today|weekend|upcoming`, `--tz`, `--all` (include past), `--json`, `--limit`, `--cursor`.
+
+### `events edit <poster_id>`
+
+View or update fields on a published event. Supports `--set key=value` (repeatable), `--dry-run`, and `--json`.
 
 All commands support `--json` for structured, machine-parseable output.
 

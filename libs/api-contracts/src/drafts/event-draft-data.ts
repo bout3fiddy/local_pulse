@@ -20,8 +20,8 @@ import {
   type KnownEmbedPlatform,
 } from "../embeds/registry";
 import { EVENT_FIELD_LIMITS } from "../events/field-registry";
-import { DateTimeAmsterdam } from "../shared/datetime";
-import { PricingSchema } from "../shared/pricing";
+import { DateTimeAmsterdam, parseAmsterdamDateTime } from "../shared/datetime";
+import { PricingSchema, PricingSummarySchema } from "../shared/pricing";
 
 // --- Limits -----------------------------------------------------------------
 // PATCH-shared caps live on `EVENT_FIELD_LIMITS`; draft-only caps (counts,
@@ -67,11 +67,9 @@ export const DateRangeSchema = z
   .strict()
   .superRefine((value, ctx) => {
     if (value.stop == null) return;
-    // Offset-bearing strings parse unambiguously: every value represents
-    // the same UTC instant regardless of the host timezone.
-    const start = Date.parse(value.start);
-    const stop = Date.parse(value.stop);
-    if (Number.isFinite(start) && Number.isFinite(stop) && stop < start) {
+    const start = parseAmsterdamDateTime(value.start);
+    const stop = parseAmsterdamDateTime(value.stop);
+    if (start != null && stop != null && stop < start) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["stop"],
@@ -171,7 +169,12 @@ export type EventEntityDraft = EntityDraft;
 // transforms live on `normalizeEventDraftData()` below (run by the CLI
 // `drafts create` flow and by the backend on publish). Keeping the schema
 // transform-free keeps the inferred TS type straightforward.
-export const EventDraftDataSchema = z
+//
+// `EventDraftDataObjectSchema` is the underlying ZodObject. The exported
+// `EventDraftDataSchema` wraps it in `.superRefine` for cross-field
+// contradiction checks; downstream callers that need shape introspection
+// (`.shape`, `.keyof`) reach into `EVENT_DRAFT_DATA_FIELDS` instead.
+const EventDraftDataObjectSchema = z
   .object({
     title: z.string().min(1).max(MAX_TITLE_LENGTH),
     event_datetime_ranges: z.array(DateRangeSchema).max(MAX_DATETIME_RANGES).default([]),
@@ -198,20 +201,73 @@ export const EventDraftDataSchema = z
     is_postponed: z.boolean().default(false),
     /**
      * Declares whether this event has musicians on the bill. Drives the
-     * severity of audit checks that are music-specific
-     * (`embed_urls`, `entities` lineup) — Haiku agents ingesting markets,
-     * storytelling, drag workshops, and similar non-music events need a
-     * way to pass audit without fabricating Spotify URLs (Fix 6 in the
-     * data-integrity plan).
+     * severity of audit checks that are music-specific (`embed_urls`,
+     * `entities` lineup, performer/embed coverage).
      *
-     * Defaults to `true` so existing callers keep working without change.
-     * Pass `false` explicitly for non-music events.
+     * Defaults to `false`. Music is the stricter class, so strictness is
+     * opt-in: an author who knows the event has musicians on the bill
+     * asserts `is_music_event: true`, which engages the music-specific
+     * audit gates. Authors of non-music events (markets, storytelling,
+     * drag workshops, etc.) can simply omit the field and pass the
+     * lighter audit. There is no per-invocation override flag — the
+     * declaration lives on the draft so a reviewer sees it.
      */
-    is_music_event: z.boolean().default(true),
+    is_music_event: z.boolean().default(false),
   })
   .strict();
 
+/**
+ * Field names of the top-level event-draft shape, in declaration order.
+ * Use this instead of `EventDraftDataSchema.shape` — the exported schema
+ * is wrapped in `.superRefine` (a `ZodEffects`) and no longer carries
+ * `.shape`. Single source of truth for "is this a known root field?".
+ */
+export const EVENT_DRAFT_DATA_FIELDS = Object.keys(
+  EventDraftDataObjectSchema.shape,
+) as Array<keyof typeof EventDraftDataObjectSchema.shape>;
+
+export const EventDraftDataSchema = EventDraftDataObjectSchema
+  .superRefine((value, ctx) => {
+    if (value.is_cancelled && value.is_sold_out) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["is_sold_out"],
+        message:
+          "An event cannot be both cancelled and sold out — sold-out describes a live event that has no remaining tickets; a cancelled event has no tickets at all. Keep exactly one of `is_cancelled` or `is_sold_out`.",
+      });
+    }
+    if (value.is_cancelled && value.is_postponed) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["is_postponed"],
+        message:
+          "An event cannot be both cancelled and postponed — postponed means rescheduled to a future date; cancelled means not happening at all. If the venue cancelled the original date and announced a new one, set `is_postponed: true` and update `event_datetime_ranges[].start` to the new date.",
+      });
+    }
+  });
+
 export type EventDraftData = z.infer<typeof EventDraftDataSchema>;
+
+/**
+ * Read-side counterpart to `EventDraftDataSchema`. The strict schema
+ * (with cross-field refinements like `is_cancelled && is_sold_out` and
+ * the `PricingSchema` `free && amount > 0` guard) is the contract for
+ * INPUT validation — `validateEventDraftData`, the PATCH body, the
+ * publish-time gate. Applying it on reads (`DraftSchema.event_data`,
+ * `fetchDraft`, `fetchDrafts`) would brick `drafts list` / `drafts
+ * edit` / cleanup flows for any historical row that was persisted
+ * before the refinements existed (Bugbot-flagged: the Melkweg ingest
+ * left ~100 rows with all three flag combinations true).
+ *
+ * The read shape drops the `superRefine` and swaps the strict
+ * `PricingSchema` for the tolerant `PricingSummarySchema` so legacy
+ * jsonb deserializes without rejection. Saves still flow through the
+ * strict write schema; the audit reports the contradiction as a
+ * fixable finding instead of an unloadable record.
+ */
+export const EventDraftDataReadSchema = EventDraftDataObjectSchema.extend({
+  pricing: PricingSummarySchema.nullable().optional(),
+});
 
 /**
  * Trim an entity's scalar fields and filter empty links. Null-coerce empty
@@ -303,6 +359,6 @@ export function emptyEventDraftData(): EventDraftData {
     is_cancelled: false,
     is_sold_out: false,
     is_postponed: false,
-    is_music_event: true,
+    is_music_event: false,
   };
 }

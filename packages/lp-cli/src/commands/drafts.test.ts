@@ -2,10 +2,14 @@ import { describe, expect, it } from "bun:test";
 
 import type { EventDraftData } from "@localpulse/api-contracts";
 
-import type { AuditFinding } from "../lib/event-draft-audit";
+import type { AuditFinding, PosterAuditFinding } from "../lib/audit";
 
+import type { CreateAndUploadResult } from "./_shared";
+import { CliApiError } from "../lib/wire";
 import {
+  buildDraftsCreateSuccessEnvelope,
   buildEditAuditSummary,
+  classifyDeleteError,
   filterKnownEventDataKeys,
   splitDraftSetFields,
 } from "./drafts";
@@ -73,15 +77,14 @@ describe("splitDraftSetFields", () => {
 
 describe("buildEditAuditSummary", () => {
   // Regression: `drafts edit --json` with a null merged event_data (a
-  // top-level-only edit whose merged doc failed schema validation) now
-  // emits `audit: { pass: false, findings: [], dismissals: [] }` — not
-  // `pass: true` — so automation keyed off `audit.pass` never reads a
-  // null merge as a clean audit.
+  // top-level-only edit whose merged doc failed schema validation) emits
+  // `audit: { pass: false, findings: [] }` — not `pass: true` — so
+  // automation keyed off `audit.pass` never reads a null merge as a
+  // clean audit.
   it("reports pass:false when no event_data was audited (top-level-only edit)", () => {
     expect(buildEditAuditSummary(null, [])).toEqual({
       pass: false,
       findings: [],
-      dismissals: [],
     });
   });
 
@@ -92,7 +95,6 @@ describe("buildEditAuditSummary", () => {
     expect(buildEditAuditSummary(null, findings)).toEqual({
       pass: false,
       findings: [],
-      dismissals: [],
     });
   });
 
@@ -104,7 +106,6 @@ describe("buildEditAuditSummary", () => {
     expect(buildEditAuditSummary(merged, findings)).toEqual({
       pass: false,
       findings,
-      dismissals: [],
     });
   });
 
@@ -113,8 +114,167 @@ describe("buildEditAuditSummary", () => {
     expect(buildEditAuditSummary(merged, [])).toEqual({
       pass: true,
       findings: [],
-      dismissals: [],
     });
+  });
+});
+
+describe("buildDraftsCreateSuccessEnvelope", () => {
+  function makeResult(overrides: Partial<CreateAndUploadResult>): CreateAndUploadResult {
+    return {
+      draftId: "drafts/u@x.com/abc",
+      eventData: { title: "T", venue_name: "V" } as unknown as EventDraftData,
+      apiUrl: "http://localhost:8000",
+      token: "tok",
+      findings: [],
+      checkWarnings: [],
+      collided: false,
+      posterFindings: [],
+      ...overrides,
+    };
+  }
+
+  // Regression (Bugbot, medium severity): the success envelope used to
+  // gate `publishable` on `auditSummary.pass` only — ignoring poster
+  // findings. `events publish` blocks on poster findings even when
+  // `drafts create` only warns, so a draft created with a too-small
+  // poster but a clean editorial audit was reported as
+  // `publishable: true` even though the eventual publish would 422.
+  // The dry-run envelope already gated on both signals; the success
+  // envelope must agree.
+  it("publishable is false when poster findings exist even with clean editorial audit", () => {
+    const posterFindings: PosterAuditFinding[] = [
+      {
+        vector: "file_size_floor",
+        file: "p.jpg",
+        message: "too small",
+        action: "Use a poster ≥ 80kB",
+        observed: 12000,
+        threshold: 80000,
+      } as unknown as PosterAuditFinding,
+    ];
+    const env = buildDraftsCreateSuccessEnvelope({
+      result: makeResult({ posterFindings }),
+      code: "draft_created",
+      createdNew: true,
+      baseUrl: "http://localhost:5173",
+      summary: { fields: [], findings: [] } as unknown as ReturnType<
+        typeof import("../lib/audit").buildSummaryCard
+      >,
+    });
+    expect(env.publishable).toBe(false);
+    expect(env.poster_findings).toBe(posterFindings);
+  });
+
+  it("publishable is true when both editorial audit and poster audit are clean", () => {
+    const env = buildDraftsCreateSuccessEnvelope({
+      result: makeResult({}),
+      code: "draft_created",
+      createdNew: true,
+      baseUrl: "http://localhost:5173",
+      summary: { fields: [], findings: [] } as unknown as ReturnType<
+        typeof import("../lib/audit").buildSummaryCard
+      >,
+    });
+    expect(env.publishable).toBe(true);
+  });
+
+  it("publishable is false when editorial audit has findings", () => {
+    const findings: AuditFinding[] = [
+      { field: "title", message: "too short", action: "tighten" },
+    ];
+    const env = buildDraftsCreateSuccessEnvelope({
+      result: makeResult({ findings }),
+      code: "draft_created",
+      createdNew: true,
+      baseUrl: "http://localhost:5173",
+      summary: { fields: [], findings: [] } as unknown as ReturnType<
+        typeof import("../lib/audit").buildSummaryCard
+      >,
+    });
+    expect(env.publishable).toBe(false);
+  });
+});
+
+describe("classifyDeleteError", () => {
+  // Regression (Codex P2): `emitDeleteApiError` previously hardcoded
+  // `code: "api_error_other"` for every non-5xx response, while
+  // `next_action` was already specific. Agents that branch on
+  // `status -> code -> next_action` (without reading `http_status`)
+  // could not distinguish 401 expired-auth from 429 throttle from
+  // generic 4xx — so a self-healing dispatch table never reached
+  // `fix_auth` / `retry`. `code` and `next_action` must agree.
+  it("maps 401 to auth_token_invalid + fix_auth + EXIT.auth", () => {
+    const { code, exitCode, next_action } = classifyDeleteError(
+      new CliApiError("unauthorized", { httpStatus: 401 }),
+    );
+    // Regression (Codex P2): the shared taxonomy reserves
+    // `auth_required` for "no token" and uses `auth_token_invalid` for
+    // "token present but rejected mid-operation". 401/403 reach this
+    // classifier only after `ensureAuthenticatedToken` succeeded, so
+    // the token was rejected — `auth_token_invalid` is the right code,
+    // matching `classifyByHttpStatus` and `runAuthStatus`.
+    expect(code).toBe("auth_token_invalid");
+    expect(next_action.action).toBe("fix_auth");
+    // Regression (Codex P2): wrapping shell scripts dispatch on the
+    // exit code without parsing JSON; auth failures must use the
+    // dedicated `EXIT.auth` (2), not the generic 1.
+    expect(exitCode).toBe(2);
+    // Regression (Bugbot, low severity): the recovery command must
+    // match `authLoginNextAction()` so an agent that keys off
+    // `next_action.command` sees the same value across `auth status`,
+    // `events publish`, and `drafts delete`.
+    expect((next_action as { command?: string }).command).toBe(
+      "auth login --device",
+    );
+  });
+
+  it("maps 403 to auth_token_invalid + fix_auth + EXIT.auth", () => {
+    const { code, exitCode, next_action } = classifyDeleteError(
+      new CliApiError("forbidden", { httpStatus: 403 }),
+    );
+    expect(code).toBe("auth_token_invalid");
+    expect(next_action.action).toBe("fix_auth");
+    expect(exitCode).toBe(2);
+    expect((next_action as { command?: string }).command).toBe(
+      "auth login --device",
+    );
+  });
+
+  it("maps 429 to rate_limited_429 + retry", () => {
+    const { code, next_action } = classifyDeleteError(
+      new CliApiError("throttled", { httpStatus: 429 }),
+    );
+    expect(code).toBe("rate_limited_429");
+    expect(next_action.action).toBe("retry");
+  });
+
+  it("maps 5xx to server_error_5xx + retry", () => {
+    const { code, next_action } = classifyDeleteError(
+      new CliApiError("backend down", { httpStatus: 503 }),
+    );
+    expect(code).toBe("server_error_5xx");
+    expect(next_action.action).toBe("retry");
+  });
+
+  it("maps other 4xx to api_error_other + ask_human(api_error)", () => {
+    const { code, next_action } = classifyDeleteError(
+      new CliApiError("bad request", { httpStatus: 400 }),
+    );
+    expect(code).toBe("api_error_other");
+    expect(next_action.action).toBe("ask_human");
+    // Regression (Bugbot, low severity): the catch-all branch used to
+    // default `reason: "id_unknown"` for every non-401/403/429/5xx,
+    // including 400 / 422. That misled operators into chasing a
+    // missing draft ID when the actual fault was a malformed request.
+    expect((next_action as { reason?: string }).reason).toBe("api_error");
+  });
+
+  it("maps 422 (validation failure) to api_error_other + ask_human(api_error)", () => {
+    const { code, next_action } = classifyDeleteError(
+      new CliApiError("validation failed", { httpStatus: 422 }),
+    );
+    expect(code).toBe("api_error_other");
+    expect((next_action as { reason?: string }).reason).toBe("api_error");
   });
 });
 

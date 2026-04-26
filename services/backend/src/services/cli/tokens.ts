@@ -12,6 +12,8 @@
 
 import { randomUUID, randomBytes } from "node:crypto";
 
+import type { BackendErrorCode } from "@localpulse/api-contracts";
+
 import { getSettings } from "../../config/env";
 import { hashTokenSecret } from "../../auth/cli-token";
 import {
@@ -28,10 +30,16 @@ export const CLI_TOKEN_PLAINTEXT_PREFIX = "lp_cli";
 
 export class CliTokenAdminError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  readonly errorCode?: BackendErrorCode;
+  constructor(
+    status: number,
+    message: string,
+    errorCode?: BackendErrorCode,
+  ) {
     super(message);
     this.name = "CliTokenAdminError";
     this.status = status;
+    this.errorCode = errorCode;
   }
 }
 
@@ -84,7 +92,11 @@ export async function listCliTokensForUser(
 ): Promise<SerializedCliToken[]> {
   const profileId = await resolveUserProfileId(sql, userId);
   if (!profileId) {
-    throw new CliTokenAdminError(401, "User not found. Sign in first.");
+    throw new CliTokenAdminError(
+      401,
+      "No user account is bound to this request.",
+      "account_not_found_for_pairing",
+    );
   }
   const rows = await listActiveCliTokens(sql, profileId);
   return rows.map(serializeRow);
@@ -110,14 +122,19 @@ export async function createCliTokenForUser(
   const settings = getSettings();
   const profileId = await resolveUserProfileId(sql, userId);
   if (!profileId) {
-    throw new CliTokenAdminError(401, "User not found. Sign in first.");
+    throw new CliTokenAdminError(
+      401,
+      "No user account is bound to this request.",
+      "account_not_found_for_pairing",
+    );
   }
 
   const active = await countActiveCliTokens(sql, profileId);
   if (active >= settings.cli.maxActiveTokensPerUser) {
     throw new CliTokenAdminError(
       409,
-      "Maximum active CLI tokens reached for this user",
+      `This account already has the maximum number of active CLI tokens (${settings.cli.maxActiveTokensPerUser}).`,
+      "cli_token_quota_full",
     );
   }
 
@@ -139,7 +156,10 @@ export async function createCliTokenForUser(
     expiresAt,
   });
   if (!row) {
-    throw new CliTokenAdminError(500, "Failed to create CLI token");
+    throw new CliTokenAdminError(
+      500,
+      "Could not insert CLI token row (DB write failed). Retry safe in 30s; the token was not created.",
+    );
   }
 
   const plaintext = `${tokenPrefix}_${secret}`;
@@ -169,11 +189,15 @@ export async function revokeCliTokenForUser(
   // match and the caller surfaces a 404.
   const profileId = await resolveUserProfileId(sql, userId);
   if (!profileId) {
-    throw new CliTokenAdminError(401, "User not found. Sign in first.");
+    throw new CliTokenAdminError(
+      401,
+      "No user account is bound to this request.",
+      "account_not_found_for_pairing",
+    );
   }
   const revokedId = await revokeCliToken(sql, tokenId, profileId);
   if (!revokedId) {
-    throw new CliTokenAdminError(404, "CLI token not found");
+    throw new CliTokenAdminError(404, "CLI token not found.");
   }
   return { revoked: true, token_id: String(revokedId) };
 }

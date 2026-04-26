@@ -36,7 +36,7 @@ interface InsertArgs {
 export async function insertMediaRowTx(args: InsertArgs): Promise<DraftMediaRowRaw> {
   return await args.sql.begin(async (tx) => {
     const owns = await lockDraftOwnerForUpdate(tx, args.draftId, args.userEmail);
-    if (!owns) throw new DraftNotFoundInTxError();
+    if (!owns) throw new DraftNotFoundInTxError(args.draftId);
 
     const counts = await fetchDraftMediaCounts(tx, args.draftId);
     checkDraftMediaLimits({

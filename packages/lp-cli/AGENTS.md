@@ -18,7 +18,7 @@ Guardrails:
 
 - Canonical charter: `libs/api-contracts/src/docs/draft-quality.md`. **Single source of truth.** Do not duplicate its content into AGENTS.md or help strings — Bun consumers (CLI, backend) load it via `import … with { type: "text" }` from `@localpulse/api-contracts/docs/charter-text`; the SPA loads it via Vite's `?raw` from `@localpulse/api-contracts/docs/draft-quality.md?raw`; the backend serves it at `/.well-known/localpulse/charter.md`. `drafts guide` prints it verbatim.
 - Agents read it via `localpulse drafts guide` (full) or `localpulse drafts guide --section <name>` (one section). Section names live in the header of the charter itself and are re-listed in `draftsGuideHelp()`.
-- When tightening a rule, edit the charter + (if structural) add a matching rule in `src/lib/event-draft-audit.ts`. Keep the audit action line pointing back at the right section via `--section`.
+- When tightening a rule, edit the charter + (if structural) add a matching rule in `src/lib/audit/event-draft-audit.ts`. Keep the audit action line pointing back at the right section via `--section`.
 
 ## Single source of truth for docs
 
@@ -37,17 +37,17 @@ Frontend imports CLI command metadata via the workspace path alias (`@localpulse
 | Surface | Purpose |
 |---|---|
 | `localpulse drafts create` | Upload a draft; audit runs + prints a summary card. Audit advisory (non-blocking). |
-| `localpulse publish` | Create + publish. Audit **blocks** on findings unless `--force`. Prints a post-publish counts card. |
+| `localpulse publish` | Create + publish. Audit **blocks** on any finding (no per-invocation override; non-music events declare `is_music_event: false` in the JSON to skip the music-specific gates). Prints a post-publish counts card. |
 | `localpulse drafts lint <file>` | Offline schema validate + audit. No network, no poster required. Drives the agent iteration loop. |
 | `localpulse drafts guide [--section <name>]` | Prints the bundled charter. |
 | `localpulse drafts delete <id>` | Delete a draft. Used for local iteration rollback. |
 | `drafts create --help` / `publish --help` | Each carries a compact Quality checklist block and directs at `drafts guide`. |
 
-The post-create/post-publish summary card (paragraph count, entity / link ratio, embed count, top-3 audit nudges) lives in `src/lib/summary-card.ts`. `buildSummaryCard(data, findings?)` takes precomputed findings to avoid double-auditing — callers that already have the findings should pass them.
+The post-create/post-publish summary card (paragraph count, entity / link ratio, embed count, top-3 audit nudges) lives in `src/lib/audit/summary-card.ts`. `buildSummaryCard(data, findings?)` takes precomputed findings to avoid double-auditing — callers that already have the findings should pass them.
 
 ## Audit module
 
-`src/lib/event-draft-audit.ts` holds **~15 structural rules**, each a pure `(EventDraftData) => AuditFinding[]`:
+`src/lib/audit/event-draft-audit.ts` holds **~15 structural rules**, each a pure `(EventDraftData) => AuditFinding[]`:
 
 - Core: title / venue / date-in-future placeholders; discoverability; content presence; pricing coherence; lineup presence; entity quality.
 - Editorial: paragraph sentence count, word count, char count; description/paragraph duplication (char overlap) + semantic overlap (token-set Jaccard); logistics duplication vs `lineup_text`; banned-voice regex on prose; under-linked entities; entity/performer ratio; embed presence; tag echo of venue/title; inline-separator detection (`·|–—•/`); biographical density (year tokens, repeated performer names); pricing-in-`lineup_text`; multiple-embeds.
@@ -64,7 +64,7 @@ When adding a rule, follow the pattern:
 
 Five drafts created by parallel subagents against prod (TivoliVredenburg events) went `ready` but read as editorial disasters: biographical walls of text, banned marketing phrases (*"Get ready to have the time of your life!"*, *"celebrated… elegant… renowned"*), venue-room entities, dead composers as entities, absent 1987 film actors as entities, `·`-separator logistics dumps in `lineup_text`, zero embeds for music events, tags echoing venue names. Across 5 drafts: 28 entities, only 6 carrying any URL; every paragraph-body duplicated structural data that already lived in `lineup_text`.
 
-The shipped audit now catches every category above. Round 4's minimal-prompt validation (25-word prompts, no charter inline) produced drafts whose independent lint ran clean or with only dismissible findings (non-music-event embed warnings), proving the CLI teaches on its own.
+The shipped audit now catches every category above. Round 4's minimal-prompt validation (25-word prompts, no charter inline) produced drafts whose independent lint ran clean once non-music events declared `is_music_event: false` (the sole declarative suppressor for music-specific gates), proving the CLI teaches on its own.
 
 ## Non-goals
 
@@ -84,7 +84,7 @@ The shipped audit now catches every category above. Round 4's minimal-prompt val
 
 | Priority | Method | Example |
 |----------|--------|---------|
-| 1 (highest) | Env var | `LP_API_URL=http://localhost:8000 localpulse search "test"` |
+| 1 (highest) | Env var | `LP_API_URL=http://localhost:8000 localpulse events search "test"` |
 | 2 | Persistent config | `localpulse config set api-url http://localhost:8000` |
 | 3 (default) | Production | `https://localpulse.nl` (restored by `localpulse config reset`) |
 
@@ -94,43 +94,109 @@ Check current target: `localpulse config` (or `localpulse config --json`).
 
 | Command | Purpose | Key flags |
 |---------|---------|-----------|
-| `publish <event.json> <poster> [extra...]` | Publish event + media | `--dry-run`, `--force`, `--json` |
-| `drafts list` | List submission drafts | `--status <uploading\|ready\|failed>`, `--json` |
-| `drafts create <event.json> <poster> [extra...]` | Create draft without publishing | `--dry-run`, `--force`, `--json` |
-| `search <query>` | Search upcoming events | `--city`, `--date`, `--all`, `--limit`, `--json` |
-| `edit <poster_id>` | View/update published event (incl. entities) | `--set key=value` (repeatable), `--json` |
+| `events publish <event.json> <poster> [extra...]` | Publish event + media | `--dry-run`, `--json`, `--quiet` |
+| `events search <query>` | Search upcoming events | `--city`, `--date`, `--all`, `--limit`, `--json`, `--quiet` |
+| `events edit <poster_id>` | View/update published event (incl. entities) | `--set key=value` (repeatable), `--dry-run`, `--json` |
+| `drafts list` | List submission drafts | `--status <uploading\|ready\|failed>`, `--json`, `--quiet` |
+| `drafts create <event.json> <poster> [extra...]` | Create draft without publishing | `--dry-run`, `--json`, `--quiet` |
+| `drafts edit <draft_id>` | View/update a draft's fields in place | `--set key=value`, `--dry-run`, `--json` |
+| `drafts delete [<draft_id>]` | Single delete OR batch via selector | `--status`, `--older-than`, `--if-exists`, `--dry-run`, `--json`, `--quiet` |
 | `auth login --token <token>` | Authenticate | `auth status`, `auth logout` |
 | `config` | Show/change config | `set api-url <url>`, `reset` |
 
-All commands accept `--json` for structured output.
+All commands accept `--json` for structured output and `--quiet` (`-q`) for one bare value per stdout line on the success path. JSON wins on conflict and the override surfaces as a `warning.flag_conflict` event on stderr.
 
-A quality audit runs before `publish` (blocks unless `--force`) and `drafts create` (warns only).
+A quality audit runs before `events publish` (blocks on any finding) and `drafts create` (warns only). There is no per-invocation override for music-specific gates (embeds, performers/entities) — declare `is_music_event: false` in the JSON for non-music events instead.
 
-## `--json` envelope contract (since 0.10.0)
+**Idempotency.**
+- `drafts create` is idempotent on the primary poster bytes. The backend dedupes via `(user_email, primary_poster_sha256)` (partial unique index). A second invocation with the same poster reuses the existing draft, returning `code: "draft_reused"`, `created_new: false`, exit 0.
+- `drafts delete --if-exists` swallows a 404 into `code: "draft_already_absent"`, exit 0.
+- `drafts delete --status <s> [--older-than <duration>]` lists matching drafts via the same server-side filter as `drafts list` and deletes them client-side; combine with `--dry-run` for a `would_delete[]` preview.
+- `events publish` exits 5 (`duplicate_already_published`) on a metadata match — do not retry, use the returned URL.
 
-Machine-readable output is the teaching surface for agents. Every `--json` payload follows one of two shapes:
+## `--json` envelope contract (since 0.12.0)
 
-**Success envelopes** start with `"ok": true`. Command-specific fields follow (`draft_id`, `status`, `event_url`, `summary`, …). `publish --json` additionally carries `check_warnings[]` — network-bound probe failures (venue Places API, embed URL liveness) that couldn't complete but didn't block the publish.
+Machine-readable output is the teaching surface for agents. Every `--json` stdout payload is one of two shapes, keyed by the non-negotiable `status` discriminant.
 
-**Error envelopes** start with `"ok": false` and carry `kind`, `message`, `remedy`, `exit_code`. Stable `kind` values the CLI emits:
+**Success envelopes**:
+```
+{ "status": "success", "code": <command-specific>, ...payload }
+```
+Command-specific fields follow (`draft_id`, `event_url`, `summary`, …). `publish --json` additionally carries `check_warnings[]` — network-bound probe failures (venue Places API, embed URL liveness) that couldn't complete but didn't block the publish. `publish` also carries `published_new: true` so the three-field redundancy (status + code + published_new) mirrors the failure envelope.
 
-| `kind` | Exit | Meaning |
+**Failure envelopes**:
+```
+{ "status": "failure", "code": <FailureCode>, "message": <string>,
+  "next_action": { "action": <string>, ...rest },
+  "exit_code": <number>, ...ctx }
+```
+Three independent fields (`status`, `code`, `next_action.action`) all redundantly say "not a success"; agents branch on `status === "failure"` first, read `code` for the class, then dispatch on `next_action.action` for the next step. No single-field heuristic is safe. The `remedy` prose field is gone — human-mode output renders prose from `next_action` at display time.
+
+**`message` is load-bearing.** WP-07 (2026-04-25) made the `message` field useful enough to act on — it now names the specific failure, names the next action, and inlines IDs/URLs/paths. Backend message discipline lives in `services/backend/AGENTS.md` § Error message discipline; the drift test there forbids placeholder phrases. The CLI passes `message` through verbatim, so backend changes to message text reach agents without a CLI bump.
+
+**`code` taxonomy** (stable across commands):
+
+**Success codes** (always `status: "success"`, exit 0):
+
+| `code` | Where | Notes |
 |---|---|---|
-| `pairing_required` | 4 | A live device pairing exists; show `verification_uri_complete` to the human and rerun. `user_code`/`interval`/`expires_at` attached. |
-| `auth_failed` | 2 | No valid token (or 401/403 mid-op). Remedy always names `auth login --device`. `AuthFormatError` and `DevicePairingError` (backend-side pairing limits) also land here. |
-| `schema_invalid` | 1 | Schema validation failed. Carries `findings: [{field, message, action?}]`. Emitted by `drafts lint` (client) **and** by any 422 with `validation_issues[]` (server) — agents branch once. `stage: "schema" \| "read" \| "server"`. |
-| `audit_blocking` | 1 | Publish blocked on editorial audit findings. `findings[]` + suggestion that embed/lineup findings accept `--dismiss-*-warning="<reason>"`. |
-| `duplicate_event` | 5 | 409 on publish. Carries `poster_id` and (when the backend resolves it) `event_url` of the existing event. |
-| `draft_not_found` / `not_found` | 6 | UUID not found. Remedy: do not substitute; ask the human. |
-| `usage_error` | 1 | Bad args / unknown command. `remedy` points at `--help`. |
-| `network_error` | 1 | Fetch failed (Bun `ConnectionRefused`, DNS, timeout). Remedy asks the human about api_url / VPN. |
-| `api_error` | 1 or 3 | Backend 4xx/5xx not covered by the kinds above. |
+| `published` | `events publish` | Carries `publish_status`, `published_new`, summary, `check_warnings[]`. |
+| `draft_created` | `drafts create` | New draft inserted. `created_new: true`. |
+| `draft_reused` | `drafts create` | Server returned an existing draft via poster-SHA collision. `created_new: false`. Retries are observably idempotent. |
+| `draft_read` / `draft_edited` | `drafts edit` | View / update path. |
+| `draft_deleted` | `drafts delete` (single) | One row removed. |
+| `draft_already_absent` | `drafts delete --if-exists` | 404 swallowed into success; `next_action: skip` (reason: `already_absent`). |
+| `drafts_batch_deleted` | `drafts delete --status` | Batch result. Carries `deleted[]`, `skipped[]`, counts, selector echo. |
+| `drafts_listed` | `drafts list` | Carries `total`, `counts`, `drafts[]`. |
+| `lint_clean` / `lint_findings` | `drafts lint` | (`lint_findings` ships as a `failure` envelope in JSON mode — see below.) |
+| `edit_read` / `edit_applied` | `events edit` | View / update path. |
+| `dry_run_valid` | `--dry-run` paths | `dry_run: true`. Schema variants by `target`: `"draft" \| "event" \| "drafts.create" \| "drafts.delete"`. Edit dry-runs carry `changes[]`; delete dry-runs carry `would_delete[]`; the shared `events publish` / `drafts create` dry-run path emits `target: "drafts.create"` with the audited draft summary. |
+| `search_results` | `events search` | Carries `results[]`, `next_cursor`. |
+| `auth_ok` / `auth_anonymous` / `auth_logged_out` | `auth …` | |
+| `config_printed` / `config_updated` / `config_reset` | `config …` | |
 
-**Progress events** (stderr) use `event:` instead of `kind:` to mark non-terminal signals. Publish emits `draft_creating`, `draft_created`/`draft_reused`, `media_uploading`, `event_data_saving`, `publishing`, plus `draft_cleanup_*` / `collision_upload_failed` on failure. Device-flow login emits `device_code_issued` with `next_steps`.
+**Failure codes** (always `status: "failure"`):
+
+| `code` | Exit | Default `next_action.action` | Meaning |
+|---|---|---|---|
+| `schema_invalid` | 1 | `fix_input` (per-finding) | Schema validation failed. Carries `findings[]` with per-row `next_action`. `stage: "schema" \| "read" \| "server"`. |
+| `audit_blocking` | 1 | `fix_audit` | Publish blocked on editorial audit findings. |
+| `duplicate_already_published` | 5 | `skip` (reason: `duplicate`) | 409 on publish. Carries `existing_resource_id`, `existing_event_url`, `published_new: false`. |
+| `draft_not_found` | 6 | `ask_human` (reason: `id_unknown`) | Draft UUID not found. |
+| `not_found` | 6 | `ask_human` (reason: `id_unknown`) | Published-event UUID not found. |
+| `auth_required` | 2 | `fix_auth` (command: `auth login --device`) | No valid token. |
+| `auth_token_invalid` | 2 | `fix_auth` | 401/403 mid-operation. |
+| `auth_device_pairing_required` | 4 | `pair_device` | Live pending pairing exists; show `verification_uri_complete` and rerun. |
+| `auth_device_pairing_failed` | 2 | `ask_human` (reason: `pairing_limit`) | Backend rejected device pairing (e.g. max active tokens). |
+| `server_error_5xx` | 3 | `retry` (retry_after_seconds: 30) | Backend 5xx. |
+| `validation_error_422` | 1 | `fix_input` | 422 without structured `validation_issues[]` (promotion failed). |
+| `rate_limited_429` | 1 | `retry` (retry_after_seconds from body) | 429. |
+| `network_unreachable` | 1 | `ask_human` (reason: `network`) | Fetch failed (ConnectionRefused, DNS, timeout). |
+| `usage_error` | 1 | `ask_human` (reason: `usage`) | Bad args / unknown command. |
+| `api_error_other` | 1 | `ask_human` (reason: `unexpected_status`) | Other 4xx. |
+
+**Per-command `next_action.action` vocabulary** (each command declares its own union at the top of its file):
+
+| Command | Success `code` values | `action` values emitted |
+|---|---|---|
+| `events publish` | `published` | `skip`, `fix_poster`, `fix_input`, `fix_audit`, `fix_auth`, `retry`, `ask_human` |
+| `events search` | `search_results` | (no command-local failures) |
+| `events edit` | `edit_read`, `edit_applied`, `dry_run_valid` | `fix_input`, `ask_human`, `fix_auth`, `retry` |
+| `drafts create` | `draft_created`, `draft_reused` | same as `events publish` minus `skip` |
+| `drafts list` | `drafts_listed` | (no command-local failures) |
+| `drafts lint` | `lint_clean`, `lint_findings` | `fix_input`, `fix_file` |
+| `drafts delete` | `draft_deleted`, `draft_already_absent`, `drafts_batch_deleted`, `dry_run_valid` | `skip` (`already_absent`), `ask_human`, `retry`, `fix_auth` |
+| `drafts edit` | `draft_read`, `draft_edited`, `dry_run_valid` | `fix_input`, `ask_human`, `fix_auth`, `retry` |
+| `auth login` / `auth status` | `auth_ok`, `auth_anonymous` | `pair_device`, `fix_auth`, `retry`, `ask_human` |
+| `auth logout` | `auth_logged_out` | — |
+| `config` | `config_printed`, `config_updated`, `config_reset` | (usage errors only) |
+| `_shared` dry-run (events publish / drafts create) | `dry_run_valid` | `fix_audit`, `fix_input` |
+
+**Progress events** (stderr) use `event:` instead of `status:` to mark non-terminal signals. Publish emits `draft_creating`, `draft_created`/`draft_reused`, `media_uploading`, `event_data_saving`, `publishing`, plus `draft_cleanup_*` / `collision_upload_failed` on failure. Device-flow login emits `device_code_issued` with `next_steps`. These never carry `status` or `next_action` — they describe progress, not outcomes.
 
 **Warnings** (stderr) use `event: "warning.<name>"` — `warning.config_corrupted`, `warning.credentials_corrupted`, `warning.pending_device_corrupted`, etc.
 
-Any change to envelope shape (new `kind`, new success fields, new progress/warning events) MUST bump `packages/lp-cli/package.json#version`. CLI stays **pre-1.0** — breaking changes bump the minor (0.x.0), additive changes bump the patch (0.x.y).
+Any change to envelope shape (new `code`, new success fields, new progress/warning events) MUST bump `packages/lp-cli/package.json#version`. CLI stays **pre-1.0** — breaking changes bump the minor (0.x.0), additive changes bump the patch (0.x.y). The 0.11.0 → 0.12.0 bump is the hard cutover that introduced the `status`/`code`/`next_action` envelope.
 
 ## Version & updates
 
@@ -140,7 +206,7 @@ Any change to envelope shape (new `kind`, new success fields, new progress/warni
 
 ### Stale global symlink gotcha
 
-`~/.bun/bin/localpulse` can end up pointing at the npm-published tarball (`~/.bun/install/global/node_modules/@localpulse/cli`) instead of this repo — for example if someone previously ran `bun install -g @localpulse/cli`. When that happens, locally-added commands (`drafts guide`, `drafts lint`, `drafts delete`, newer audit rules, updated help text) silently go missing and `localpulse --help` shows an older surface than `src/index.ts`. Symptoms: agents report "CLI missing command" and fall back to `bun run src/index.ts` or reading `src/guides/draft-quality.md` directly. Fix: `cd packages/lp-cli && bun link` — re-registers the local package into the same global slot so edits to `src/` apply immediately. Re-check with `localpulse --help` (should list `drafts guide | lint | delete`) and `ls -la ~/.bun/bin/localpulse` (should resolve into `~/.bun/install/global/node_modules/@localpulse/cli → packages/lp-cli`). No automation enforces this today; run `bun link` when in doubt.
+`~/.bun/bin/localpulse` can end up pointing at the npm-published tarball (`~/.bun/install/global/node_modules/@localpulse/cli`) instead of this repo — for example after a stray `bun install -g @localpulse/cli`. When that happens, locally-added commands (`drafts guide`, `drafts lint`, `drafts delete`, newer audit rules, updated help text) silently go missing and `localpulse --help` shows an older surface than `src/index.ts`. Symptoms: agents report "CLI missing command" and fall back to `bun run src/index.ts` or reading `src/guides/draft-quality.md` directly. Fix: `cd packages/lp-cli && bun link` — re-registers the local package into the same global slot so edits to `src/` apply immediately. Re-check with `localpulse --help` (should list `drafts guide | lint | delete`) and `ls -la ~/.bun/bin/localpulse` (should resolve into `~/.bun/install/global/node_modules/@localpulse/cli → packages/lp-cli`). No automation enforces this today; run `bun link` when in doubt.
 
 ## Auth
 

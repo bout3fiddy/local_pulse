@@ -4,6 +4,11 @@ export const GLOBAL_FLAGS: Flag[] = [
   { name: "--help", description: "Show help" },
   { name: "--version", description: "Show version" },
   { name: "--json", description: "Output structured JSON (supported by all commands)" },
+  {
+    name: "--quiet",
+    description:
+      "One bare value per stdout line (IDs / URLs) for `xargs` and `while read` pipelines. Short form: `-q`. JSON wins if both `--json` and `--quiet` are passed.",
+  },
 ];
 
 // Named exit-code constants for CLI emit sites. `EXIT_CODES` below is the

@@ -39,6 +39,19 @@ export async function fetchEvents(
   return api.get<EventsResponse>(`/events${queryString}`);
 }
 
+/**
+ * Past-only feed for the landing's Past tab. The default landing
+ * `/api/events` excludes past rows so the chip count and grid agree
+ * — past events live behind their own endpoint and are loaded on
+ * demand when the user opens the Past tab.
+ */
+export async function fetchPastEvents(
+  query: EventsQuery = {},
+): Promise<EventsResponse> {
+  const queryString = objectToQueryString(query as unknown as ParamRecord);
+  return api.get<EventsResponse>(`/events/past${queryString}`);
+}
+
 export async function searchEvents(
   request: SearchEventsRequest,
 ): Promise<EventsResponse> {

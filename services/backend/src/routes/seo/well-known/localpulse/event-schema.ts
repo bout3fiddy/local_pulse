@@ -1,6 +1,6 @@
 /**
  * `/.well-known/localpulse/event-schema.json` — JSON Schema for the
- * `EventDraftData` payload that `localpulse publish` and the draft autosave
+ * `EventDraftData` payload that `localpulse events publish` and the draft autosave
  * endpoint accept.
  *
  * Generated via `toToolJsonSchema()` (the same Zod → JSON-Schema projection

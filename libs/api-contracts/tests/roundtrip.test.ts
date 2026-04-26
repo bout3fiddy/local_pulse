@@ -292,7 +292,7 @@ describe("Publish schemas", () => {
 
   it("parses a 409 duplicate error body", () => {
     const parsed = PublishDuplicateErrorSchema.parse({
-      detail: { code: "duplicate", details: { poster_id: "p42" } },
+      detail: { code: "duplicate_event", details: { poster_id: "p42" } },
     });
     expect(parsed.detail.details.poster_id).toBe("p42");
     expect(parsed.detail.details.event_url).toBeUndefined();
@@ -301,7 +301,7 @@ describe("Publish schemas", () => {
   it("parses a 409 duplicate error body with optional event_url", () => {
     const parsed = PublishDuplicateErrorSchema.parse({
       detail: {
-        code: "duplicate",
+        code: "duplicate_event",
         details: {
           poster_id: "p42",
           event_url: "/events/amsterdam/e/slug--p42/",

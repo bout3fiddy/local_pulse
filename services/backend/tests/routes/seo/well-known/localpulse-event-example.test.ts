@@ -15,7 +15,7 @@ import {
   type EventDraftData,
 } from "@localpulse/api-contracts";
 import { buildEventExample } from "@localpulse/api-contracts/docs";
-import { auditEventDraftData } from "../../../../../../packages/lp-cli/src/lib/event-draft-audit";
+import { auditEventDraftData } from "../../../../../../packages/lp-cli/src/lib/audit";
 
 import type { AppEnv } from "../../../../src/app/createApp";
 import { resetSettingsForTesting } from "../../../../src/config/env";

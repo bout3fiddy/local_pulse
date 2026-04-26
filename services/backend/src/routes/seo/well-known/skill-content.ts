@@ -213,7 +213,7 @@ truncation).
 
 Read responses flatten event datetimes into two fields: a single ISO string
 on \`event_datetime\`, plus an array of ISO strings on \`event_datetimes\`.
-The write side is different — \`localpulse publish\` takes a structured
+The write side is different — \`localpulse events publish\` takes a structured
 \`event_datetime_ranges\` array of \`{start, stop?}\` entries. Round-tripping
 from a search result into an edit or a new draft means translating the flat
 strings into ranges. See the \`publish-draft\` skill and
@@ -349,11 +349,13 @@ it. Total human time at the approval click: ~15 seconds.
 4. **Lint locally** — \`localpulse drafts lint event.json --json\`. Output:
    \`{ "audit_pass": false, "findings": [{field, message, action}] }\`.
    Iterate on findings until clean.
-5. **Publish** — \`localpulse publish event.json poster.jpg --json\`.
-   Audit blocks unless \`--force\`. Prints the live event URL.
+5. **Publish** — \`localpulse events publish event.json poster.jpg --json\`.
+   The audit blocks any finding; non-music events declare
+   \`is_music_event: false\` in the JSON to skip the music-specific gates
+   (embeds, performers/entities). Prints the live event URL.
 
 The CLI accepts \`event.json\` as \`-\` for stdin:
-\`cat event.json | localpulse publish - poster.jpg --json\`.
+\`cat event.json | localpulse events publish - poster.jpg --json\`.
 
 \`--json\` is supported on every subcommand and is the recommended output
 mode for agents.
@@ -387,17 +389,16 @@ session if your agent will produce many drafts.
 
 ## Updating an existing event
 
-\`localpulse edit <poster_id> --set key=value\` — use this rather than
-re-publishing. Editable fields are listed in the \`event-schema.json\` and
-in \`localpulse edit --help\`.
+\`localpulse events edit <poster_id> --set key=value\` — use this rather
+than re-publishing. Editable fields are listed in the
+\`event-schema.json\` and in \`localpulse events edit --help\`.
 
 ## Exit codes
 
 ${exitCodeLines}
 
-\`localpulse publish\` exits **\`1\` (general/validation error)** when the
-audit blocks (unless \`--force\`). It is **not** a separate exit code from
-validation.
+\`localpulse events publish\` exits **\`1\` (general/validation error)** when
+the audit blocks. It is **not** a separate exit code from validation.
 
 ## See also
 
