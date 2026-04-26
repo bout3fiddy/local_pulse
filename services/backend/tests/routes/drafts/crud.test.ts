@@ -163,6 +163,31 @@ describe("GET /api/drafts", () => {
     // Image fallback: preview reuses the full-res signed URL.
     expect(body[0]!.primary_media_preview_url).toBe(body[0]!.primary_media_url);
   });
+
+  // Publish dashboard counts tabs via array.length, so a silent SQL LIMIT under-counts.
+  test("returns more rows than the legacy 50-row cap when the user owns that many drafts", async () => {
+    const SEED_COUNT = 60;
+    const seededRows = Array.from({ length: SEED_COUNT }, (_, i) => ({
+      ...SAMPLE_ROW,
+      id: `draft-${String(i).padStart(4, "0")}`,
+    }));
+    const { sql } = makeSqlStub([
+      {
+        match: (t) => t.includes("FROM poster_drafts") && t.includes("LIMIT $2"),
+        handler: async (params) => {
+          const limit = Number(params[1] ?? 0);
+          return seededRows.slice(0, limit);
+        },
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Array<Record<string, unknown>>;
+    expect(body).toHaveLength(SEED_COUNT);
+  });
 });
 
 describe("GET /api/drafts/:draftId", () => {

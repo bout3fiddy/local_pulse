@@ -18,7 +18,7 @@ export type SqlExecutor = Sql | TransactionSql;
 // /api/my-posters
 // ---------------------------------------------------------------------------
 
-export const USER_POSTERS_LIMIT = 50;
+export const USER_POSTERS_LIMIT = 1000;
 
 export interface UserPosterRow {
   readonly poster_id: string;
