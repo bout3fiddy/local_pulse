@@ -1,4 +1,5 @@
-import { writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -6,14 +7,24 @@ import { describe, expect, it } from "bun:test";
 
 import { validateEventDraftData } from "@localpulse/api-contracts";
 
+import { computeEventHash } from "./lib/audit";
+
 const cwd = new URL("..", import.meta.url).pathname;
 
 function runCli(...args: string[]): { exitCode: number; stdout: string; stderr: string } {
+  return runCliWithEnv({}, ...args);
+}
+
+function runCliWithEnv(
+  envOverrides: Record<string, string>,
+  ...args: string[]
+): { exitCode: number; stdout: string; stderr: string } {
   const result = Bun.spawnSync({
     cmd: ["bun", "run", "src/index.ts", ...args],
     cwd,
     stdout: "pipe",
     stderr: "pipe",
+    env: { ...process.env, ...envOverrides } as Record<string, string>,
   });
 
   return {
@@ -708,6 +719,99 @@ describe("localpulse", () => {
     // wrong when only the binary was.
     expect(env.next_action.action).toBe("fix_poster");
     expect(env.next_action.reason).toBe("placeholder_hash");
+  });
+
+  // Regression for PR #139 follow-up (Bugbot Low): `drafts lint --poster`
+  // must thread `eventHash` into `auditPosterContent` so a retry of
+  // lint against the same `event.json` + poster does NOT surface a
+  // spurious `session_reuse` finding that the equivalent
+  // `events publish` retry would skip.
+  it("drafts lint --poster threads eventHash so session_reuse skips on retry", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const validation = validateEventDraftData(VALID_EVENT_PAYLOAD);
+    expect(validation.ok).toBe(true);
+    const eventHash = computeEventHash(validation.data!);
+
+    const posterPath = join(cwd, "test-fixtures/posters/good-poster.jpg");
+    const posterBytes = await readFile(posterPath);
+    const posterHash = createHash("sha256").update(posterBytes).digest("hex");
+
+    const tmpDir = await mkdtemp(join(tmpdir(), "lp-lint-log-"));
+    const logPath = join(tmpDir, "recent.jsonl");
+    await writeFile(
+      logPath,
+      JSON.stringify({
+        hash: posterHash,
+        timestamp: Date.now(),
+        path: "prior-publish.jpg",
+        eventHash,
+      }) + "\n",
+      "utf8",
+    );
+
+    try {
+      const { exitCode, stdout } = runCliWithEnv(
+        { LP_POSTER_HASH_LOG: logPath },
+        "drafts",
+        "lint",
+        eventFile,
+        "--poster",
+        "test-fixtures/posters/good-poster.jpg",
+        "--json",
+      );
+      // Same event + same poster as the recorded entry → not a reuse.
+      // Lint passes (exit 0, no findings).
+      expect(exitCode).toBe(0);
+      const env = JSON.parse(stdout);
+      expect(env.status).toBe("success");
+      expect(env.code).toBe("lint_clean");
+      expect(env.poster_findings).toEqual([]);
+    } finally {
+      await rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("drafts lint --poster still fires session_reuse when eventHash differs", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+
+    const posterPath = join(cwd, "test-fixtures/posters/good-poster.jpg");
+    const posterBytes = await readFile(posterPath);
+    const posterHash = createHash("sha256").update(posterBytes).digest("hex");
+
+    const tmpDir = await mkdtemp(join(tmpdir(), "lp-lint-log-"));
+    const logPath = join(tmpDir, "recent.jsonl");
+    await writeFile(
+      logPath,
+      JSON.stringify({
+        hash: posterHash,
+        timestamp: Date.now(),
+        path: "different-event.jpg",
+        eventHash: "a".repeat(64),
+      }) + "\n",
+      "utf8",
+    );
+
+    try {
+      const { exitCode, stdout } = runCliWithEnv(
+        { LP_POSTER_HASH_LOG: logPath },
+        "drafts",
+        "lint",
+        eventFile,
+        "--poster",
+        "test-fixtures/posters/good-poster.jpg",
+        "--json",
+      );
+      // Different event but same poster → spam reuse pattern; still blocks.
+      expect(exitCode).toBe(1);
+      const env = JSON.parse(stdout);
+      expect(env.code).toBe("poster_slop");
+      const vectors = (env.poster_findings as Array<{ vector: string }>).map(
+        (f) => f.vector,
+      );
+      expect(vectors).toContain("session_reuse");
+    } finally {
+      await rm(tmpDir, { recursive: true, force: true });
+    }
   });
 
   // WP-05: `--reuse-poster` was removed. The flag is now in

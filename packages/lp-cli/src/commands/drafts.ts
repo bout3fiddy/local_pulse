@@ -49,6 +49,7 @@ import {
   auditEventDraftData,
   auditPosterContent,
   buildSummaryCard,
+  computeEventHash,
   formatAuditFindings,
   formatSummaryCard,
   readRecentPosterHashes,
@@ -468,7 +469,10 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
   // Optional poster-content audit: `--poster <path>` runs the same
   // structural gate that `publish` / `drafts create` apply, offline. No
   // network — the session-reuse vector reads the local recent-hash log
-  // (still a no-op if the log is missing).
+  // (still a no-op if the log is missing). Pass `eventHash` so a retry
+  // of the same `event.json` + poster matches the prior log entry and
+  // does not surface a spurious `session_reuse` finding here that the
+  // equivalent `events publish` would NOT block.
   const posterPath = readStringOption(parsed, "poster");
   let posterFindings: PosterAuditFinding[] = [];
   let posterDominantReason: PosterAuditReason | null = null;
@@ -477,7 +481,11 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     try {
       const resolved = await resolvePosterFile(posterPath, true);
       const recentHashes = await readRecentPosterHashes();
-      const posterAudit = await auditPosterContent([resolved], { recentHashes });
+      const eventHash = computeEventHash(eventData);
+      const posterAudit = await auditPosterContent([resolved], {
+        recentHashes,
+        eventHash,
+      });
       posterFindings = posterAudit.findings;
       posterDominantReason = posterAudit.dominantReason ?? null;
       posterFloor = posterAudit.floor ?? null;
