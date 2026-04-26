@@ -16,6 +16,7 @@ import {
   type parseArgv,
 } from "../lib/runtime";
 import {
+  authLoginNextAction,
   buildDryRunEnvelope,
   emitError,
   emitSchemaInvalid,
@@ -865,11 +866,16 @@ export function classifyDeleteError(err: CliApiError): {
     // 401/403 reaches us only after `ensureAuthenticatedToken` ran, so
     // a token was present and the server rejected it (expired /
     // revoked). Use `EXIT.auth` so a wrapping shell-script can dispatch
-    // on the auth-failure code without parsing JSON. Codex-flagged.
+    // on the auth-failure code without parsing JSON, and reuse
+    // `authLoginNextAction()` so `next_action.command` is identical to
+    // the auth-handshake envelopes elsewhere (`auth status`,
+    // `events publish`); the redundant-signal contract requires the
+    // same recovery command no matter which surface emitted the
+    // failure (Bugbot-flagged).
     return {
       code: "auth_required",
       exitCode: EXIT.auth,
-      next_action: { action: "fix_auth", command: "localpulse auth login" },
+      next_action: authLoginNextAction() as DraftsDeleteNextAction,
     };
   }
   if (status === 429) {

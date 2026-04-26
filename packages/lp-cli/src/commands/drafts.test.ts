@@ -213,6 +213,13 @@ describe("classifyDeleteError", () => {
     // exit code without parsing JSON; auth failures must use the
     // dedicated `EXIT.auth` (2), not the generic 1.
     expect(exitCode).toBe(2);
+    // Regression (Bugbot, low severity): the recovery command must
+    // match `authLoginNextAction()` so an agent that keys off
+    // `next_action.command` sees the same value across `auth status`,
+    // `events publish`, and `drafts delete`.
+    expect((next_action as { command?: string }).command).toBe(
+      "auth login --device",
+    );
   });
 
   it("maps 403 to auth_required + fix_auth + EXIT.auth", () => {
@@ -222,6 +229,9 @@ describe("classifyDeleteError", () => {
     expect(code).toBe("auth_required");
     expect(next_action.action).toBe("fix_auth");
     expect(exitCode).toBe(2);
+    expect((next_action as { command?: string }).command).toBe(
+      "auth login --device",
+    );
   });
 
   it("maps 429 to rate_limited_429 + retry", () => {
