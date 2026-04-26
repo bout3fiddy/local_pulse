@@ -48,12 +48,15 @@ function makeFakeSql() {
       )
     ) {
       const email = String(flat[0]).trim().toLowerCase();
+      // Honor the LIMIT bound in $3 so tests exercise the real production
+      // cap (publish-dashboard regression).
+      const limit = Number(flat[2]);
       const rows = Array.from(posters.values())
         .filter(
           (p) => (p.uploaded_by ?? "").trim().toLowerCase() === email,
         )
         .map((p) => ({ ...p, file_path: null, published: true, created_at: null, search_blob: null }));
-      return rows;
+      return rows.slice(0, limit);
     }
     if (text.includes("LEFT JOIN events e ON p.poster_id = e.poster_id")) {
       const row = posters.get(String(flat[0]));
@@ -178,6 +181,27 @@ describe("GET /api/my-posters", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { poster_id: string }[];
     expect(body.map((p) => p.poster_id)).toEqual(["p1"]);
+  });
+
+  // Regression: the publish dashboard derives the "Published" tab count
+  // from `array.length`, so a silent SQL `LIMIT` on this list endpoint
+  // under-counts users with > limit published posters. The fake SQL above
+  // honors `$3`, so this fails at the legacy `LIMIT 50` and passes once
+  // `USER_POSTERS_LIMIT` is lifted.
+  test("returns all 60 posters when the user owns more than the legacy 50-row cap", async () => {
+    const SEED_COUNT = 60;
+    for (let i = 0; i < SEED_COUNT; i += 1) {
+      const id = `bulk-${String(i).padStart(4, "0")}`;
+      fakeSql._posters.set(id, {
+        poster_id: id,
+        uploaded_by: "owner@example.com",
+        status: "compiled",
+      });
+    }
+    const res = await buildApp().request("/api/my-posters");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { poster_id: string }[];
+    expect(body).toHaveLength(SEED_COUNT);
   });
 });
 

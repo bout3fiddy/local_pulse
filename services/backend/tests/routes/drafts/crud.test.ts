@@ -165,6 +165,39 @@ describe("GET /api/drafts", () => {
   });
 });
 
+// Regression: the publish dashboard counts tabs from `array.length`, so a
+// silent SQL `LIMIT` truncation under-counts users with > limit drafts.
+// The list query passes the cap in `$2`; this test seeds 60 rows behind a
+// stub that honors the bound, so it fails at the old `LIMIT 50` and
+// passes once the constant is lifted.
+describe("GET /api/drafts list cap (regression: dashboard counts)", () => {
+  test("returns all 60 drafts when the user owns more than the legacy 50-row cap", async () => {
+    const SEED_COUNT = 60;
+    const seededRows = Array.from({ length: SEED_COUNT }, (_, i) => ({
+      ...SAMPLE_ROW,
+      id: `draft-${String(i).padStart(4, "0")}`,
+    }));
+    const { sql } = makeSqlStub([
+      {
+        match: (t) => t.includes("FROM poster_drafts") && t.includes("LIMIT $2"),
+        // Faithfully apply the cap the route passes in $2 so the test
+        // exercises the real production constant.
+        handler: async (params) => {
+          const limit = Number(params[1] ?? 0);
+          return seededRows.slice(0, limit);
+        },
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Array<Record<string, unknown>>;
+    expect(body).toHaveLength(SEED_COUNT);
+  });
+});
+
 describe("GET /api/drafts/:draftId", () => {
   test("returns 404 when the row is not found", async () => {
     const { sql } = makeSqlStub([
