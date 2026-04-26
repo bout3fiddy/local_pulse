@@ -1,5 +1,11 @@
 /**
  * Event JSON Schema endpoint — `/.well-known/localpulse/event-schema.json`.
+ *
+ * The route serves the **CLI input** shape (nested `description: {intro,
+ * lineup_focus, experience_focus}`), not the wire shape, so it stays in
+ * lock-step with `/.well-known/localpulse/event-example.json`. Fields
+ * present only on the wire side (`description_paragraphs`) are filtered
+ * from the audit-required iteration.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -10,6 +16,12 @@ import { AUDIT_REQUIRED_FIELDS } from "@localpulse/api-contracts/docs";
 import type { AppEnv } from "../../../../src/app/createApp";
 import { resetSettingsForTesting } from "../../../../src/config/env";
 import { registerLocalpulseEventSchemaRoute } from "../../../../src/routes/seo/well-known/localpulse/event-schema";
+
+// Wire-only fields that the CLI input schema does NOT expose; the audit
+// gates them after `mapInputToWire` flattens `description.{intro,
+// lineup_focus, experience_focus}` into `description: string` +
+// `description_paragraphs: string[]`.
+const WIRE_ONLY_AUDIT_FIELDS = new Set(["description_paragraphs"]);
 
 function setEnv(overrides: Record<string, string | undefined>): void {
   for (const [k, v] of Object.entries(overrides)) {
@@ -62,19 +74,26 @@ async function fetchSchema(): Promise<EventSchemaBody> {
 }
 
 describe("GET /.well-known/localpulse/event-schema.json", () => {
-  test("serves application/schema+json with the EventDraftData JSON Schema", async () => {
+  test("serves application/schema+json with the CLI input JSON Schema (nested description)", async () => {
     const body = await fetchSchema();
     expect(body.type).toBe("object");
     expect(body.properties).toBeDefined();
     expect(body.properties).toHaveProperty("title");
     expect(body.properties).toHaveProperty("venue_name");
     expect(body.properties).toHaveProperty("event_datetime_ranges");
+    // Input shape exposes nested `description`, NOT flat
+    // `description_paragraphs` (that's wire-only, post-flatten).
+    expect(body.properties).toHaveProperty("description");
+    expect(body.properties).not.toHaveProperty("description_paragraphs");
+    const descSchema = body.properties!.description;
+    expect((descSchema as Record<string, unknown>).type).toBe("object");
   });
 
-  test("every property named in AUDIT_REQUIRED_FIELDS carries x-localpulse-audit-required", async () => {
+  test("every input-shape property named in AUDIT_REQUIRED_FIELDS carries x-localpulse-audit-required", async () => {
     const body = await fetchSchema();
     expect(body.properties).toBeDefined();
     for (const entry of AUDIT_REQUIRED_FIELDS) {
+      if (WIRE_ONLY_AUDIT_FIELDS.has(entry.field)) continue;
       const prop = body.properties![entry.field];
       expect(prop).toBeDefined();
       const marker = prop!["x-localpulse-audit-required"];
@@ -121,8 +140,28 @@ describe("GET /.well-known/localpulse/event-schema.json", () => {
     }
   });
 
-  test("structural required stays narrow — schema still only requires title + venue_name", async () => {
+  test("structural required: title, venue_name, and the nested description block", async () => {
+    // The input schema's three description slots all carry `min(1)`,
+    // so the parent `description` object is non-optional and lands in
+    // the structural required set alongside title + venue_name.
     const body = await fetchSchema();
-    expect(body.required).toEqual(["title", "venue_name"]);
+    expect(body.required).toEqual(["title", "venue_name", "description"]);
+  });
+
+  test("served-schema property keys match `EventInputObjectSchema.shape` (well-known surfaces are in lock-step)", async () => {
+    // Codex PR #146 review: regression guard. Previously the example
+    // emitted nested-input shape while the schema was wire shape, so
+    // an agent following the publish-skill flow ("fetch schema, copy
+    // example, lint") would fail with `schema_invalid`. Assert the
+    // schema endpoint and the example endpoint share the same
+    // structural source-of-truth.
+    const { EventInputObjectSchema } = await import("@localpulse/api-contracts");
+    const { buildEventExample } = await import("@localpulse/api-contracts/docs");
+    const body = await fetchSchema();
+    expect(Object.keys(body.properties ?? {}).sort()).toEqual(
+      Object.keys(EventInputObjectSchema.shape).sort(),
+    );
+    const exampleParse = EventInputObjectSchema.safeParse(buildEventExample());
+    expect(exampleParse.success).toBe(true);
   });
 });

@@ -47,6 +47,7 @@ export * from "./embeds";
 
 // Drafts
 export * from "./drafts/event-draft-data";
+export * from "./drafts/event-input";
 export * from "./drafts/validate";
 export * from "./drafts/draft";
 export * from "./drafts/media";
