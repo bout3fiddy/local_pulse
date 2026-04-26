@@ -1064,9 +1064,17 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
     // and the real PATCH so an agent reading `--dry-run` sees the same
     // gate they'd hit on commit. Pure top-level edits (no event_data
     // overrides) skip the audit because there's no merged shape to check.
-    const auditFindings: AuditFinding[] = mergedEventData
-      ? auditEventDraftData(mergedEventData).findings
-      : [];
+    //
+    // Liveness probes run alongside the structural audit — `drafts edit
+    // --set` is documented as an audit-running surface, so a fabricated
+    // `embed_urls[]` URL slipped in via `--set` must trip the same gate
+    // it would on `events publish`.
+    const auditFindings: AuditFinding[] = [];
+    if (mergedEventData) {
+      const baseAudit = auditEventDraftData(mergedEventData);
+      const livenessAudit = await auditEmbedUrlLiveness(mergedEventData);
+      auditFindings.push(...baseAudit.findings, ...livenessAudit.findings);
+    }
     if (
       reportAuditFindings(auditFindings, { jsonOutput }) === "block"
     ) {

@@ -30,9 +30,16 @@ function runCliWithEnv(
     // `runCli` non-deterministic; the audit's network behaviour is
     // exercised separately in `embed-url-liveness.test.ts` (mocked)
     // and `embed-url-liveness.network.test.ts` (live network).
+    //
+    // `NODE_ENV=test` is required — the CLI honours
+    // `ENV_DISABLE_LIVENESS_PROBES` only under the test runner, so a
+    // production environment with the variable set does NOT bypass
+    // the gate. Order matters: `process.env` first (host defaults),
+    // then the test's overrides, then per-call overrides last.
     env: {
-      [ENV_DISABLE_LIVENESS_PROBES]: "1",
       ...process.env,
+      NODE_ENV: "test",
+      [ENV_DISABLE_LIVENESS_PROBES]: "1",
       ...envOverrides,
     } as Record<string, string>,
   });

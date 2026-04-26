@@ -233,12 +233,16 @@ function validateForContext(
  * {@link auditEmbedUrlShapes} flagged those.
  */
 export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<LivenessAuditResult> {
-  // Test-only escape hatch (see `ENV_DISABLE_LIVENESS_PROBES`). Lets
-  // the CLI test suite exercise audit-running surfaces without
-  // spawning real Spotify / SoundCloud / YouTube / Bandcamp HTTP
-  // traffic per `runCli` invocation. Users do not see this — there is
-  // no `--no-liveness` flag and no help-text mention.
-  if (process.env[ENV_DISABLE_LIVENESS_PROBES] === "1") {
+  // Test-only escape hatch (see `ENV_DISABLE_LIVENESS_PROBES`).
+  // Honoured ONLY when the process is also running under
+  // `NODE_ENV=test` — `bun test` sets that automatically, production
+  // CLI invocations do not. A user / agent setting just
+  // `LP_DISABLE_LIVENESS_PROBES=1` in a real shell does NOT bypass
+  // the gate, which keeps the WP-03 "no opt-out" contract intact.
+  if (
+    process.env.NODE_ENV === "test" &&
+    process.env[ENV_DISABLE_LIVENESS_PROBES] === "1"
+  ) {
     return { pass: true, findings: [], warnings: [] };
   }
   const findings: AuditFinding[] = [];

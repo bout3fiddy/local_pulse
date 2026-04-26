@@ -1484,6 +1484,31 @@ describe("auditEmbedUrlLiveness / blocking vs warnings", () => {
     expect(result.pass).toBe(false);
     expect(/unreachable/i.test(result.findings[0]?.message ?? "")).toBe(true);
   });
+
+  it("does not honour the test escape hatch outside NODE_ENV=test", async () => {
+    // Codex P2: `LP_DISABLE_LIVENESS_PROBES=1` alone must not bypass
+    // the gate — production environments would unset NODE_ENV (or
+    // set it to "production"), which leaves the contract intact.
+    const originalNodeEnv = process.env.NODE_ENV;
+    const originalDisable = process.env.LP_DISABLE_LIVENESS_PROBES;
+    process.env.NODE_ENV = "production";
+    process.env.LP_DISABLE_LIVENESS_PROBES = "1";
+    let probed = 0;
+    globalThis.fetch = (async () => {
+      probed += 1;
+      return new Response("Not Found", { status: 404 });
+    }) as typeof fetch;
+    try {
+      const result = await auditEmbedUrlLiveness(withOneEmbed);
+      expect(probed).toBe(1);
+      expect(result.findings.length).toBe(1);
+    } finally {
+      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalNodeEnv;
+      if (originalDisable === undefined) delete process.env.LP_DISABLE_LIVENESS_PROBES;
+      else process.env.LP_DISABLE_LIVENESS_PROBES = originalDisable;
+    }
+  });
 });
 
 describe("auditEmbedProviderCoverage (WP-03)", () => {
