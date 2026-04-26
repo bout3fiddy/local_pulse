@@ -384,6 +384,43 @@ describe("auditEventDraftData", () => {
     ).toHaveLength(0);
   });
 
+  // Closes the `drafts edit --set description=…` bypass: the input
+  // schema enforces 1–2 intro sentences at parse time, but `--set`
+  // jumps straight to the wire shape and skips the schema. The audit
+  // re-runs the cap so a 3-sentence hook still blocks.
+  it("flags an intro slot with more than 2 sentences", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "First. Second. Third sentence sneaks past the schema.",
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description" &&
+          /description\.intro/i.test(f.message) &&
+          /sentences \(max 2\)/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag a 1- or 2-sentence intro", () => {
+    const oneSentence = auditEventDraftData(payloadWith({
+      description: "Single concrete hook sentence describing the night.",
+    }));
+    expect(
+      oneSentence.findings.find(
+        (f) => f.field === "description" && /sentences? \(max 2\)/.test(f.message),
+      ),
+    ).toBeUndefined();
+    const twoSentences = auditEventDraftData(payloadWith({
+      description: "First sentence hook. Second sentence rounds it out.",
+    }));
+    expect(
+      twoSentences.findings.find(
+        (f) => f.field === "description" && /sentences? \(max 2\)/.test(f.message),
+      ),
+    ).toBeUndefined();
+  });
+
   // URL-aware sentence counting
   it("does not count dots inside URLs as sentence terminators", () => {
     // Regression: bugbot+codex flagged that dots inside URLs inflate the

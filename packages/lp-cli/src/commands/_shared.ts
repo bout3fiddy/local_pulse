@@ -246,14 +246,26 @@ export async function runCreateAndUpload(
   }
 
   if (dryRun) {
-    const dryRunAudit = auditEventDraftData(eventData);
-    if (reportAuditFindings(dryRunAudit.findings, { jsonOutput }) === "block") {
+    // Dry-run is the local preview of the live gate, so it must run
+    // every audit a real `events publish` / `drafts create` runs —
+    // including embed-URL liveness probes. Without this a fabricated
+    // Spotify ID could pass `--dry-run --json` with `publishable: true`
+    // and only fail on the actual publish, defeating the preview.
+    const [dryRunAudit, dryRunLiveness] = await Promise.all([
+      Promise.resolve(auditEventDraftData(eventData)),
+      auditEmbedUrlLiveness(eventData),
+    ]);
+    const allDryRunFindings = [
+      ...dryRunAudit.findings,
+      ...dryRunLiveness.findings,
+    ];
+    if (reportAuditFindings(allDryRunFindings, { jsonOutput }) === "block") {
       return null;
     }
     // Both gates passed — every audit-running surface blocks uniformly,
     // so the success envelope's `audit.pass`, `poster_findings`, and
     // `publishable` are always clean here.
-    const auditSummary = buildAuditSummary({ findings: dryRunAudit.findings });
+    const auditSummary = buildAuditSummary({ findings: allDryRunFindings });
     const summary = buildDryRunEnvelope("drafts.create", {
       valid: true,
       event_json: eventJsonPath,

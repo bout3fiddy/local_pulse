@@ -140,6 +140,7 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditPricing(data),
     ...auditLineup(data),
     ...auditEntities(data),
+    ...auditDescriptionIntroShape(data),
     ...auditDescriptionBodyShape(data),
     ...auditLanguage(data),
     ...auditDescriptionDuplication(data),
@@ -663,6 +664,33 @@ function characterOverlap(a: string, b: string): number {
   const limit = Math.min(shorter.length, longer.length);
   while (prefix < limit && shorter[prefix] === longer[prefix]) prefix += 1;
   return prefix / shorter.length;
+}
+
+// Per-slot sentence-count enforcement on the intro slot (`wire.description`,
+// = `description.intro` post-mapping). Re-runs the schema's parse-time
+// check so `drafts edit --set description=…` (which bypasses the
+// input schema) cannot ship a hook longer than the 1–2 sentence cap.
+function auditDescriptionIntroShape(data: EventDraftData): AuditFinding[] {
+  const intro = data.description?.trim();
+  if (!intro) return [];
+  const sentences = sentenceCount(intro);
+  if (sentences >= INTRO_MIN_SENTENCES && sentences <= INTRO_MAX_SENTENCES) return [];
+  if (sentences < INTRO_MIN_SENTENCES) {
+    return [
+      finding(
+        "description",
+        `\`description.intro\` has ${sentences} sentence${sentences === 1 ? "" : "s"} (min ${INTRO_MIN_SENTENCES}).`,
+        `\`description.intro\` is the feed-card hook — keep it ${INTRO_MIN_SENTENCES}–${INTRO_MAX_SENTENCES} sentences. Run \`localpulse drafts guide --section description\`.`,
+      ),
+    ];
+  }
+  return [
+    finding(
+      "description",
+      `\`description.intro\` has ${sentences} sentences (max ${INTRO_MAX_SENTENCES}).`,
+      `\`description.intro\` is the feed-card hook — keep it ${INTRO_MIN_SENTENCES}–${INTRO_MAX_SENTENCES} sentences. Move the surplus to \`description.lineup_focus\` or \`description.experience_focus\`. Run \`localpulse drafts guide --section description\`.`,
+    ),
+  ];
 }
 
 // Per-slot sentence-count enforcement on the body slots. Re-runs the

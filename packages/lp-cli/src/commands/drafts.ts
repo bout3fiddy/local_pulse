@@ -533,6 +533,7 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
   }
   const pass = baseAudit.pass && livenessAudit.pass && posterFindings.length === 0;
   const card = buildSummaryCard(eventData, allFindings);
+  const embedCoverage = computeEmbedCoverage(eventData);
 
   if (jsonOutput) {
     if (pass) {
@@ -546,6 +547,7 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
           findings: [],
           poster_findings: [],
           summary: card,
+          embed_coverage: embedCoverage,
         })}\n`,
       );
       return;
@@ -585,6 +587,7 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
       findings: allFindings,
       poster_findings: posterFindings,
       summary: card,
+      embed_coverage: embedCoverage,
     };
     emitError(envelope, { jsonOutput: true });
     return;
