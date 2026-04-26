@@ -1110,6 +1110,7 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
       };
       if (mergedEventData) {
         out.summary = buildSummaryCard(mergedEventData, auditFindings);
+        out.embed_coverage = computeEmbedCoverage(mergedEventData);
       }
       stdout.write(`${JSON.stringify(out)}\n`);
       return;
@@ -1221,14 +1222,14 @@ function reportDryRunEdit(args: {
   const changes: FieldChange[] = [...topChanges, ...eventChanges];
 
   if (jsonOutput) {
-    stdout.write(
-      `${JSON.stringify(
-        buildDryRunEnvelope("draft", {
-          changes,
-          audit: buildEditAuditSummary(mergedEventData, auditFindings),
-        }),
-      )}\n`,
-    );
+    const payload: Record<string, unknown> = {
+      changes,
+      audit: buildEditAuditSummary(mergedEventData, auditFindings),
+    };
+    if (mergedEventData) {
+      payload.embed_coverage = computeEmbedCoverage(mergedEventData);
+    }
+    stdout.write(`${JSON.stringify(buildDryRunEnvelope("draft", payload))}\n`);
     return;
   }
 
