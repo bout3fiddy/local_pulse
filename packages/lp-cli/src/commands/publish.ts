@@ -83,7 +83,7 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
 
   const result = await runCreateAndUpload(parsed, env, {
     commandName: "events publish",
-    auditBlocks: true,
+    runLivenessProbe: true,
   });
   if (!result) return;
 

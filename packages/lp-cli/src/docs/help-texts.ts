@@ -219,7 +219,11 @@ Examples:
 Create an event draft without publishing. The draft is uploaded and set to
 "ready" status. You can review and publish it later via the web editor.
 
-A quality audit runs and prints warnings, but does not block draft creation.
+A quality audit runs and BLOCKS draft creation on any finding (parity
+with \`events publish\`). The only declarative escape is
+\`is_music_event: false\` in the event JSON (suppresses the
+music-specific gates on non-music events). No override flags exist
+for editorial findings — fix what the audit names.
 
 Idempotency:
   Drafts are deduplicated server-side by (user, primary_poster_sha256).
@@ -231,9 +235,8 @@ Arguments:
   event.json    Path to a JSON file matching the EventDraftData schema (or "-" for stdin).
   poster.jpg    Primary poster image. JPEG / PNG / WebP / MP4 (video).
                 Must be ≥20 KB, ≥600×600 px, aspect ≤4:1; known-placeholder
-                hashes and intra-session reuse are warnings here (publish
-                hard-blocks them). See the poster-media section in
-                \`localpulse drafts guide\`.
+                hashes and intra-session reuse hard-block the draft.
+                See the poster-media section in \`localpulse drafts guide\`.
   extra1..2     Up to 2 additional media files (image or video).
 
 Options:
@@ -267,8 +270,9 @@ Iteration tip: run \`localpulse drafts lint event.json\` offline until
 the audit is clean before calling \`drafts create\`.
 
 Exit codes:
-  0  draft created OR draft reused (audit warnings are non-blocking)
-  1  schema validation failure or usage error
+  0  draft created OR draft reused (audit clean)
+  1  audit blocked (\`audit_blocking\` / \`poster_slop\`), schema
+     validation failure, or usage error
   2  authentication error (401/403)
   3  server error (5xx)
   4  pairing required (non-TTY, no credentials)
@@ -282,10 +286,13 @@ Examples:
   "drafts.edit": `Usage: localpulse drafts edit <draft_id> [options]
 
 View and update a draft's fields in place. Without --set, prints the
-current draft fields. With --set, applies a partial update.
+current draft fields (read-only — no audit). With --set, applies a
+partial update.
 
-The quality audit runs on the merged event_data and prints warnings,
-but never blocks (same warn-only policy as \`drafts create\`).
+The quality audit runs on the merged event_data and BLOCKS the edit
+on any finding (parity with \`drafts create\` / \`events publish\`).
+The PATCH is not committed when the audit fires — fix the rule's
+complaint and re-run.
 
 Arguments:
   draft_id                UUID of the draft to view or update.

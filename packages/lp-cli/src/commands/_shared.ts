@@ -43,13 +43,13 @@ export type CreateAndUploadResult = {
   eventData: EventDraftData;
   apiUrl: string;
   token: string;
-  /** Pre-upload audit findings (schema audit + venue check + URL liveness).
-   * On `publish` any finding blocks; on `drafts create` they warn only. */
+  /** Always empty on the success path — any audit finding blocks before
+   * the result is built. Kept on the result so the JSON envelope's
+   * `audit.findings` shape stays stable. */
   findings: AuditFinding[];
-  /** Non-blocking network-probe warnings (embed liveness couldn't
-   * complete, venue-check unreachable). Threaded out so `publish --json`
-   * can surface them as `check_warnings[]` instead of silently dropping
-   * them when stderr isn't being read. */
+  /** Network-probe warnings (embed liveness couldn't complete, venue-check
+   * unreachable). NOT audit findings — transient network issues surface
+   * here for visibility but never gate the operation. */
   checkWarnings: AuditFinding[];
   /** True when the backend's `(user, primary_poster_sha256)` partial unique
    * index dedup-collided and we reused an existing draft instead of
@@ -58,11 +58,9 @@ export type CreateAndUploadResult = {
    * are observably idempotent without the agent having to inspect a
    * progress event. */
   collided: boolean;
-  /** Non-blocking poster-content findings (size/dimension/aspect/
-   * placeholder/reuse). On `publish` poster findings always block, so
-   * this list is empty there; on `drafts create` callers fold these
-   * into the success envelope so `--json` callers see the same warnings
-   * the human path writes to stderr. */
+  /** Always empty on the success path — any poster finding blocks
+   * before the result is built. Kept on the result so the JSON
+   * envelope's `poster_findings` shape stays stable. */
   posterFindings: PosterAuditFinding[];
 };
 
@@ -80,38 +78,31 @@ export function buildAuditSummary(args: {
   };
 }
 
-function reportFindings(
+// Audit gate shared across `events publish`, `drafts create`,
+// `drafts edit --set`, and `drafts lint` — any finding blocks the
+// operation, no per-invocation override exists. Strict-flag parsing
+// rejects `--allow-warnings` / `--force` / `--dismiss-*` before the
+// audit even runs.
+export function reportAuditFindings(
   findings: AuditFinding[],
-  opts: { jsonOutput: boolean; blocks: boolean },
+  opts: { jsonOutput: boolean },
 ): "continue" | "block" {
   if (findings.length === 0) return "continue";
-  if (opts.blocks) {
-    const count = findings.length;
-    // Avoid the word "publish" in the message — `events publish
-    // --dry-run` reaches this branch without an in-flight publish, and
-    // the older "Audit blocked publish:" wording trips agents that
-    // branch on `code` and read the message as confirmation that a
-    // commit was attempted (Bugbot-flagged).
-    const envelope: FailureEnvelope = {
-      status: "failure",
-      code: "audit_blocking",
-      message: `Audit blocked: ${count} finding${count === 1 ? "" : "s"}. Publish is not available until they're resolved.`,
-      next_action: { action: "fix_audit" },
-      exit_code: EXIT.general,
-      audit_pass: false,
-      findings,
-    };
-    emitError(envelope, {
-      jsonOutput: opts.jsonOutput,
-      humanText: `${formatAuditFindings(findings)}Fix the finding(s) above to unblock publish. For music-specific gates (embeds, performers, entities) on non-music events, declare \`is_music_event: false\` in the event JSON instead.\n`,
-    });
-    return "block";
-  }
-  // Non-blocking warn (drafts create): warnings go to stderr only.
-  // Callers fold findings into their final stdout JSON so `--json | jq`
-  // stays a single valid document.
-  process.stderr.write(formatAuditFindings(findings));
-  return "continue";
+  const count = findings.length;
+  const envelope: FailureEnvelope = {
+    status: "failure",
+    code: "audit_blocking",
+    message: `Audit blocked: ${count} finding${count === 1 ? "" : "s"}. Resolve them and re-run.`,
+    next_action: { action: "fix_audit" },
+    exit_code: EXIT.general,
+    audit_pass: false,
+    findings,
+  };
+  emitError(envelope, {
+    jsonOutput: opts.jsonOutput,
+    humanText: `${formatAuditFindings(findings)}Fix the finding(s) above to proceed. For music-specific gates (embeds, performers, entities) on non-music events, declare \`is_music_event: false\` in the event JSON instead.\n`,
+  });
+  return "block";
 }
 
 export async function resolveMediaFiles(
@@ -141,34 +132,15 @@ function formatPosterFindings(findings: readonly PosterAuditFinding[]): string {
   return lines.length > 0 ? lines.join("\n") + "\n" : "";
 }
 
-/**
- * Wire poster-audit findings into the v2 failure envelope. `publish`
- * blocks (returns "block"); `drafts create` warns to stderr and stays
- * on the happy path.
- *
- * WP-05 removed the `--reuse-poster=<reason>` waiver, so every poster
- * finding (including session reuse) is treated uniformly: block on
- * `publish`, warn on `drafts create`. There is no per-invocation
- * dismissal channel.
- */
+// Wire poster-audit findings into the v2 failure envelope. Every
+// audit-running surface blocks on any poster finding — there is no
+// per-invocation dismissal channel.
 function reportPosterAudit(
   audit: PosterAuditResult,
-  opts: { jsonOutput: boolean; blocks: boolean },
+  opts: { jsonOutput: boolean },
 ): "continue" | "block" {
   const blocking = audit.findings;
   if (blocking.length === 0) return "continue";
-  if (!opts.blocks) {
-    // Non-blocking warn (drafts create) — surface findings on stderr
-    // for the human path. In `--json` mode the caller (`runDraftsCreate`)
-    // folds `posterFindings` from `CreateAndUploadResult` into the
-    // success envelope so machine readers don't lose the warning.
-    if (!opts.jsonOutput) {
-      process.stderr.write("Poster content warnings (non-blocking):\n");
-      process.stderr.write(formatPosterFindings(blocking));
-    }
-    return "continue";
-  }
-  // Blocking path: publish gets the v2 failure envelope.
   const dominantReason = audit.dominantReason ?? "too_small";
   const dominantFile = audit.dominantFile ?? blocking[0]!.file;
   const next_action: Record<string, unknown> = {
@@ -197,7 +169,14 @@ function reportPosterAudit(
 export async function runCreateAndUpload(
   parsed: ReturnType<typeof parseArgv>,
   env: ResolvedEnv,
-  opts: { commandName: "events publish" | "drafts create"; auditBlocks: boolean; draftStatus?: string },
+  opts: {
+    commandName: "events publish" | "drafts create";
+    /** Run the embed-URL liveness probe (oEmbed network call). `true` on
+     * `events publish` only — `drafts create` skips it so the iteration
+     * loop stays offline. */
+    runLivenessProbe: boolean;
+    draftStatus?: string;
+  },
 ): Promise<CreateAndUploadResult | null> {
   if (parsed.positionals.length < 2) {
     throw new Error(
@@ -264,27 +243,20 @@ export async function runCreateAndUpload(
     recentHashes,
     eventHash,
   });
-  const posterOutcome = reportPosterAudit(posterAudit, {
-    jsonOutput,
-    blocks: opts.auditBlocks,
-  });
+  const posterOutcome = reportPosterAudit(posterAudit, { jsonOutput });
   if (posterOutcome === "block") {
     return null;
   }
 
   if (dryRun) {
     const dryRunAudit = auditEventDraftData(eventData);
-    if (reportFindings(dryRunAudit.findings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
+    if (reportAuditFindings(dryRunAudit.findings, { jsonOutput }) === "block") {
       return null;
     }
+    // Both gates passed — every audit-running surface blocks uniformly,
+    // so the success envelope's `audit.pass`, `poster_findings`, and
+    // `publishable` are always clean here.
     const auditSummary = buildAuditSummary({ findings: dryRunAudit.findings });
-    // Poster findings on `drafts create` (auditBlocks=false) are
-    // non-blocking but `publish` would still reject them. Surface them
-    // in the dry-run envelope so `--json` callers see the same warning
-    // the human-mode stderr block writes, AND fold them into
-    // `publishable` so a too-small/placeholder poster never reports
-    // `publishable: true`.
-    const dryRunPosterFindings = opts.auditBlocks ? [] : posterAudit.findings;
     const summary = buildDryRunEnvelope("drafts.create", {
       valid: true,
       event_json: eventJsonPath,
@@ -294,8 +266,8 @@ export async function runCreateAndUpload(
       venue: eventData.venue_name,
       api_url: env.api_url,
       audit: auditSummary,
-      poster_findings: dryRunPosterFindings,
-      publishable: auditSummary.pass && dryRunPosterFindings.length === 0,
+      poster_findings: [],
+      publishable: true,
     });
     if (jsonOutput) {
       stdout.write(`${JSON.stringify(summary)}\n`);
@@ -314,11 +286,11 @@ export async function runCreateAndUpload(
   const audit = auditEventDraftData(eventData);
   // Venue check (Places API) and embed URL liveness (oEmbed probes)
   // are independent network-bound checks; run them concurrently so the
-  // publish hot path pays the slower of the two, not their sum.
-  // Liveness check is only meaningful before a commit, so we skip it
-  // for `drafts create` where the user is iterating. `findings` = real
-  // not_found results (should block); `warnings` = transient network
-  // failures (DNS/timeout) that we surface but never block on.
+  // publish hot path pays the slower of the two, not their sum. The
+  // liveness probe stays gated to `events publish` until WP-03 lifts
+  // it. `findings` = real 404s that block; `warnings` = transient
+  // DNS/timeout failures, surfaced as `check_warnings[]` but never
+  // gating.
   const [venueCheck, liveness] = await Promise.all([
     checkVenueWithPlaces(
       eventData.venue_name,
@@ -326,7 +298,7 @@ export async function runCreateAndUpload(
       apiUrl,
       token,
     ),
-    opts.auditBlocks
+    opts.runLivenessProbe
       ? auditEmbedUrlLiveness(eventData)
       : Promise.resolve({
           findings: [] as AuditFinding[],
@@ -346,14 +318,12 @@ export async function runCreateAndUpload(
     process.stderr.write("Check warnings (non-blocking):\n");
     process.stderr.write(formatAuditFindings(checkWarnings));
   }
-  if (reportFindings(allFindings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
+  if (reportAuditFindings(allFindings, { jsonOutput }) === "block") {
     return null;
   }
-  // `findings` on the return value is the full audit set; callers format
-  // it into the summary card + JSON output. On `publish` this only flows
-  // when `findings` is empty (any finding blocks); on `drafts create` it
-  // flows with the warnings attached.
-  const findings: AuditFinding[] = allFindings;
+  // The audit gate above is the last writer of `findings`; on the
+  // success path callers always observe an empty array.
+  const findings: AuditFinding[] = [];
 
   // The primary poster has already been read+hashed by the poster
   // audit; reuse its bytes for the backend's `(user, poster_sha256)`
@@ -482,8 +452,6 @@ export async function runCreateAndUpload(
     findings,
     checkWarnings,
     collided,
-    // Non-blocking-only: on `publish` (auditBlocks=true) poster findings
-    // would have already blocked above, so this list is empty there.
-    posterFindings: opts.auditBlocks ? [] : posterAudit.findings,
+    posterFindings: [],
   };
 }

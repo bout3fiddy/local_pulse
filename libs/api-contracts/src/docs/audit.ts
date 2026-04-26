@@ -47,7 +47,7 @@ export const AUDIT_CHECKS: AuditCheck[] = [
     section: "Poster media content",
     required: "real event poster image (≥20 KB, ≥600×600 px, aspect ≤4:1) or video (≥100 KB)",
     checks:
-      "Posters must clear a structural quality floor: image bytes ≥20 KB / video bytes ≥100 KB, shorter side ≥600 px, aspect ratio ≤4:1, sha256 not in the known-placeholder blocklist, and not reused as the primary poster on another event in the last 7 days. Publish hard-blocks; `drafts create` warns. Failures emit `code: \"poster_slop\"` with `next_action: { action: \"fix_poster\", reason, floor }`.",
+      "Posters must clear a structural quality floor: image bytes ≥20 KB / video bytes ≥100 KB, shorter side ≥600 px, aspect ratio ≤4:1, sha256 not in the known-placeholder blocklist, and not reused as the primary poster on another event in the last 7 days. Every audit-running surface (`events publish`, `drafts create`, `drafts edit --set`, `drafts lint --poster`) blocks on any poster finding. Failures emit `code: \"poster_slop\"` with `next_action: { action: \"fix_poster\", reason, floor }`.",
   },
   {
     section: "Contradictions",
@@ -65,7 +65,7 @@ export const AUDIT_CHECKS: AuditCheck[] = [
 ];
 
 export const AUDIT_DESCRIPTION =
-  "Before uploading, the CLI runs a quality audit. For `publish`, audit failures block (exit code 1) — there is no per-invocation override flag (no `--force`, no `--dismiss-*`, no `--reuse-poster`). For `drafts create`, findings print as warnings but never block. For `drafts lint`, findings exit non-zero so agents can dispatch on the exit code (linter convention). Each finding includes the field path, what's missing, and a concrete action to fix it.";
+  "Every CLI surface that runs the editorial audit blocks on any finding. `events publish`, `drafts create`, `drafts edit --set`, and `drafts lint` all exit non-zero with `code: \"audit_blocking\"` (or `code: \"poster_slop\"` for poster-content failures) when findings exist. There is no per-invocation override flag — no `--force`, no `--dismiss-*`, no `--allow-warnings`, no `--reuse-poster`. Each finding includes the field path, what's missing, and a concrete action to fix it. Read-only surfaces (`drafts list`, `drafts edit <id>` without `--set`, `drafts guide`) do not run the audit.";
 
 export const AUDIT_EXAMPLE = `  venue_city
     No venue city provided.

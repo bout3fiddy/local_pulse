@@ -184,7 +184,7 @@ export const DRAFTS_CREATE_COMMAND: Command = {
   parentId: "drafts",
   label: "Create draft",
   navLabel: "Create",
-  summary: "Create a draft without publishing (audit warns but never blocks)",
+  summary: "Create a draft without publishing (audit blocks on any finding)",
   usage: "localpulse drafts create <event.json> <poster.jpg> [extra1] [extra2]",
   args: [
     {
@@ -220,7 +220,7 @@ export const DRAFTS_CREATE_COMMAND: Command = {
     { command: "localpulse drafts create event.json poster.jpg --json" },
     { command: "localpulse drafts create event.json poster.jpg --quiet" },
   ],
-  auditBlocks: false,
+  auditBlocks: true,
   schemaRef: true,
   auditRef: true,
   mediaTypesRef: true,
@@ -243,7 +243,7 @@ export const DRAFTS_EDIT_COMMAND: Command = {
   parentId: "drafts",
   label: "Edit draft",
   navLabel: "Edit",
-  summary: "View and update a draft's fields in place (audit warns, never blocks)",
+  summary: "View and update a draft's fields in place (audit blocks on `--set` edits)",
   usage: "localpulse drafts edit <draft_id> [options]",
   args: [
     {

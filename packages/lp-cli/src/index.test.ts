@@ -289,6 +289,22 @@ describe("localpulse", () => {
     expect(stderr).not.toContain("--force");
   });
 
+  // WP-01: there is no `--allow-warnings` opt-out. Strict-flag parsing
+  // rejects the unknown flag before the audit runs.
+  it("drafts create --allow-warnings is rejected as unknown", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_INPUT);
+    const { exitCode, stderr } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--dry-run",
+      "--allow-warnings",
+    );
+    expect(exitCode).not.toBe(0);
+    expect(stderr).toMatch(/--allow-warnings/);
+  });
+
   // Regression: `--force` was removed in an earlier WP. Passing it must
   // fail the command with a message that names the declarative
   // replacement (`is_music_event: false`), NOT the removed
@@ -415,11 +431,11 @@ describe("localpulse", () => {
     ).toBe(true);
   });
 
-  // Regression: before the fix, non-blocking --json with audit findings
-  // emitted two JSON documents on stdout — a pre-run `{audit_pass,findings}`
-  // blob from `reportFindings`, then the final result — which broke any
-  // `jq .` consumer. Keep `drafts create --dry-run --json` a single doc.
-  it("drafts create --dry-run --json emits exactly one stdout JSON document even with audit findings", async () => {
+  // WP-01: drafts create blocks on any audit finding (parity with publish).
+  // The envelope is the single `audit_blocking` failure shape, and the
+  // human path puts the findings on stderr — `--json` keeps stdout to
+  // exactly one JSON doc so `jq .` consumers stay happy.
+  it("drafts create --dry-run --json emits exactly one audit_blocking envelope on findings", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
     const { exitCode, stdout, stderr } = runCli(
       "drafts",
@@ -429,23 +445,16 @@ describe("localpulse", () => {
       "--dry-run",
       "--json",
     );
-    expect(exitCode).toBe(0);
-    // Exactly one trailing-newline-terminated JSON doc on stdout.
+    expect(exitCode).toBe(1);
     expect(stdout.trimEnd().split("\n")).toHaveLength(1);
     const result = JSON.parse(stdout);
-    expect(result.dry_run).toBe(true);
-    expect(result.valid).toBe(true);
-    expect(result.audit).toBeDefined();
-    expect(result.audit.pass).toBe(false);
-    // MINIMAL_EVENT_PAYLOAD triggers multiple audit warnings; they must
-    // land inside the single result doc, not as a separate stdout blob.
-    expect(Array.isArray(result.audit.findings)).toBe(true);
-    expect(result.audit.findings.length).toBeGreaterThan(0);
-    // The audit envelope carries no `dismissals[]` array — music gates
-    // are governed by `is_music_event` on the draft, not by a flag.
-    expect(result.audit.dismissals).toBeUndefined();
-    // Human-readable warnings still surface on stderr for interactive use.
-    expect(stderr).toContain("Audit:");
+    expect(result.status).toBe("failure");
+    expect(result.code).toBe("audit_blocking");
+    expect(result.next_action).toEqual({ action: "fix_audit" });
+    expect(Array.isArray(result.findings)).toBe(true);
+    expect(result.findings.length).toBeGreaterThan(0);
+    // No --json human prose on stderr; the envelope is the contract.
+    expect(stderr).toBe("");
   });
 
   // ---------------------------------------------------------------------------
@@ -587,13 +596,15 @@ describe("localpulse", () => {
     expect(stdout).toContain("Dry run passed");
   });
 
-  it("drafts create dry-run does not block on audit failure", async () => {
+  // WP-01: drafts create blocks on any audit finding — same gate as
+  // events publish. The remedy is in the rule, not in a bypass flag.
+  it("drafts create dry-run blocks on audit findings", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
-    const { exitCode, stdout, stderr } = runCli("drafts", "create", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
-    // drafts create does NOT block on audit — just warns
-    expect(exitCode).toBe(0);
+    const { exitCode, stderr } = runCli("drafts", "create", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
+    expect(exitCode).toBe(1);
     expect(stderr).toContain("Audit:");
-    expect(stdout).toContain("Dry run passed");
+    expect(stderr).toContain("is_music_event");
+    expect(stderr).not.toContain("Dry run passed");
   });
 
   // ---------------------------------------------------------------------------
@@ -696,7 +707,9 @@ describe("localpulse", () => {
     expect(env.code).toBe("dry_run_valid");
   });
 
-  it("drafts create on a slop poster warns but does not block", async () => {
+  // WP-01: drafts create blocks on poster findings (parity with publish).
+  // The poster_slop envelope is the same shape both surfaces emit.
+  it("drafts create on a slop poster blocks with poster_slop", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stderr } = runCli(
       "drafts",
@@ -705,19 +718,15 @@ describe("localpulse", () => {
       "test-fixtures/posters/tiny-grayscale.jpg",
       "--dry-run",
     );
-    // Dry-run drafts create exits 0 even with poster warnings.
-    expect(exitCode).toBe(0);
-    expect(stderr).toContain("Poster content warnings");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Poster rejected");
     expect(stderr).toContain("file_size_floor");
   });
 
-  // Regression (Codex P2): `--dry-run --json` returned from the
-  // shared create-and-upload helper before `runDraftsCreate` could
-  // fold `posterFindings` into the success envelope, so a poster that
-  // would block at `publish` time silently emitted `publishable: true`
-  // in JSON mode. The dry-run envelope now carries `poster_findings`
-  // directly and gates `publishable` on them.
-  it("drafts create --dry-run --json surfaces poster findings and false publishable", async () => {
+  // WP-01: --dry-run --json on a slop poster emits the poster_slop
+  // failure envelope (same as events publish). `publishable: true` is
+  // unreachable because findings block before the success path.
+  it("drafts create --dry-run --json blocks on slop poster with poster_slop", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout, stderr } = runCli(
       "drafts",
@@ -727,13 +736,13 @@ describe("localpulse", () => {
       "--dry-run",
       "--json",
     );
-    expect(exitCode).toBe(0);
-    // `--json` keeps stderr quiet; the warning rides in the envelope.
+    expect(exitCode).toBe(1);
     expect(stderr).toBe("");
     const env = JSON.parse(stdout);
-    expect(env.code).toBe("dry_run_valid");
-    expect(env.publishable).toBe(false);
-    const vectors = (env.poster_findings as Array<{ vector: string }>).map(
+    expect(env.status).toBe("failure");
+    expect(env.code).toBe("poster_slop");
+    expect(env.next_action.action).toBe("fix_poster");
+    const vectors = (env.findings as Array<{ vector: string }>).map(
       (f) => f.vector,
     );
     expect(vectors).toContain("file_size_floor");

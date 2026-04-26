@@ -73,6 +73,7 @@ import {
 import { mapInputToWire } from "../lib/wire/event-input-to-wire";
 import {
   buildAuditSummary,
+  reportAuditFindings,
   runCreateAndUpload,
   type AuditSummary,
   type CreateAndUploadResult,
@@ -273,13 +274,12 @@ async function runDraftsList(parsed: ReturnType<typeof parseArgv>, env: Resolved
 }
 
 /**
- * Build the `drafts create --json` success envelope. Extracted so
- * `publishable` is testable in isolation: it MUST gate on both the
- * editorial-audit pass AND the poster-findings count, since `events
- * publish` blocks on poster findings even when `drafts create` only
- * warns. The dry-run envelope (in `_shared.runCreateAndUpload`) uses
- * the same gate; the success envelope must agree or agents that
- * branch on `publishable` get a stale signal between the two paths.
+ * Build the `drafts create --json` success envelope. Reaches this
+ * function only after the audit + poster gates have passed, so
+ * `audit.pass` and `posterFindings.length === 0` always hold and
+ * `publishable: true` is structurally guaranteed. Computing them
+ * defensively keeps the envelope shape stable and the predicate
+ * testable in isolation.
  */
 export function buildDraftsCreateSuccessEnvelope(args: {
   result: CreateAndUploadResult;
@@ -315,7 +315,7 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
 
   const result = await runCreateAndUpload(parsed, env, {
     commandName: "drafts create",
-    auditBlocks: false,
+    runLivenessProbe: false,
     draftStatus: "ready",
   });
   if (!result) return;
@@ -1066,22 +1066,33 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
       mergedEventData = validation.ok ? validation.data! : null;
     }
 
+    // Audit the merged event_data before the PATCH (or before
+    // reporting a dry-run). Any finding blocks both the dry-run preview
+    // and the real PATCH so an agent reading `--dry-run` sees the same
+    // gate they'd hit on commit. Pure top-level edits (no event_data
+    // overrides) skip the audit because there's no merged shape to check.
+    const auditFindings: AuditFinding[] = mergedEventData
+      ? auditEventDraftData(mergedEventData).findings
+      : [];
+    if (
+      reportAuditFindings(auditFindings, { jsonOutput }) === "block"
+    ) {
+      return;
+    }
+
     if (dryRun) {
       reportDryRunEdit({
         draftBefore,
         topLevel,
         eventDataOverrides,
         mergedEventData,
+        auditFindings,
         jsonOutput,
       });
       return;
     }
 
     const patched = await patchDraft(apiUrl, token, draftId, body);
-
-    const findings: AuditFinding[] = mergedEventData
-      ? auditEventDraftData(mergedEventData).findings
-      : [];
 
     const baseUrl = toFrontendBaseUrl(apiUrl);
     if (jsonOutput) {
@@ -1091,23 +1102,20 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
         draft_id: patched.id,
         draft: patched,
         edit_url: `${baseUrl}/publish/edit/${patched.id}`,
-        audit: buildEditAuditSummary(mergedEventData, findings),
+        audit: buildEditAuditSummary(mergedEventData, auditFindings),
       };
       if (mergedEventData) {
-        out.summary = buildSummaryCard(mergedEventData, findings);
+        out.summary = buildSummaryCard(mergedEventData, auditFindings);
       }
       stdout.write(`${JSON.stringify(out)}\n`);
       return;
     }
 
-    if (findings.length > 0) {
-      process.stderr.write(formatAuditFindings(findings));
-    }
     stdout.write(`Draft updated: ${patched.id}\n`);
     stdout.write(`Status: ${patched.status ?? "(unknown)"}\n`);
     stdout.write(`Edit:   ${baseUrl}/publish/edit/${patched.id}\n`);
     if (mergedEventData) {
-      stdout.write(formatSummaryCard(buildSummaryCard(mergedEventData, findings)));
+      stdout.write(formatSummaryCard(buildSummaryCard(mergedEventData, auditFindings)));
     }
   } catch (err) {
     if (err instanceof CliApiError && err.httpStatus === 404) {
@@ -1181,9 +1189,21 @@ function reportDryRunEdit(args: {
   topLevel: Partial<DraftInput>;
   eventDataOverrides: Partial<EventDraftData>;
   mergedEventData: EventDraftData | null;
+  // Pre-audited by the caller — always empty on the dry-run success
+  // path (any finding routes through `reportAuditFindings` before the
+  // dry-run envelope is built). Threaded in to keep the audit summary
+  // and `pass: true` derivation in one place.
+  auditFindings: AuditFinding[];
   jsonOutput: boolean;
 }): void {
-  const { draftBefore, topLevel, eventDataOverrides, mergedEventData, jsonOutput } = args;
+  const {
+    draftBefore,
+    topLevel,
+    eventDataOverrides,
+    mergedEventData,
+    auditFindings,
+    jsonOutput,
+  } = args;
   const currentTop = (draftBefore ?? {}) as unknown as Record<string, unknown>;
   const currentEventData =
     draftBefore?.event_data
@@ -1195,10 +1215,6 @@ function reportDryRunEdit(args: {
     eventDataOverrides as Record<string, unknown>,
   );
   const changes: FieldChange[] = [...topChanges, ...eventChanges];
-
-  const auditFindings: AuditFinding[] = mergedEventData
-    ? auditEventDraftData(mergedEventData).findings
-    : [];
 
   if (jsonOutput) {
     stdout.write(
@@ -1218,8 +1234,5 @@ function reportDryRunEdit(args: {
     stdout.write(
       `  ${marker} ${change.field}: ${formatDryRunValue(change.before)} -> ${formatDryRunValue(change.after)}\n`,
     );
-  }
-  if (auditFindings.length > 0) {
-    process.stderr.write(formatAuditFindings(auditFindings));
   }
 }

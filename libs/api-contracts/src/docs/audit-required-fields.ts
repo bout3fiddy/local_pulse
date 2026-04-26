@@ -1,6 +1,8 @@
 /**
  * Structured representation of the editorial audit the CLI runs before
- * `localpulse events publish` (blocking) and `localpulse drafts create` (warning).
+ * every audit-running surface (`events publish`, `drafts create`,
+ * `drafts edit --set`, `drafts lint`); the gate is uniform — any
+ * finding blocks.
  *
  * `AUDIT_CHECKS` in `./audit.ts` holds the human-readable prose (served at
  * `/.well-known/localpulse/audit-checks.json`). This module holds the
