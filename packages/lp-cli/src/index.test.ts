@@ -689,7 +689,12 @@ describe("localpulse", () => {
     expect(exitCode).toBe(1);
     const env = JSON.parse(stdout);
     expect(env.status).toBe("failure");
-    expect(env.code).toBe("audit_blocking");
+    // Regression (Bugbot medium): poster-only lint failures emit
+    // `code: "poster_slop"` (the same code `events publish` uses) so
+    // an agent dispatching on `status -> code -> next_action` reaches
+    // the same fix path through both surfaces. Editorial / liveness
+    // findings still flow through `audit_blocking`.
+    expect(env.code).toBe("poster_slop");
     const vectors = (env.poster_findings as Array<{ vector: string }>).map(
       (f) => f.vector,
     );

@@ -487,18 +487,18 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     // WP-05 / agent contract: `drafts lint` is a check command. When
     // findings exist it must emit `status: "failure"` and exit non-zero
     // so agents can dispatch on the exit code without parsing the JSON
-    // body. Mirrors eslint / prettier / mypy. Ordinary publish-flow
-    // findings still flow through the `audit_blocking` envelope; poster
-    // and read errors keep their own envelope codes.
+    // body. Mirrors eslint / prettier / mypy.
     //
-    // Steer `next_action` at the actual failure surface: schema/liveness
-    // findings → `fix_input` on the offending JSON field; otherwise a
-    // poster-only failure → `fix_poster` carrying the dominant reason +
-    // floor so agents touch the binary, not the JSON. Bugbot flagged the
-    // earlier `{ action: "fix_input", target_field: "poster" }` shape
-    // because it told agents the JSON was wrong when only the poster
-    // file was.
+    // `code` and `next_action` agree on the failure surface so an agent
+    // dispatching on `code` (without reading `next_action`) reaches the
+    // right fix. Editorial / liveness findings → `audit_blocking` +
+    // `fix_input`; poster-only findings → `poster_slop` + `fix_poster`
+    // (the same pair `_shared.reportPosterAudit` uses for `events
+    // publish`). Bugbot-flagged: emitting `audit_blocking` while
+    // `next_action` already pointed at `fix_poster` told agents to fix
+    // the JSON when only the poster file was actually wrong.
     const firstFinding = allFindings[0];
+    const isPosterOnly = !firstFinding && posterFindings.length > 0;
     const next_action: DraftsLintNextAction = firstFinding
       ? { action: "fix_input", target_field: firstFinding.field }
       : {
@@ -508,8 +508,10 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
         };
     const envelope: FailureEnvelope = {
       status: "failure",
-      code: "audit_blocking",
-      message: `Audit blocked lint: ${allFindings.length + posterFindings.length} finding${allFindings.length + posterFindings.length === 1 ? "" : "s"}.`,
+      code: isPosterOnly ? "poster_slop" : "audit_blocking",
+      message: isPosterOnly
+        ? `Lint blocked on poster: ${posterFindings.length} finding${posterFindings.length === 1 ? "" : "s"}.`
+        : `Lint blocked: ${allFindings.length + posterFindings.length} finding${allFindings.length + posterFindings.length === 1 ? "" : "s"}.`,
       next_action,
       exit_code: EXIT.general,
       file: path,
