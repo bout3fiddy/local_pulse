@@ -13,6 +13,7 @@ import {
   auditEventDraftData,
   auditPosterContent,
   checkVenueWithPlaces,
+  computeEventHash,
   formatAuditFindings,
   readRecentPosterHashes,
   recordPostAuditSession,
@@ -234,9 +235,17 @@ export async function runCreateAndUpload(
   // floor, aspect ratio, intra-session reuse). `publish` blocks; `drafts
   // create` warns. The session-reuse vector reads the persistent
   // recent-hash log; failure to read it falls through to "no recent
-  // hashes" so the publish path never wedges on log IO.
+  // hashes" so the publish path never wedges on log IO. `eventHash` ties
+  // the prior log entry to the event it was published against so a retry
+  // of the same `event.json` + poster is not blocked here — the backend's
+  // `(user_email, primary_poster_sha256)` collision-reuse path handles
+  // retry idempotency.
+  const eventHash = computeEventHash(eventData);
   const recentHashes = await readRecentPosterHashes();
-  const posterAudit = await auditPosterContent(resolved, { recentHashes });
+  const posterAudit = await auditPosterContent(resolved, {
+    recentHashes,
+    eventHash,
+  });
   const posterOutcome = reportPosterAudit(posterAudit, {
     jsonOutput,
     blocks: opts.auditBlocks,
@@ -443,8 +452,9 @@ export async function runCreateAndUpload(
   // Record the primary poster's hash to the persistent session log so a
   // later invocation can detect reuse. Best-effort — the helper swallows
   // IO errors; we don't want a state-dir hiccup to fail a successful
-  // publish.
-  await recordPostAuditSession(resolved);
+  // publish. `eventHash` is stored alongside so a retry against the same
+  // event.json is recognised as a retry, not a fresh reuse.
+  await recordPostAuditSession(resolved, eventHash);
 
   return {
     draftId: draft.id,

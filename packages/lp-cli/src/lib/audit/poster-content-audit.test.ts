@@ -19,6 +19,7 @@ import { MEDIA_POLICY } from "@localpulse/api-contracts";
 
 import {
   auditPosterContent,
+  computeEventHash,
   readImageDimensions,
   resolvePosterFile,
   type ResolvedPosterFile,
@@ -140,6 +141,70 @@ describe("auditPosterContent — pure vectors", () => {
       recentHashes: [{ hash: resolved.sha256Hex, timestamp: Date.now(), path: "prior.jpg" }],
     });
     expect(result.findings.some((f) => f.vector === "session_reuse")).toBe(false);
+  });
+
+  // Regression for PR #139 follow-up (Bugbot, Medium severity): a retry
+  // of `events publish` against the same event.json + poster must NOT
+  // be blocked by session_reuse, because the backend's
+  // `(user_email, primary_poster_sha256)` collision-reuse path is the
+  // source of truth for retry idempotency. A spam pattern (same poster
+  // on a different event) still fires.
+  test("vector 5 skips session_reuse when prior eventHash matches (retry idempotency)", async () => {
+    const resolved = await resolvePosterFile(GOOD_POSTER, true);
+    const eventHash = "a".repeat(64);
+    const result = await auditPosterContent([resolved], {
+      recentHashes: [
+        {
+          hash: resolved.sha256Hex,
+          timestamp: Date.now(),
+          path: "prior.jpg",
+          eventHash,
+        },
+      ],
+      eventHash,
+    });
+    expect(result.findings.some((f) => f.vector === "session_reuse")).toBe(false);
+  });
+
+  test("vector 5 still fires when prior eventHash differs (spam reuse)", async () => {
+    const resolved = await resolvePosterFile(GOOD_POSTER, true);
+    const result = await auditPosterContent([resolved], {
+      recentHashes: [
+        {
+          hash: resolved.sha256Hex,
+          timestamp: Date.now(),
+          path: "prior.jpg",
+          eventHash: "a".repeat(64),
+        },
+      ],
+      eventHash: "b".repeat(64),
+    });
+    expect(result.findings.some((f) => f.vector === "session_reuse")).toBe(true);
+  });
+
+  test("vector 5 fires for legacy log entries that pre-date eventHash", async () => {
+    const resolved = await resolvePosterFile(GOOD_POSTER, true);
+    const result = await auditPosterContent([resolved], {
+      recentHashes: [
+        { hash: resolved.sha256Hex, timestamp: Date.now(), path: "prior.jpg" },
+      ],
+      eventHash: "a".repeat(64),
+    });
+    expect(result.findings.some((f) => f.vector === "session_reuse")).toBe(true);
+  });
+});
+
+describe("computeEventHash", () => {
+  test("is stable regardless of object key order", () => {
+    const a = computeEventHash({ title: "T", venue: { name: "V", city: "C" } });
+    const b = computeEventHash({ venue: { city: "C", name: "V" }, title: "T" });
+    expect(a).toBe(b);
+  });
+
+  test("changes when content changes", () => {
+    const a = computeEventHash({ title: "T1" });
+    const b = computeEventHash({ title: "T2" });
+    expect(a).not.toBe(b);
   });
 });
 

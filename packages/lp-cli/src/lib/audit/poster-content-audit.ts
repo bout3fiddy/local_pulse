@@ -114,6 +114,13 @@ export interface PosterAuditOptions {
   /** Whether to record each primary poster's hash to the persistent
    *  session log on success. Defaults to true; tests can disable. */
   readonly recordSession?: boolean;
+  /** sha256 of the canonicalised event data for the current invocation.
+   *  When supplied, vector 5 (`session_reuse`) treats a prior log entry
+   *  with the same `eventHash` as a retry of the same event and does
+   *  not block — preserving the documented `events publish` retry
+   *  idempotency contract. A different `eventHash` (the spam pattern)
+   *  still blocks. Old log entries without `eventHash` block as before. */
+  readonly eventHash?: string;
 }
 
 /** Vector ordering used to pick the dominant `next_action.reason` when
@@ -382,10 +389,22 @@ function vectorAspectRatio(
 function vectorSessionReuse(
   file: ResolvedPosterFile,
   recent: readonly RecentHashEntry[],
+  currentEventHash: string | undefined,
 ): PosterAuditFinding | null {
   if (!file.isPrimary) return null;
   const prior = recent.find((entry) => entry.hash === file.sha256Hex);
   if (!prior) return null;
+  // PR #139 follow-up: a retry of `events publish` against the same
+  // `event.json` + poster should not be blocked here; the backend's
+  // `(user_email, primary_poster_sha256)` collision-reuse path is the
+  // source of truth for retry idempotency. When the prior log entry was
+  // recorded against the same canonical event payload, treat this as a
+  // retry and skip the block. Spam reuse (same poster, different event)
+  // still fires because `eventHash` differs, and pre-`eventHash` log
+  // rows fall through to block as before.
+  if (currentEventHash && prior.eventHash && prior.eventHash === currentEventHash) {
+    return null;
+  }
   // WP-05: there is no per-invocation override. The earlier
   // `--reuse-poster=<reason ≥20 chars>` waiver was removed because a
   // text reason is gameable. Recurring residencies must use unique
@@ -429,7 +448,7 @@ export async function auditPosterContent(
       const aspectFinding = vectorAspectRatio(file, dims);
       if (aspectFinding) findings.push(aspectFinding);
     }
-    const reuseFinding = vectorSessionReuse(file, recent);
+    const reuseFinding = vectorSessionReuse(file, recent, options.eventHash);
     if (reuseFinding) findings.push(reuseFinding);
   }
   const dominant = pickDominant(findings);
@@ -488,11 +507,45 @@ function formatBytes(n: number): string {
  * persistent session log so subsequent invocations can detect reuse.
  * Extras are not recorded — only the primary poster carries the
  * editorial signature of "this is the event's image".
+ *
+ * `eventHash` is the canonicalised event-data fingerprint for the
+ * current invocation. Storing it lets a later run distinguish a legit
+ * retry of the same event (skip session_reuse) from a spam pattern
+ * (different event, same poster — still blocked).
  */
 export async function recordPostAuditSession(
   files: readonly ResolvedPosterFile[],
+  eventHash?: string,
 ): Promise<void> {
   const primary = files.find((f) => f.isPrimary);
   if (!primary) return;
-  await recordPosterHashUsage(primary.sha256Hex, primary.path);
+  await recordPosterHashUsage(primary.sha256Hex, primary.path, eventHash);
+}
+
+/**
+ * Deterministic sha256 fingerprint of an event-data payload. Used to
+ * tie a recorded primary-poster hash to the specific event it was
+ * published against, so the session-reuse vector can let retries
+ * through while still blocking spam reuse on a different event.
+ *
+ * Object keys are sorted recursively so two semantically equal payloads
+ * always hash the same regardless of property order.
+ */
+export function computeEventHash(eventData: unknown): string {
+  return createHash("sha256").update(canonicalJsonStringify(eventData)).digest("hex");
+}
+
+function canonicalJsonStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((v) => canonicalJsonStringify(v)).join(",")}]`;
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  const parts = keys.map(
+    (k) => `${JSON.stringify(k)}:${canonicalJsonStringify(obj[k])}`,
+  );
+  return `{${parts.join(",")}}`;
 }

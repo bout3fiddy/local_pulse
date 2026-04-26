@@ -286,8 +286,19 @@ function Landing() {
     user,
   });
 
+  // Past tab is backed by a separate `/api/events/past` resource, so the
+  // baseline upcoming feed's loading/error signals don't describe what
+  // the user is currently looking at when this tab is active. Thread the
+  // past resource's state into the same memos the grid + empty-state +
+  // error UI already key off, so a slow `/api/events/past` shows the
+  // skeleton (not a false "no events") and a failed fetch surfaces as an
+  // error (not silently as empty).
+  const isPastTabActive = createMemo(
+    () => activeTab() === PAST_EVENTS_TAB && !search.searchActive(),
+  );
+
   const baselineErrorMessage = createMemo(() => {
-    const currentError = error();
+    const currentError = isPastTabActive() ? pastResource.error() : error();
     if (currentError instanceof Error) return currentError.message;
     if (typeof currentError === 'string') return currentError;
     return null;
@@ -319,15 +330,24 @@ function Landing() {
     });
   });
 
+  // Unified loading signal for the active tab — used by `gridLoading`
+  // and by `useLandingEmptyState` so an in-flight `/api/events/past`
+  // fetch suppresses the empty state instead of flashing "no events"
+  // before its rows arrive.
+  const baselineIsLoading = createMemo(() => {
+    if (isPastTabActive()) return pastResource.isLoading();
+    return isLoading();
+  });
+
   const gridLoading = createMemo(() => {
-    if (!search.searchActive()) return isLoading();
-    return search.searchLoading();
+    if (search.searchActive()) return search.searchLoading();
+    return baselineIsLoading();
   });
 
   const { showEmptyState } = useLandingEmptyState({
     search,
     visibleEvents,
-    isLoading,
+    isLoading: baselineIsLoading,
     baselineErrorMessage,
   });
 

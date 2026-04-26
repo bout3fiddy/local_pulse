@@ -92,4 +92,26 @@ describe("recent-poster-hash log", () => {
     const raw = await readFile(nested, "utf8");
     expect(raw).toContain("c".repeat(64));
   });
+
+  // Regression for PR #139 follow-up (Bugbot, Medium severity): the
+  // session-reuse vector relies on `eventHash` to recognise retries of
+  // the same event vs spam reuse on a different event. The log must
+  // round-trip the field unchanged.
+  test("records and reads back an eventHash when supplied", async () => {
+    await recordPosterHashUsage("d".repeat(64), "y.jpg", "abc123");
+    const out = await readRecentPosterHashes();
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({
+      hash: "d".repeat(64),
+      path: "y.jpg",
+      eventHash: "abc123",
+    });
+  });
+
+  test("eventHash is omitted when not supplied (backwards compatible)", async () => {
+    await recordPosterHashUsage("e".repeat(64), "z.jpg");
+    const out = await readRecentPosterHashes();
+    expect(out).toHaveLength(1);
+    expect(out[0]!.eventHash).toBeUndefined();
+  });
 });

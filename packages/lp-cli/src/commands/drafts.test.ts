@@ -203,11 +203,17 @@ describe("classifyDeleteError", () => {
   // could not distinguish 401 expired-auth from 429 throttle from
   // generic 4xx — so a self-healing dispatch table never reached
   // `fix_auth` / `retry`. `code` and `next_action` must agree.
-  it("maps 401 to auth_required + fix_auth + EXIT.auth", () => {
+  it("maps 401 to auth_token_invalid + fix_auth + EXIT.auth", () => {
     const { code, exitCode, next_action } = classifyDeleteError(
       new CliApiError("unauthorized", { httpStatus: 401 }),
     );
-    expect(code).toBe("auth_required");
+    // Regression (Codex P2): the shared taxonomy reserves
+    // `auth_required` for "no token" and uses `auth_token_invalid` for
+    // "token present but rejected mid-operation". 401/403 reach this
+    // classifier only after `ensureAuthenticatedToken` succeeded, so
+    // the token was rejected — `auth_token_invalid` is the right code,
+    // matching `classifyByHttpStatus` and `runAuthStatus`.
+    expect(code).toBe("auth_token_invalid");
     expect(next_action.action).toBe("fix_auth");
     // Regression (Codex P2): wrapping shell scripts dispatch on the
     // exit code without parsing JSON; auth failures must use the
@@ -222,11 +228,11 @@ describe("classifyDeleteError", () => {
     );
   });
 
-  it("maps 403 to auth_required + fix_auth + EXIT.auth", () => {
+  it("maps 403 to auth_token_invalid + fix_auth + EXIT.auth", () => {
     const { code, exitCode, next_action } = classifyDeleteError(
       new CliApiError("forbidden", { httpStatus: 403 }),
     );
-    expect(code).toBe("auth_required");
+    expect(code).toBe("auth_token_invalid");
     expect(next_action.action).toBe("fix_auth");
     expect(exitCode).toBe(2);
     expect((next_action as { command?: string }).command).toBe(

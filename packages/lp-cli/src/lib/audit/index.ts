@@ -30,6 +30,7 @@ export type {
 } from "./poster-content-audit";
 export {
   auditPosterContent,
+  computeEventHash,
   readImageDimensions,
   recordPostAuditSession,
   resolvePosterFile,

@@ -20,6 +20,11 @@ export interface RecentHashEntry {
   readonly hash: string;
   readonly timestamp: number;
   readonly path?: string;
+  /** sha256 of the canonicalised event data this poster was last published
+   *  with. Lets the audit distinguish a legit retry of the same event from
+   *  a spam reuse of the same poster on a different event. Optional so old
+   *  log lines (written before this field existed) still parse. */
+  readonly eventHash?: string;
 }
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -66,6 +71,8 @@ export async function readRecentPosterHashes(): Promise<RecentHashEntry[]> {
           hash: parsed.hash.toLowerCase(),
           timestamp: parsed.timestamp,
           path: typeof parsed.path === "string" ? parsed.path : undefined,
+          eventHash:
+            typeof parsed.eventHash === "string" ? parsed.eventHash : undefined,
         });
       }
     } catch {
@@ -86,11 +93,13 @@ export async function readRecentPosterHashes(): Promise<RecentHashEntry[]> {
 export async function recordPosterHashUsage(
   hash: string,
   path: string,
+  eventHash?: string,
 ): Promise<void> {
   const entry: RecentHashEntry = {
     hash: hash.toLowerCase(),
     timestamp: Date.now(),
     path,
+    ...(eventHash ? { eventHash } : {}),
   };
   const dest = logPath();
   try {

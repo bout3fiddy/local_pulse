@@ -906,15 +906,15 @@ export function classifyDeleteError(err: CliApiError): {
   if (status === 401 || status === 403) {
     // 401/403 reaches us only after `ensureAuthenticatedToken` ran, so
     // a token was present and the server rejected it (expired /
-    // revoked). Use `EXIT.auth` so a wrapping shell-script can dispatch
-    // on the auth-failure code without parsing JSON, and reuse
-    // `authLoginNextAction()` so `next_action.command` is identical to
-    // the auth-handshake envelopes elsewhere (`auth status`,
-    // `events publish`); the redundant-signal contract requires the
-    // same recovery command no matter which surface emitted the
-    // failure (Bugbot-flagged).
+    // revoked). The shared taxonomy reserves `auth_required` for the
+    // "no token" case and uses `auth_token_invalid` for "token present
+    // but rejected mid-operation" — match that so an agent dispatching
+    // on `code` reaches the same recovery branch regardless of which
+    // command surfaced the failure. Reuse `authLoginNextAction()` so
+    // `next_action.command` stays identical across `auth status`,
+    // `events publish`, and `drafts delete`.
     return {
-      code: "auth_required",
+      code: "auth_token_invalid",
       exitCode: EXIT.auth,
       next_action: authLoginNextAction() as DraftsDeleteNextAction,
     };

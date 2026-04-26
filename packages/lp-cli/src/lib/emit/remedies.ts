@@ -168,13 +168,13 @@ const REMEDIES: Readonly<Record<BackendErrorCode, Remedy>> = {
     failureCode: "not_found",
     exitCode: EXIT.not_found,
     nextAction: () =>
-      askHuman("id_unknown", { diagnostic_command: "localpulse search" }),
+      askHuman("id_unknown", { diagnostic_command: "localpulse events search" }),
   },
   event_not_found: {
     failureCode: "not_found",
     exitCode: EXIT.not_found,
     nextAction: () =>
-      askHuman("id_unknown", { diagnostic_command: "localpulse search" }),
+      askHuman("id_unknown", { diagnostic_command: "localpulse events search" }),
   },
   media_not_found: {
     failureCode: "not_found",

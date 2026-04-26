@@ -118,10 +118,18 @@ vi.mock('@/components/OnboardingModal', () => ({
 vi.mock('./LandingEventsSection', () => ({
   default: (props: {
     events: EventSummary[];
+    gridLoading?: boolean;
+    baselineErrorMessage?: string | null;
+    showEmptyState?: boolean;
     onCalendarClick?: (event: EventSummary) => void;
     onInfiniteScrollChange?: (enabled: boolean) => void;
   }) => (
-    <section data-testid="landing-events-section">
+    <section
+      data-testid="landing-events-section"
+      data-grid-loading={props.gridLoading ? 'true' : 'false'}
+      data-baseline-error={props.baselineErrorMessage ?? ''}
+      data-empty-state={props.showEmptyState ? 'true' : 'false'}
+    >
       <button
         type="button"
         data-testid="open-calendar-modal"
@@ -388,6 +396,53 @@ describe('Landing', () => {
     expect(screen.queryByText('Upcoming Event')).not.toBeInTheDocument();
     expect(screen.queryByText('Undated Event')).not.toBeInTheDocument();
     expect(mockFetchPastEvents).toHaveBeenCalled();
+  });
+
+  // Regression for PR #139 follow-up (Codex P2): the Past tab is backed
+  // by a separate /api/events/past resource, so its loading + error
+  // state must drive `gridLoading` and `baselineErrorMessage` while the
+  // tab is active. Previously these were sourced exclusively from the
+  // upcoming feed, so a slow Past fetch rendered as "no events" and a
+  // failed Past fetch surfaced as empty rather than as an error.
+  it('reports gridLoading while /api/events/past is in flight on the Past tab', async () => {
+    const upcomingResponse: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('2', 'Upcoming Event', '2030-01-20'),
+    ]);
+    mockFetchEvents.mockResolvedValue(upcomingResponse);
+    let resolvePast: ((value: EventsResponse) => void) | undefined;
+    mockFetchPastEvents.mockImplementation(
+      () =>
+        new Promise<EventsResponse>((resolve) => {
+          resolvePast = resolve;
+        }),
+    );
+
+    renderLandingView(() => <Landing />);
+    expect(await screen.findByText('Upcoming Event')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('landing-events-section').getAttribute('data-grid-loading'),
+      ).toBe('false');
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /past events/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('landing-events-section').getAttribute('data-grid-loading'),
+      ).toBe('true');
+    });
+    // Empty-state must stay suppressed while the fetch is in flight.
+    expect(
+      screen.getByTestId('landing-events-section').getAttribute('data-empty-state'),
+    ).toBe('false');
+
+    resolvePast?.(buildLandingEventsResponse([buildLandingEvent('1', 'Past Event', '2020-01-10')]));
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('landing-events-section').getAttribute('data-grid-loading'),
+      ).toBe('false');
+    });
   });
 
   it('marks the footer sticky after infinite scroll is enabled', async () => {
