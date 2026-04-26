@@ -1,9 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import {
-  diceCoefficient,
   findMissingEntityCoverage,
-  NAME_PARITY_DICE_THRESHOLD,
   normalizePerformerName,
 } from "./name-similarity";
 
@@ -17,62 +15,28 @@ describe("normalizePerformerName", () => {
     expect(normalizePerformerName("Toumani Diabaté")).toBe("toumani diabate");
   });
 
-  it("strips stage-name prefixes", () => {
-    expect(normalizePerformerName("DJ Aizy")).toBe("aizy");
-    expect(normalizePerformerName("MC Foo")).toBe("foo");
-    expect(normalizePerformerName("feat. Mary J")).toBe("mary j");
-    expect(normalizePerformerName("ft. Sam")).toBe("sam");
-  });
-
-  it("only strips a leading prefix, not embedded matches", () => {
-    expect(normalizePerformerName("Lonely DJ Trio")).toBe("lonely dj trio");
-  });
-
   it("replaces & / + with 'and' and collapses whitespace", () => {
     expect(normalizePerformerName("Simon & Garfunkel")).toBe("simon and garfunkel");
     expect(normalizePerformerName("Foo  +  Bar")).toBe("foo and bar");
   });
 
+  it("does not strip stage-name prefixes (no scene-specific vocabulary)", () => {
+    // Regression: prior implementation stripped a hardcoded list of
+    // English/electronic-music/hip-hop prefixes (`DJ `, `MC `,
+    // `feat. `, `ft. `, `live: `). That list privileged certain scenes
+    // and languages over others, which AGENTS.md forbids
+    // (entity vocabulary is strictly free-form). The normalizer must
+    // now leave these tokens intact.
+    expect(normalizePerformerName("DJ Aizy")).toBe("dj aizy");
+    expect(normalizePerformerName("MC Foo")).toBe("mc foo");
+    expect(normalizePerformerName("feat. Mary J")).toBe("feat. mary j");
+    expect(normalizePerformerName("ft. Sam")).toBe("ft. sam");
+    expect(normalizePerformerName("Live: Hold Steady")).toBe("live: hold steady");
+  });
+
   it("returns empty string for blank input", () => {
     expect(normalizePerformerName("")).toBe("");
     expect(normalizePerformerName("   ")).toBe("");
-  });
-});
-
-describe("diceCoefficient", () => {
-  it("returns 1.0 for identical non-empty strings", () => {
-    expect(diceCoefficient("aizy", "aizy")).toBe(1);
-  });
-
-  it("returns 0.0 for empty inputs", () => {
-    expect(diceCoefficient("", "aizy")).toBe(0);
-    expect(diceCoefficient("aizy", "")).toBe(0);
-  });
-
-  it("scores a single-character typo well above the threshold", () => {
-    expect(diceCoefficient("aizy", "aizyy")).toBeGreaterThanOrEqual(
-      NAME_PARITY_DICE_THRESHOLD,
-    );
-  });
-
-  it("scores unrelated short names below the threshold", () => {
-    expect(diceCoefficient("aizy", "kingsday")).toBeLessThan(
-      NAME_PARITY_DICE_THRESHOLD,
-    );
-  });
-
-  it("scores partial-prefix overlap below 1.0", () => {
-    const score = diceCoefficient("alkerdeel", "alker");
-    expect(score).toBeLessThan(1);
-    expect(score).toBeGreaterThan(0);
-  });
-
-  it("returns 1.0 when both inputs are the same single character (Dutch hip-hop artist Q)", () => {
-    expect(diceCoefficient("q", "q")).toBe(1);
-  });
-
-  it("returns 0.0 when one side is a single character and the other is longer", () => {
-    expect(diceCoefficient("q", "queen")).toBe(0);
   });
 });
 
@@ -85,18 +49,26 @@ describe("findMissingEntityCoverage", () => {
     expect(missing).toEqual([]);
   });
 
-  it("returns empty when entities differ only by stage-name prefix", () => {
+  it("matches across case and surrounding whitespace", () => {
     const missing = findMissingEntityCoverage(
-      ["DJ Aizy", "MC Foo"],
-      ["Aizy", "Foo"],
+      ["  Sona Jobarteh  "],
+      ["sona jobarteh"],
     );
     expect(missing).toEqual([]);
   });
 
-  it("returns empty when entities differ only by accent folding", () => {
+  it("matches across accent folding", () => {
     const missing = findMissingEntityCoverage(
       ["Toumani Diabaté"],
       ["Toumani Diabate"],
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it("matches across `&` / `+` ↔ `and`", () => {
+    const missing = findMissingEntityCoverage(
+      ["Simon & Garfunkel", "Foo + Bar"],
+      ["simon and garfunkel", "Foo and Bar"],
     );
     expect(missing).toEqual([]);
   });
@@ -109,17 +81,41 @@ describe("findMissingEntityCoverage", () => {
     expect(missing).toEqual(["Aizy", "Fabel", "Nina Sanetti"]);
   });
 
-  it("flags performers without a fuzzy match", () => {
+  it("flags performers with no exact match (no scene vocabulary)", () => {
+    // Regression: the prior fuzzy implementation stripped `DJ ` /
+    // `MC ` / `feat. ` / `ft. ` / `live: ` so e.g. "DJ Aizy" matched
+    // an entity named "Aizy". That hardcoded vocabulary privileged
+    // English/electronic-music/hip-hop conventions and is removed.
+    // The audit now enforces mirroring: if the performer is "DJ Aizy"
+    // the entity name must also be "DJ Aizy" (modulo case + accents +
+    // `&`/`+` ↔ `and`).
     const missing = findMissingEntityCoverage(
-      ["DJ Aizy", "Nina Sanetti"],
-      [{ name: "Unrelated" }].map((e) => e.name),
+      ["DJ Aizy", "MC Foo", "feat. Mary J", "ft. Sam", "Live: Hold Steady"],
+      ["Aizy", "Foo", "Mary J", "Sam", "Hold Steady"],
     );
-    expect(missing).toEqual(["DJ Aizy", "Nina Sanetti"]);
+    expect(missing).toEqual([
+      "DJ Aizy",
+      "MC Foo",
+      "feat. Mary J",
+      "ft. Sam",
+      "Live: Hold Steady",
+    ]);
   });
 
-  it("accepts a typo within the Dice threshold", () => {
+  it("flags performers with a typo (no fuzzy tolerance)", () => {
+    // Regression: prior implementation accepted Dice's coefficient
+    // ≥ 0.6 so `"Aizy"` ↔ `"Aizyy"` matched. The audit now requires
+    // exact equality after normalize.
     const missing = findMissingEntityCoverage(["Aizy"], ["Aizyy"]);
-    expect(missing).toEqual([]);
+    expect(missing).toEqual(["Aizy"]);
+  });
+
+  it("flags performers with no related entity", () => {
+    const missing = findMissingEntityCoverage(
+      ["Aizy", "Nina Sanetti"],
+      ["Unrelated"],
+    );
+    expect(missing).toEqual(["Aizy", "Nina Sanetti"]);
   });
 
   it("ignores blank/whitespace-only performers", () => {

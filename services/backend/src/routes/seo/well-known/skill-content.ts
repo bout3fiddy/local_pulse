@@ -369,7 +369,7 @@ ${auditLines}
 Limits worth knowing without re-fetching the schema:
 
 - \`title\` ≤ ${MAX_TITLE_LENGTH} chars; \`venue_name\` ≤ ${MAX_VENUE_NAME_LENGTH} chars.
-- \`description\` ≤ ${MAX_DESCRIPTION_LENGTH} chars; up to ${MAX_DESCRIPTION_PARAGRAPH_COUNT} \`description_paragraphs\`.
+- \`description\` is a nested block: \`{intro, lineup_focus, experience_focus}\` — each slot a single string with sentence-count windows enforced via \`Intl.Segmenter\` (intro 1–2 sentences, body slots ≤4 sentences). The combined slot text totals ≤${MAX_DESCRIPTION_LENGTH} chars after the CLI flattens it (limit shared with the legacy ${MAX_DESCRIPTION_PARAGRAPH_COUNT}-paragraph wire shape). See \`localpulse drafts guide --section description\`.
 - \`event_datetime_ranges\` — up to ${MAX_DATETIME_RANGES} entries, each
   \`{start, stop?}\` with ISO 8601 with explicit offset; \`Z\` and naive
   rejected (e.g. \`2026-05-21T20:00:00+02:00\`; \`stop ≥ start\`).
