@@ -1406,9 +1406,16 @@
     animation: modal-overlay-in 0.15s ease;
   }
 
+  /* iOS Safari pins `position: fixed` to the *layout* viewport (chrome-collapsed
+     size), so flex-end on a fixed inset:0 container would land behind the URL
+     bar. `height: 100dvh` clamps the box to the visible viewport so the sheet
+     rests against the bottom the user can actually see. Mirror this in
+     _modal-shell.css `.modal-container:has(.modal-content--sheet)` to keep the
+     two sheet stacks in lock-step. */
   .entity-sheet-container {
     position: fixed;
     inset: 0;
+    height: 100dvh;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1419,7 +1426,7 @@
     pointer-events: auto;
     background: var(--color-bg-secondary);
     width: 420px;
-    max-height: 85vh;
+    max-height: 85dvh;
     overflow-y: auto;
     border-radius: var(--radius-lg);
     box-shadow: 0 16px 48px var(--color-ink-a16);
@@ -1579,7 +1586,8 @@
     }
     .entity-sheet {
       width: 100%;
-      max-height: 90vh;
+      max-height: 90dvh;
+      padding-bottom: env(safe-area-inset-bottom);
       border-radius: var(--radius-lg) var(--radius-lg) 0 0;
       animation: modal-sheet-in 0.2s ease;
     }

@@ -64,7 +64,7 @@
   .modal-content {
     position: relative;
     width: 100%;
-    max-height: 90vh;
+    max-height: 90dvh;
     border-radius: var(--radius-lg);
     box-shadow: var(--modal-shadow), var(--skeuo-modal-bevel);
   }
@@ -125,15 +125,29 @@
   }
 
   @media (max-width: 767px) {
+    /* iOS Safari pins `position: fixed` to the *layout* viewport (chrome-collapsed
+       size), so flex-end on a fixed inset:0 container would land behind the URL
+       bar. `height: 100dvh` clamps the box to the visible viewport so the sheet
+       rests against the bottom the user can actually see. Mirror this in
+       _event-page.css `.entity-sheet-container` to keep the two sheet stacks
+       in lock-step. */
     .modal-container:has(.modal-content--sheet) {
       align-items: flex-end;
       padding: 0;
+      height: 100dvh;
     }
 
     /* Fallback for browsers without :has() (Firefox < 121):
-       If the container holds a sheet, it needs bottom-alignment.
-       Without :has(), target the sheet child directly with margin-top: auto. */
+       Without :has(), we can't scope `height: 100dvh` to sheet-bearing
+       containers only — applying it to every .modal-container is intentional
+       and benign: centered modals (align-items: center) render identically,
+       and fullscreen-expansion picks up the same iOS-style visible-viewport
+       clamp as a free side benefit. The sheet itself uses margin-top: auto
+       to bottom-align without :has(). */
     @supports not selector(:has(*)) {
+      .modal-container {
+        height: 100dvh;
+      }
       .modal-container .modal-content--sheet {
         margin-top: auto;
       }
@@ -144,7 +158,8 @@
       max-width: 100%;
       align-self: flex-end;
       border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-      max-height: 90vh;
+      max-height: 90dvh;
+      padding-bottom: env(safe-area-inset-bottom);
     }
 
     .modal-content--sheet[data-expanded] {
