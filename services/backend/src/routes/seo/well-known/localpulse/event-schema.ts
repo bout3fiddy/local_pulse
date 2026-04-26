@@ -35,6 +35,13 @@ import { getSettings } from "../../../../config/env";
 import { toToolJsonSchema } from "../../../../services/mcp/schema-export";
 import { toAbsoluteUrl } from "../../../../services/seo/url";
 
+// Wire-only fields filtered from both the schema's `properties` (via
+// `EventInputObjectSchema.omit`) and the `x-localpulse-audit` summary
+// (via `omitFields`). Keep this set in lock-step with `event-input.ts`.
+const WIRE_ONLY_INPUT_FIELDS: ReadonlySet<string> = new Set([
+  "description_paragraphs",
+]);
+
 const bodyBySiteUrl = new Map<string, string>();
 
 export function buildEventSchemaBody(siteUrl: string): string {
@@ -46,9 +53,17 @@ export function buildEventSchemaBody(siteUrl: string): string {
       ? (base.properties as Record<string, unknown>)
       : {};
   const annotated = annotatePropertiesWithAudit(properties);
+  // The input schema flattens `description_paragraphs` into the
+  // nested `description.{lineup_focus, experience_focus}` slots, so
+  // it does not appear as a top-level property here. Omit it from
+  // the audit summary too — otherwise we advertise a required field
+  // the served schema doesn't define, and any agent constructing a
+  // payload from `x-localpulse-audit.required` would either fail
+  // locally or include a key that fails strict-mode validation.
   const summary = buildAuditAnnotationSummary({
     auditUrl: toAbsoluteUrl("/.well-known/localpulse/audit-checks.json", siteUrl),
     charterUrl: toAbsoluteUrl("/.well-known/localpulse/charter.md", siteUrl),
+    omitFields: WIRE_ONLY_INPUT_FIELDS,
   });
   const body = JSON.stringify({
     ...base,

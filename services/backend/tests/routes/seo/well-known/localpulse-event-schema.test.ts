@@ -110,11 +110,17 @@ describe("GET /.well-known/localpulse/event-schema.json", () => {
     const summary = body["x-localpulse-audit"];
     expect(summary).toBeDefined();
     expect(summary!.description).toContain("Editorial audit");
-    // Always-required fields = AUDIT_REQUIRED_FIELDS entries without one_of.
-    const alwaysRequired = AUDIT_REQUIRED_FIELDS.filter((f) => !f.one_of).map(
-      (f) => f.field,
-    );
+    // Wire-only audit fields (e.g. `description_paragraphs`, which the
+    // CLI flattens into `description.{lineup_focus, experience_focus}`)
+    // are filtered from the summary so it stays consistent with the
+    // input-shape `properties`. An agent that walks `summary.required`
+    // and tries to set every field will not find a key the served
+    // schema rejects.
+    const alwaysRequired = AUDIT_REQUIRED_FIELDS.filter(
+      (f) => !f.one_of && !WIRE_ONLY_AUDIT_FIELDS.has(f.field),
+    ).map((f) => f.field);
     expect(summary!.required).toEqual(alwaysRequired);
+    expect(summary!.required).not.toContain("description_paragraphs");
     // WP-05: `description` and `description_paragraphs` were promoted out
     // of the legacy `oneOf` group — both are now always-required.
     // `[performers, entities]` is the only surviving group (music-gated).

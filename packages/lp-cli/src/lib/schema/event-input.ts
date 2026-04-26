@@ -98,7 +98,10 @@ function checkDescriptionSentenceWindows(
   const findings: Array<{ field: string; message: string }> = [];
   for (const { slot, min, max, hint } of SLOT_SENTENCE_WINDOWS) {
     const text = description[slot];
-    if (!text.trim()) continue;
+    // No early-skip on whitespace-only input. `sentenceCount` returns 0
+    // on blank input, which lands below `min` (1) and produces the
+    // finding — same semantics as the old Zod `.refine(inSentenceRange)`
+    // it replaces.
     const n = sentenceCount(text);
     if (n < min || n > max) {
       findings.push({

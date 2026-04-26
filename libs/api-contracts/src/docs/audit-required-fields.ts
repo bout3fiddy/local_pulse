@@ -45,21 +45,32 @@ const AUDIT_DESCRIPTION =
 export function buildAuditAnnotationSummary(urls: {
   auditUrl: string;
   charterUrl: string;
+  /** Field names to omit from the summary (e.g. wire-only fields when
+   * annotating a CLI-input JSON Schema). Filtered out of `required`
+   * and from any `one_of` group. */
+  omitFields?: ReadonlySet<string>;
 }): AuditAnnotationSummary {
+  const omit = urls.omitFields ?? new Set<string>();
   const required: string[] = [];
   const groups = new Map<string, string[]>();
   for (const entry of AUDIT_REQUIRED_FIELDS) {
+    if (omit.has(entry.field)) continue;
     if (!entry.one_of) {
       required.push(entry.field);
       continue;
     }
     const key = entry.one_of.join("|");
-    if (!groups.has(key)) groups.set(key, [...entry.one_of]);
+    if (!groups.has(key)) {
+      groups.set(
+        key,
+        entry.one_of.filter((f) => !omit.has(f)),
+      );
+    }
   }
   return {
     description: AUDIT_DESCRIPTION,
     required,
-    one_of: Array.from(groups.values()),
+    one_of: Array.from(groups.values()).filter((group) => group.length > 0),
     audit_url: urls.auditUrl,
     charter_url: urls.charterUrl,
   };

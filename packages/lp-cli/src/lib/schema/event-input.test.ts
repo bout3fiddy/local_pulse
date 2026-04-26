@@ -101,6 +101,23 @@ describe("validateEventInput", () => {
     }
   });
 
+  it("rejects a whitespace-only slot (regression: must produce a sentence-count finding, not silently pass)", () => {
+    // Regression for PR #146 review (Bugbot): the post-parse
+    // sentence-count check used to `continue` on whitespace-only,
+    // letting a draft with `intro: "   "` slip through because Zod's
+    // `min(1)` only counts characters, not non-whitespace.
+    // `sentenceCount("   ")` returns 0, which lands below `min` (1)
+    // and produces the finding — same semantics as the old
+    // `inSentenceRange` refine.
+    const result = validateEventInput(withDescription({ lineup_focus: "   " }));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(
+        result.findings.some((f) => f.field === "description.lineup_focus"),
+      ).toBe(true);
+    }
+  });
+
   it("rejects a 3-sentence intro (cap is 2)", () => {
     const tooLongIntro = "First sentence here. Second sentence here. Third sentence here.";
     const result = validateEventInput(withDescription({ intro: tooLongIntro }));
