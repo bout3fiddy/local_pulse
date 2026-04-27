@@ -2,7 +2,7 @@ import { stdout } from "node:process";
 
 import {
   deleteConfig,
-  getColorEnabled,
+
   getConfigPath,
   hasOption,
   loadConfig,
@@ -16,7 +16,7 @@ import {
   formatConfig,
   formatConfigReset,
   formatConfigUpdated,
-  makeStyles,
+  currentStyles,
 } from "../lib/render";
 import { configHelp } from "../help";
 
@@ -40,7 +40,7 @@ export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<v
       : "config";
   validateFlags(parsed, configKey, subcommand ? `config ${subcommand}` : "config");
 
-  const styles = makeStyles(getColorEnabled());
+  const styles = currentStyles();
 
   if (!subcommand) {
     const config = await loadConfig();

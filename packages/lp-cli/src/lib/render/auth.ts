@@ -85,10 +85,7 @@ export function formatHumanPairingStatusBlock(
       : typeof envelope.verification_uri === "string"
         ? envelope.verification_uri
         : "";
-  // Intentional empty strings are paragraph separators — can't use
-  // .filter(Boolean) (would flatten them) and can't drop the optional
-  // user-code line via a falsy slot for the same reason. Spread the
-  // conditional line instead so present/absent swap cleanly.
+  // "" entries are paragraph separators — do not filter.
   return [
     "",
     `${styles.warn("Local Pulse CLI has a pending pairing")} that the human still needs to approve.`,

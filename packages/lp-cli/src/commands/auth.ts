@@ -3,7 +3,6 @@ import { stdin, stdout, stderr } from "node:process";
 
 import { EXIT } from "../docs/flags";
 import {
-  getColorEnabled,
   hasOption,
   readStringOption,
   validateFlags,
@@ -36,7 +35,7 @@ import {
   formatAuthStatusOk,
   formatAuthStatusUnauthenticated,
   formatHumanPairingStatusBlock,
-  makeStyles,
+  currentStyles,
 } from "../lib/render";
 import { authHelp, authLoginHelp } from "../help";
 
@@ -96,7 +95,7 @@ async function runAuthLogin(parsed: ReturnType<typeof parseArgv>, env: ResolvedE
     };
     stdout.write(`${JSON.stringify(envelope)}\n`);
   } else {
-    stdout.write(formatAuthLoginSuccess(result.credentials_path, makeStyles(getColorEnabled())));
+    stdout.write(formatAuthLoginSuccess(result.credentials_path, currentStyles()));
   }
 }
 
@@ -126,7 +125,7 @@ async function runAuthLoginDevice(apiUrl: string, jsonOutput: boolean): Promise<
         );
         return;
       }
-      stdout.write(formatAuthDevicePrompt(info, makeStyles(getColorEnabled())));
+      stdout.write(formatAuthDevicePrompt(info, currentStyles()));
     },
   });
   if (jsonOutput) {
@@ -139,7 +138,7 @@ async function runAuthLoginDevice(apiUrl: string, jsonOutput: boolean): Promise<
     };
     stdout.write(`${JSON.stringify(envelope)}\n`);
   } else {
-    stdout.write(formatAuthLoginSuccess(result.credentials_path, makeStyles(getColorEnabled())));
+    stdout.write(formatAuthLoginSuccess(result.credentials_path, currentStyles()));
   }
 }
 
@@ -160,7 +159,7 @@ async function runAuthLogout(parsed: ReturnType<typeof parseArgv>): Promise<void
     };
     stdout.write(`${JSON.stringify(envelope)}\n`);
   } else {
-    stdout.write(formatAuthLoggedOut(deleted, makeStyles(getColorEnabled())));
+    stdout.write(formatAuthLoggedOut(deleted, currentStyles()));
   }
 }
 
@@ -172,7 +171,7 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: Resolved
   const credentialsPath = getCredentialsPath();
   const source = process.env.LP_TOKEN?.trim() ? "LP_TOKEN" : credentialsPath;
 
-  const styles = makeStyles(getColorEnabled());
+  const styles = currentStyles();
   if (!token) {
     if (env.auth_optional) {
       if (jsonOutput) {

@@ -1,3 +1,4 @@
+import { draftEditUrl } from "../../wire";
 import type { Styles } from "../styles";
 
 export function formatDraftCreated(args: {
@@ -14,7 +15,7 @@ export function formatDraftCreated(args: {
       : `${styles.ok("Draft created:")} ${styles.dim(draftId)}`,
   );
   lines.push(`${styles.title("Status:")} ${styles.warn("ready")} ${styles.dim("(not published)")}`);
-  lines.push(`${styles.title("Edit:")}   ${styles.url(`${baseUrl}/publish/edit/${draftId}`)}`);
+  lines.push(`${styles.title("Edit:")}   ${styles.url(draftEditUrl(baseUrl, draftId))}`);
   return `${lines.join("\n")}\n`;
 }
 

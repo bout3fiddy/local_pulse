@@ -29,12 +29,8 @@ const RENAMED_ROOT_VERBS: ReadonlyMap<string, string> = new Map([
 void main(process.argv.slice(2));
 
 async function main(argv: string[]): Promise<void> {
-  // Resolve the color gate first so the early --help / --version paths
-  // (which short-circuit before the per-command flag parse below) still
-  // see the right Styles. --json / --quiet are per-command, never
-  // combined with bare --help / --version, so defaulting them to false
-  // here is safe; the full gate (including their suppression) runs
-  // again after parseArgv.
+  // Set color before --help / --version short-circuit; the full gate
+  // (json / quiet suppression) re-runs after parseArgv below.
   setColorEnabled(pc.isColorSupported);
 
   if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") {
@@ -60,22 +56,11 @@ async function main(argv: string[]): Promise<void> {
 
   const [command, ...rest] = argv;
   const parsed = parseArgv(rest);
-  // Propagate global output flags to module-level helpers that run
-  // before a specific command handler is reached (config / credentials /
-  // pending-device loaders) so their stderr warnings emit in the right
-  // shape — JSONL when the caller asked for JSON, plain text otherwise.
-  // `--quiet` collapses success stdout to bare values; JSON wins on
-  // conflict and we surface that as a warning event so the override is
-  // never silent.
   const jsonOutput = hasOption(parsed, "json");
   const quietOutput = hasOption(parsed, "quiet");
   setJsonOutput(jsonOutput);
   setQuietOutput(quietOutput);
-  // Color gate: --json and --quiet always suppress (ANSI in either path
-  // would break the agent contract / pipe consumers). Otherwise defer to
-  // picocolors.isColorSupported, which already does TTY + NO_COLOR /
-  // FORCE_COLOR / CI detection. We keep the env-var support implicit
-  // (accessibility default) but don't advertise it as a CLI knob.
+  // Suppress ANSI under --json / --quiet; otherwise defer to picocolors.
   setColorEnabled(!jsonOutput && !quietOutput && pc.isColorSupported);
   if (jsonOutput && quietOutput) {
     emitWarning(

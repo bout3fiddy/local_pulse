@@ -1,7 +1,6 @@
 import { stdout } from "node:process";
 
 import {
-  getColorEnabled,
   hasOption,
   readStringOption,
   validateFlags,
@@ -16,7 +15,7 @@ import {
   type DraftListItem,
   type DraftStatus,
 } from "../../lib/wire";
-import { formatDraftsList, makeStyles } from "../../lib/render";
+import { currentStyles, formatDraftsList } from "../../lib/render";
 import { draftsListHelp } from "../../help";
 import { VALID_DRAFT_STATUSES } from "./_shared";
 
@@ -64,6 +63,6 @@ export async function runDraftsList(parsed: ReturnType<typeof parseArgv>, env: R
   }
 
   stdout.write(
-    formatDraftsList(drafts, counts, toFrontendBaseUrl(apiUrl), makeStyles(getColorEnabled())),
+    formatDraftsList(drafts, counts, toFrontendBaseUrl(apiUrl), currentStyles()),
   );
 }

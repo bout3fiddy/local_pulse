@@ -1,9 +1,4 @@
-// Venue-local datetime formatting + date-bucket grouping for human-mode
-// CLI output. Matches the frontend convention of rendering event times
-// in `Europe/Amsterdam`. The CLI search results don't carry per-event
-// timezones, so we default to that single zone — sufficient for the
-// Local Pulse footprint (Dutch venues). When a future caller needs
-// per-event tz it can pass the second arg explicitly.
+// Default tz mirrors the frontend; callers may override via the second arg.
 
 import type { Styles } from "./styles";
 

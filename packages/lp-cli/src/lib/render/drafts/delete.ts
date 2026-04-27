@@ -1,4 +1,5 @@
 import { formatVenueLocalDateTime } from "../datetime";
+import { pluralize } from "../format-value";
 import type { Styles } from "../styles";
 
 export type BatchDeleteTarget = {
@@ -18,10 +19,6 @@ export function formatDraftAlreadyAbsent(draftId: string, styles: Styles): strin
 
 export function formatDraftSingleDryRun(draftId: string, styles: Styles): string {
   return `${styles.hint("Dry run — would delete draft")} ${styles.dim(draftId)}.\n`;
-}
-
-function pluralize(n: number, base: string): string {
-  return `${n} ${base}${n === 1 ? "" : "s"}`;
 }
 
 function selectorSuffix(status: string, olderThan: string | undefined): string {

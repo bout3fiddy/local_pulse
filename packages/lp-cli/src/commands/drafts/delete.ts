@@ -2,7 +2,6 @@ import { stdout } from "node:process";
 
 import { EXIT } from "../../docs/flags";
 import {
-  getColorEnabled,
   hasOption,
   readStringOption,
   reportDraftNotFound,
@@ -31,7 +30,7 @@ import {
   formatDraftSingleDryRun,
   formatDraftsBatchDeleted,
   formatDraftsBatchDryRun,
-  makeStyles,
+  currentStyles,
 } from "../../lib/render";
 import { draftsDeleteHelp } from "../../help";
 import { VALID_DRAFT_STATUSES } from "./_shared";
@@ -157,7 +156,7 @@ async function runDraftsSingleDelete(
     } else if (quietOutput) {
       stdout.write(`${draftId}\n`);
     } else {
-      stdout.write(formatDraftSingleDryRun(draftId, makeStyles(getColorEnabled())));
+      stdout.write(formatDraftSingleDryRun(draftId, currentStyles()));
     }
     return;
   }
@@ -187,7 +186,7 @@ async function runDraftsSingleDelete(
   } else if (quietOutput) {
     stdout.write(`${draftId}\n`);
   } else {
-    stdout.write(formatDraftDeleted(draftId, makeStyles(getColorEnabled())));
+    stdout.write(formatDraftDeleted(draftId, currentStyles()));
   }
 }
 
@@ -229,7 +228,7 @@ async function runDraftsBatchDelete(
       for (const t of targets) stdout.write(`${t.id}\n`);
     } else {
       stdout.write(
-        formatDraftsBatchDryRun(status, olderThanRaw, targets, makeStyles(getColorEnabled())),
+        formatDraftsBatchDryRun(status, olderThanRaw, targets, currentStyles()),
       );
     }
     return;
@@ -303,7 +302,7 @@ async function runDraftsBatchDelete(
       olderThanRaw,
       deleted.length,
       skipped.length,
-      makeStyles(getColorEnabled()),
+      currentStyles(),
     ),
   );
 }
@@ -328,7 +327,7 @@ function emitDraftAlreadyAbsent(
     stdout.write(`${draftId}\n`);
     return;
   }
-  stdout.write(formatDraftAlreadyAbsent(draftId, makeStyles(getColorEnabled())));
+  stdout.write(formatDraftAlreadyAbsent(draftId, currentStyles()));
 }
 
 /**

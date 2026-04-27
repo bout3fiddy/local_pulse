@@ -1,3 +1,4 @@
+import { draftEditUrl } from "../../wire";
 import type { DraftListItem, DraftStatus } from "../../wire";
 import { formatVenueLocalDateTime } from "../datetime";
 import type { Styles } from "../styles";
@@ -45,7 +46,7 @@ export function formatDraftsList(
     if (draft.status === "failed" && draft.error_message) {
       lines.push(`  ${styles.err("Error:")} ${draft.error_message}`);
     }
-    lines.push(`  ${styles.url(`${baseUrl}/publish/edit/${draft.id}`)}`);
+    lines.push(`  ${styles.url(draftEditUrl(baseUrl, draft.id))}`);
   }
   lines.push("");
   return lines.join("\n");

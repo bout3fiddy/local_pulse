@@ -4,7 +4,7 @@ import { EventPatchSchema } from "@localpulse/api-contracts";
 
 import {
   computeFieldChanges,
-  getColorEnabled,
+
   hasOption,
   parseSetFlags,
   readStringArrayOption,
@@ -28,7 +28,7 @@ import {
   formatDryRunEventEdit,
   formatEditableEvent,
   formatEventEditApplied,
-  makeStyles,
+  currentStyles,
 } from "../lib/render";
 import { editHelp } from "../help";
 
@@ -47,16 +47,7 @@ interface SplitEditFields {
   readonly entities: unknown[] | null;
 }
 
-// Every failure in `edit` flows through the shared classifier in
-// `index.ts` or through `reportEventNotFound`. No command-local
-// `NextAction` vocabulary — the shared `FailureCode` taxonomy covers
-// everything emitted here.
-
-/**
- * Shape the `--json` output for `localpulse events edit --set ...`. Returns
- * `undefined` when neither branch ran (nothing to print). Exported for
- * unit testing.
- */
+/** `--set` --json envelope; returns undefined when nothing was written. */
 export function formatEditJsonOutput(
   eventResult: unknown,
   replaced: ReplaceEntitiesResult | null,
@@ -156,7 +147,7 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
         }
       } else {
         stdout.write(
-          formatEventEditApplied({ eventResult, replaced, styles: makeStyles(getColorEnabled()) }),
+          formatEventEditApplied({ eventResult, replaced, styles: currentStyles() }),
         );
       }
       return;
@@ -170,7 +161,7 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
       );
       return;
     }
-    stdout.write(formatEditableEvent(editable, makeStyles(getColorEnabled())));
+    stdout.write(formatEditableEvent(editable, currentStyles()));
   } catch (err) {
     if (err instanceof CliApiError && err.httpStatus === 404) {
       reportEventNotFound(posterId, { jsonOutput });
@@ -214,7 +205,7 @@ function reportDryRunEventEdit(args: {
     formatDryRunEventEdit({
       posterId: editable.poster_id,
       changes,
-      styles: makeStyles(getColorEnabled()),
+      styles: currentStyles(),
     }),
   );
 }

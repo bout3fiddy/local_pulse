@@ -2,7 +2,6 @@ import { stdout } from "node:process";
 
 import { EXIT } from "../../docs/flags";
 import {
-  getColorEnabled,
   hasOption,
   readStringOption,
   validateFlags,
@@ -25,7 +24,7 @@ import {
   type PosterAuditFinding,
   type PosterAuditReason,
 } from "../../lib/audit";
-import { formatLintOutput, makeStyles } from "../../lib/render";
+import { currentStyles, formatLintOutput } from "../../lib/render";
 import { validateEventDraftData } from "@localpulse/api-contracts";
 import {
   readEventInputFile,
@@ -225,7 +224,7 @@ export async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promi
       posterFindings,
       allFindings,
       pass,
-      styles: makeStyles(getColorEnabled()),
+      styles: currentStyles(),
     }),
   );
   if (!pass) {

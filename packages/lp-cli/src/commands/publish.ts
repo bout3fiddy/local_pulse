@@ -1,7 +1,6 @@
 import { stdout } from "node:process";
 
 import {
-  getColorEnabled,
   hasOption,
   validateFlags,
   type ResolvedEnv,
@@ -21,7 +20,7 @@ import {
   type PosterAuditReason,
 } from "../lib/audit";
 import type { AuditFinding } from "../lib/audit";
-import { formatPublishResult, formatSummaryCard, makeStyles } from "../lib/render";
+import { currentStyles, formatPublishResult, formatSummaryCard } from "../lib/render";
 import { publishHelp } from "../help";
 import { runCreateAndUpload } from "./_shared";
 
@@ -128,7 +127,7 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
       stdout.write(`${fullEventUrl}\n`);
       return;
     }
-    const styles = makeStyles(getColorEnabled());
+    const styles = currentStyles();
     stdout.write(
       formatPublishResult({
         posterId: publishResult.poster_id,

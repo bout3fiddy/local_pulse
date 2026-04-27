@@ -19,6 +19,10 @@ export function toFrontendBaseUrl(apiUrl: string): string {
   return apiUrl.replace(/\/api\/?$/, "").replace(/\/$/, "");
 }
 
+export function draftEditUrl(baseUrl: string, draftId: string): string {
+  return `${baseUrl}/publish/edit/${draftId}`;
+}
+
 export function isLocalUrl(url: string): boolean {
   try {
     const { hostname } = new URL(url);

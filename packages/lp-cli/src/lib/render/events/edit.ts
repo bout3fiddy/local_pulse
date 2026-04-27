@@ -1,6 +1,7 @@
-import { formatDryRunValue } from "../../runtime/diff-fields";
 import type { FieldChange } from "../../runtime/diff-fields";
 import type { EditableResult, ReplaceEntitiesResult } from "../../wire";
+import { formatDryRunRow } from "../diff-row";
+import { displayValue, truncate } from "../format-value";
 import type { Styles } from "../styles";
 
 const FIELD_ORDER = [
@@ -24,16 +25,6 @@ const FIELD_ORDER = [
 const TRUNCATE_VALUE = 120;
 const TRUNCATE_DESC = 80;
 
-function truncate(value: string, max: number): string {
-  return value.length > max ? `${value.slice(0, max - 3)}...` : value;
-}
-
-function display(value: unknown): string {
-  return Array.isArray(value) || (typeof value === "object" && value !== null)
-    ? JSON.stringify(value)
-    : String(value);
-}
-
 export function formatEditableEvent(editable: EditableResult, styles: Styles): string {
   const { event, media } = editable;
   const lines: string[] = [];
@@ -45,7 +36,7 @@ export function formatEditableEvent(editable: EditableResult, styles: Styles): s
   for (const key of FIELD_ORDER) {
     const value = event[key];
     if (value === null || value === undefined) continue;
-    lines.push(`  ${styles.dim(key)}: ${truncate(display(value), TRUNCATE_VALUE)}`);
+    lines.push(`  ${styles.dim(key)}: ${truncate(displayValue(value), TRUNCATE_VALUE)}`);
   }
 
   if (event.entities?.length) {
@@ -109,10 +100,7 @@ export function formatDryRunEventEdit(args: {
   const lines: string[] = [];
   lines.push(`${styles.hint("Dry run — would update event")} ${styles.dim(posterId)}.`);
   for (const change of changes) {
-    const marker = change.changed ? styles.warn("*") : " ";
-    lines.push(
-      `  ${marker} ${styles.dim(change.field)}: ${formatDryRunValue(change.before)} ${styles.sep("->")} ${formatDryRunValue(change.after)}`,
-    );
+    lines.push(formatDryRunRow(change, styles));
   }
   return `${lines.join("\n")}\n`;
 }

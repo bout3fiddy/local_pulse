@@ -1,17 +1,5 @@
-// Heuristic colorization for `--help` text.
-//
-// The CLI's help corpus (`src/docs/help-texts.ts`) is hand-authored as
-// flat strings, not structured data, so we apply ANSI as a post-process
-// using line-anchored matches against known idioms:
-//
-//   - Section headers (`Commands:`, `Options:`, `Examples:`, …) at
-//     line start, terminated by `:` — bold yellow via `styles.section`.
-//   - The `Usage: ` prefix on the first line — same treatment.
-//   - Backtick-quoted spans `\`like-this\`` — `styles.code` (cyan).
-//
-// Everything else passes through verbatim. When called with monochrome
-// styles (test env, --json/--quiet, non-TTY), this is the identity
-// function and the existing render-help snapshot tests stay byte-locked.
+// Heuristic post-process colorizer for `--help` text — kept in sync
+// manually with the section labels in `src/docs/help-texts.ts`.
 
 import type { Styles } from "./styles";
 

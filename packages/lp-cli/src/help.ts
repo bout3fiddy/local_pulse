@@ -1,18 +1,10 @@
 import { renderHelpById } from "./docs/render-help";
-import { colorizeHelp, makeStyles } from "./lib/render";
-import { getColorEnabled } from "./lib/runtime";
+import { colorizeHelp, currentStyles } from "./lib/render";
 
-/**
- * CLI help strings are rendered from structured metadata in `src/docs/`. This
- * file is a thin pass-through — do not edit help text here. To change what a
- * command prints, edit `src/docs/commands.ts` (`helpText` field on the matching
- * COMMANDS entry). The render-help snapshot test (`src/docs/render-help.test.ts`)
- * locks output byte-for-byte: those tests run in non-TTY context, where
- * `getColorEnabled()` defaults to `false` and `colorizeHelp` is the identity,
- * so the byte-for-byte assertion still holds.
- */
+// Pass-through renderer. Help text lives in src/docs/commands.ts;
+// snapshot tests run non-TTY so `colorizeHelp` is the identity there.
 const help = (id: string): string =>
-  colorizeHelp(renderHelpById(id), makeStyles(getColorEnabled()));
+  colorizeHelp(renderHelpById(id), currentStyles());
 
 export const rootHelp = (): string => help("root");
 

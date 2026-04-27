@@ -1,10 +1,9 @@
 import { createColors } from "picocolors";
 
-// Force-enabled palette: independent of process.stdout.isTTY so tests
-// (which run in non-TTY contexts) can assert ANSI is actually applied.
-// Whether to USE this palette is a separate decision threaded via
-// `setColorEnabled(...)` in src/index.ts; the resolution there honors
-// TTY + NO_COLOR / FORCE_COLOR via picocolors.isColorSupported.
+import { getColorEnabled } from "../runtime/output-mode";
+
+// Force-enabled so tests (non-TTY) can verify ANSI is applied; TTY gating
+// happens once in setColorEnabled(...) at src/index.ts:main().
 const pc = createColors(true);
 
 export type StyleFn = (s: string) => string;
@@ -58,4 +57,9 @@ const COLORED: Styles = {
 
 export function makeStyles(enabled: boolean): Styles {
   return enabled ? COLORED : MONOCHROME;
+}
+
+/** Resolve the active styles for the current command invocation. */
+export function currentStyles(): Styles {
+  return makeStyles(getColorEnabled());
 }

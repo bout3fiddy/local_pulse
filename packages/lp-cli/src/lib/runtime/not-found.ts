@@ -5,11 +5,10 @@
 import { EXIT } from "../../docs/flags";
 import { emitError, type FailureEnvelope } from "../emit";
 import {
+  currentStyles,
   formatHumanDraftNotFoundBlock,
   formatHumanEventNotFoundBlock,
-  makeStyles,
 } from "../render";
-import { getColorEnabled } from "./output-mode";
 
 export type ReportDraftNotFoundOptions = {
   jsonOutput: boolean;
@@ -31,7 +30,7 @@ export function reportDraftNotFound(
   };
   emitError(envelope, {
     jsonOutput: options.jsonOutput,
-    humanText: formatHumanDraftNotFoundBlock(draftId, makeStyles(getColorEnabled())),
+    humanText: formatHumanDraftNotFoundBlock(draftId, currentStyles()),
     stdout: options.stdout,
     stderr: options.stderr,
   });
@@ -51,7 +50,7 @@ export function reportEventNotFound(
   };
   emitError(envelope, {
     jsonOutput: options.jsonOutput,
-    humanText: formatHumanEventNotFoundBlock(posterId, makeStyles(getColorEnabled())),
+    humanText: formatHumanEventNotFoundBlock(posterId, currentStyles()),
     stdout: options.stdout,
     stderr: options.stderr,
   });

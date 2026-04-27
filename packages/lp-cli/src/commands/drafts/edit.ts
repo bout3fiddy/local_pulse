@@ -2,7 +2,7 @@ import { stdout } from "node:process";
 
 import {
   computeFieldChanges,
-  getColorEnabled,
+
   hasOption,
   parseSetFlags,
   readStringArrayOption,
@@ -16,6 +16,7 @@ import { buildDryRunEnvelope } from "../../lib/emit";
 import { ensureAuthenticatedToken } from "../../lib/auth";
 import {
   CliApiError,
+  draftEditUrl,
   fetchDraft,
   patchDraft,
   toFrontendBaseUrl,
@@ -33,7 +34,7 @@ import {
   formatDraftEditDryRun,
   formatEditableDraft,
   formatSummaryCard,
-  makeStyles,
+  currentStyles,
 } from "../../lib/render";
 import {
   DraftInputSchema,
@@ -155,7 +156,7 @@ export async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: R
         );
         return;
       }
-      stdout.write(formatEditableDraft(draft, makeStyles(getColorEnabled())));
+      stdout.write(formatEditableDraft(draft, currentStyles()));
       return;
     }
 
@@ -228,7 +229,7 @@ export async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: R
         code: "draft_edited",
         draft_id: patched.id,
         draft: patched,
-        edit_url: `${baseUrl}/publish/edit/${patched.id}`,
+        edit_url: draftEditUrl(baseUrl, patched.id),
         audit: buildEditAuditSummary(mergedEventData, auditFindings),
       };
       if (mergedEventData) {
@@ -239,7 +240,7 @@ export async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: R
       return;
     }
 
-    const styles = makeStyles(getColorEnabled());
+    const styles = currentStyles();
     stdout.write(
       formatDraftEditApplied({ draftId: patched.id, status: patched.status, baseUrl, styles }),
     );
@@ -303,7 +304,7 @@ function reportDryRunEdit(args: {
     formatDraftEditDryRun({
       draftId: draftBefore?.id ?? null,
       changes,
-      styles: makeStyles(getColorEnabled()),
+      styles: currentStyles(),
     }),
   );
 }

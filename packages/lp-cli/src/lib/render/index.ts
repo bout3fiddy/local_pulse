@@ -1,5 +1,5 @@
 export type { StyleFn, Styles } from "./styles";
-export { makeStyles, MONOCHROME } from "./styles";
+export { currentStyles, makeStyles, MONOCHROME } from "./styles";
 
 export type { BucketKey } from "./datetime";
 export { bucketByDate, bucketKeyFor, formatBucketHeader, formatVenueLocalDateTime } from "./datetime";

@@ -2,7 +2,6 @@ import { stdout } from "node:process";
 
 import { EXIT } from "../docs/flags";
 import {
-  getColorEnabled,
   hasOption,
   type ResolvedEnv,
   type parseArgv,
@@ -29,7 +28,7 @@ import {
   formatCheckWarnings,
   formatCreateDryRun,
   formatPosterFindings,
-  makeStyles,
+  currentStyles,
 } from "../lib/render";
 import { validateEventDraftData, type EventDraftData } from "@localpulse/api-contracts";
 import {
@@ -157,7 +156,7 @@ function reportPosterAudit(
   };
   emitError(envelope, {
     jsonOutput: opts.jsonOutput,
-    humanText: `Poster rejected (${blocking.length} finding${blocking.length === 1 ? "" : "s"}):\n${formatPosterFindings(blocking, makeStyles(getColorEnabled()))}`,
+    humanText: `Poster rejected (${blocking.length} finding${blocking.length === 1 ? "" : "s"}):\n${formatPosterFindings(blocking, currentStyles())}`,
   });
   return "block";
 }
@@ -285,7 +284,7 @@ export async function runCreateAndUpload(
           primaryMedia,
           extraCount: extraMedia.length,
           apiUrl: String(summary.api_url ?? env.api_url),
-          styles: makeStyles(getColorEnabled()),
+          styles: currentStyles(),
         }),
       );
     }
@@ -320,7 +319,7 @@ export async function runCreateAndUpload(
   // liveness transients are blocking findings, not warnings.
   const checkWarnings: AuditFinding[] = [...venueCheck.warnings];
   if (checkWarnings.length > 0 && !jsonOutput) {
-    process.stderr.write(formatCheckWarnings(checkWarnings, makeStyles(getColorEnabled())));
+    process.stderr.write(formatCheckWarnings(checkWarnings, currentStyles()));
   }
   if (reportAuditFindings(allFindings, { jsonOutput }) === "block") {
     return null;

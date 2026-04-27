@@ -1,7 +1,9 @@
-import type { Draft, EventDraftData } from "@localpulse/api-contracts";
+import type { Draft } from "@localpulse/api-contracts";
 
-import { formatDryRunValue } from "../../runtime/diff-fields";
 import type { FieldChange } from "../../runtime/diff-fields";
+import { draftEditUrl } from "../../wire";
+import { formatDryRunRow } from "../diff-row";
+import { displayValue, truncate } from "../format-value";
 import type { Styles } from "../styles";
 
 const TOP_LEVEL_KEYS = ["urls", "ticket_url", "location_hint", "extra_context", "metadata"] as const;
@@ -28,16 +30,6 @@ const EVENT_FIELD_ORDER = [
 
 const TRUNCATE = 120;
 
-function truncate(value: string, max: number): string {
-  return value.length > max ? `${value.slice(0, max - 3)}...` : value;
-}
-
-function display(value: unknown): string {
-  return Array.isArray(value) || (typeof value === "object" && value !== null)
-    ? JSON.stringify(value)
-    : String(value);
-}
-
 export function formatEditableDraft(draft: Draft, styles: Styles): string {
   const eventData = draft.event_data ?? null;
   const title = eventData?.title ?? styles.dim("(no title yet)");
@@ -53,7 +45,7 @@ export function formatEditableDraft(draft: Draft, styles: Styles): string {
   for (const key of TOP_LEVEL_KEYS) {
     const value = draft[key];
     if (value === null || value === undefined) continue;
-    lines.push(`  ${styles.dim(key)}: ${truncate(display(value), TRUNCATE)}`);
+    lines.push(`  ${styles.dim(key)}: ${truncate(displayValue(value), TRUNCATE)}`);
   }
 
   if (eventData) {
@@ -63,7 +55,7 @@ export function formatEditableDraft(draft: Draft, styles: Styles): string {
       const value = eventData[key];
       if (value === null || value === undefined) continue;
       if (Array.isArray(value) && value.length === 0) continue;
-      lines.push(`  ${styles.dim(key)}: ${truncate(display(value), TRUNCATE)}`);
+      lines.push(`  ${styles.dim(key)}: ${truncate(displayValue(value), TRUNCATE)}`);
     }
   }
 
@@ -92,7 +84,7 @@ export function formatDraftEditApplied(args: {
   return [
     `${styles.ok("Draft updated:")} ${styles.dim(draftId)}`,
     `${styles.title("Status:")} ${status ?? styles.dim("(unknown)")}`,
-    `${styles.title("Edit:")}   ${styles.url(`${baseUrl}/publish/edit/${draftId}`)}`,
+    `${styles.title("Edit:")}   ${styles.url(draftEditUrl(baseUrl, draftId))}`,
     "",
   ].join("\n");
 }
@@ -108,13 +100,7 @@ export function formatDraftEditDryRun(args: {
     `${styles.hint("Dry run — would update draft")} ${styles.dim(draftId ?? "(unknown)")}.`,
   );
   for (const change of changes) {
-    const marker = change.changed ? styles.warn("*") : " ";
-    lines.push(
-      `  ${marker} ${styles.dim(change.field)}: ${formatDryRunValue(change.before)} ${styles.sep("->")} ${formatDryRunValue(change.after)}`,
-    );
+    lines.push(formatDryRunRow(change, styles));
   }
   return `${lines.join("\n")}\n`;
 }
-
-// re-export for type-only consumers
-export type { EventDraftData };
