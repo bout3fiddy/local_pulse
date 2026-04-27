@@ -9,7 +9,7 @@ import type { ValidationFinding } from "@localpulse/api-contracts";
 import { EXIT } from "../../docs/flags";
 import { getJsonOutput } from "../runtime/output-mode";
 import { annotateFindings } from "../audit/schema-finding-actions";
-import { renderNextActionProse } from "./prose";
+import { formatNextActionProse } from "../render/next-action";
 import type {
   DryRunTarget,
   EmitErrorOptions,
@@ -27,7 +27,7 @@ export function emitError(
   if (options.jsonOutput) {
     stdoutStream.write(`${JSON.stringify(envelope)}\n`);
   } else {
-    stderrStream.write(options.humanText ?? renderNextActionProse(envelope));
+    stderrStream.write(options.humanText ?? formatNextActionProse(envelope));
   }
   process.exitCode = envelope.exit_code;
 }

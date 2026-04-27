@@ -26,9 +26,9 @@ import {
   auditEventDraftData,
   buildSummaryCard,
   computeEmbedCoverage,
-  formatSummaryCard,
   type AuditFinding,
 } from "../../lib/audit";
+import { formatSummaryCard } from "../../lib/render";
 import {
   DraftInputSchema,
   EVENT_DRAFT_DATA_FIELDS,

@@ -10,12 +10,12 @@ import { emitProgress, type SuccessEnvelope } from "../lib/emit";
 import {
   buildSummaryCard,
   computeEmbedCoverage,
-  formatSummaryCard,
   type DraftSummaryCard,
   type EmbedProviderCoverage,
   type PosterAuditReason,
 } from "../lib/audit";
 import type { AuditFinding } from "../lib/audit";
+import { formatSummaryCard } from "../lib/render";
 import { publishHelp } from "../help";
 import { runCreateAndUpload } from "./_shared";
 

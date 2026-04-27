@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { buildSummaryCard, formatSummaryCard } from "./summary-card";
 import type { EventDraftData } from "@localpulse/api-contracts";
+
+import { buildSummaryCard } from "../audit/summary-card";
+import { formatSummaryCard } from "./summary-card";
 
 function baseDraft(overrides: Partial<EventDraftData> = {}): EventDraftData {
   return {
@@ -28,9 +30,6 @@ function baseDraft(overrides: Partial<EventDraftData> = {}): EventDraftData {
 
 describe("formatSummaryCard — entity line", () => {
   it("omits the '(N/N have links)' suffix when entity count is 0", () => {
-    // Regression: bugbot flagged "Entities:   0 (0/0 have links)" as reading
-    // oddly. The parenthetical ratio is only meaningful when there are
-    // entities to describe.
     const card = buildSummaryCard(baseDraft({ entities: [] }), []);
     const rendered = formatSummaryCard(card);
     expect(rendered).toContain("Entities:   0\n");

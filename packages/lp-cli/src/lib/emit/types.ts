@@ -119,7 +119,7 @@ export type Envelope = SuccessEnvelope | FailureEnvelope;
 
 export type EmitErrorOptions = {
   jsonOutput: boolean;
-  /** Override the default human-mode stderr text. Defaults to `renderNextActionProse(envelope)`. */
+  /** Override the default human-mode stderr text. Defaults to `formatNextActionProse(envelope)`. */
   humanText?: string;
   stdout?: NodeJS.WritableStream;
   stderr?: NodeJS.WritableStream;

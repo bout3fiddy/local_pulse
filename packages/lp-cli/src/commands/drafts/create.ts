@@ -3,11 +3,8 @@ import { stdout } from "node:process";
 import { hasOption, validateFlags, type ResolvedEnv, type parseArgv } from "../../lib/runtime";
 import { toFrontendBaseUrl } from "../../lib/wire";
 import { draftsCreateHelp } from "../../help";
-import {
-  buildSummaryCard,
-  computeEmbedCoverage,
-  formatSummaryCard,
-} from "../../lib/audit";
+import { buildSummaryCard, computeEmbedCoverage } from "../../lib/audit";
+import { formatSummaryCard } from "../../lib/render";
 import {
   buildAuditSummary,
   runCreateAndUpload,

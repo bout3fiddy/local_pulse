@@ -3,7 +3,7 @@
 // module is the only place that converts that structure into a one-line
 // English message for stderr.
 
-import type { FailureEnvelope, NextAction } from "./types";
+import type { FailureEnvelope, NextAction } from "../emit/types";
 
 const ASK_HUMAN_REASON_PROSE: Record<string, string> = {
   id_unknown: "Resource ID not found. Ask the human to verify.",
@@ -14,21 +14,13 @@ const ASK_HUMAN_REASON_PROSE: Record<string, string> = {
   unexpected_status: "Request rejected by the backend; see `message`.",
 };
 
-/** Shared `next_action` for every code whose remedy is "pair via device flow". */
-export function authLoginNextAction(): NextAction {
-  return {
-    action: "fix_auth",
-    command: "auth login --device",
-  };
-}
-
 /**
  * Render the one-line human-mode message for a failure envelope. Called
  * by `emitError` when no `humanText` override is passed. An unknown
  * `action` falls back to a generic pointer so a new variant never
  * silently prints a bare `message` with no repair hint.
  */
-export function renderNextActionProse(envelope: FailureEnvelope): string {
+export function formatNextActionProse(envelope: FailureEnvelope): string {
   const na = envelope.next_action;
   return `Error: ${envelope.message}\n  -> ${describeAction(na)}\n`;
 }

@@ -15,12 +15,12 @@ import {
   computeEmbedCoverage,
   computeEventHash,
   formatAuditFindings,
-  formatSummaryCard,
   readRecentPosterHashes,
   resolvePosterFile,
   type PosterAuditFinding,
   type PosterAuditReason,
 } from "../../lib/audit";
+import { formatSummaryCard } from "../../lib/render";
 import { validateEventDraftData } from "@localpulse/api-contracts";
 import {
   readEventInputFile,
