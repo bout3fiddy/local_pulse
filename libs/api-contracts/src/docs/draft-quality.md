@@ -345,12 +345,16 @@ them to an entity and carry the link there. Do not settle for just a
 `performers` string array; `performers` is a roster, `entities` is
 the discoverable, linkable surface.
 
-**Every named performer on the bill gets an entity.** The audit
-enforces this with fuzzy name parity (Dice's coefficient over
-normalized character bigrams, with stage-name prefix stripping and
-accent folding). `"DJ Aizy"` ↔ `"Aizy"`, `"Toumani Diabaté"` ↔
-`"Toumani Diabate"`, and one-character typos all match; unrelated
-names land below the threshold and block.
+**Every named performer on the bill gets an entity, and the entity's
+`name` mirrors the performer string.** The audit enforces exact
+equality after a content-agnostic normalize pass (case-fold, NFD
+accent-fold, `&`/`+` ↔ `and`, whitespace collapse). That means
+`"Toumani Diabaté"` ↔ `"Toumani Diabate"` matches and `"Simon &
+Garfunkel"` ↔ `"Simon and Garfunkel"` matches, but `"DJ Aizy"` ↔
+`"Aizy"` does **not** — if you list the performer as `"DJ Aizy"` the
+entity name is `"DJ Aizy"`. There is no vocabulary list of stage-name
+prefixes, no fuzzy threshold, no typo tolerance: mirror the
+performer string and the audit passes.
 
 The priority order for musician entities mirrors the event-level
 embed rule — start with Bandcamp, fall back to Spotify, then
@@ -360,11 +364,11 @@ SoundCloud, then YouTube, then any other canonical link.
 
 If you cannot find a canonical URL for a performer, set
 `entity.links: null`. The audit does not require any link — only
-that the entity exists with a fuzzy-matching `name`. **Do not skip
-the entity to dodge the link rule, and do not invent a URL to
-satisfy a rule that doesn't apply.** `links: null` keeps the entity
-present on the page (rendered as a name-only People & Places row)
-while honestly signalling "no canonical URL exists."
+that the entity exists with a `name` that mirrors the performer.
+**Do not skip the entity to dodge the link rule, and do not invent a
+URL to satisfy a rule that doesn't apply.** `links: null` keeps the
+entity present on the page (rendered as a name-only People & Places
+row) while honestly signalling "no canonical URL exists."
 
 Entities are structural data, not a place for bios.
 

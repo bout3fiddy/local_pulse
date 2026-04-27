@@ -54,9 +54,9 @@ export type AuditFinding = {
   action: string;
   /** Auxiliary structured data the rule wants to surface alongside the
    * prose — e.g. `{missing_entities: ["Aizy", "Fabel"]}` from the
-   * fuzzy name-parity rule. Flows through `--json` envelopes verbatim
-   * so agents can map the finding back to specific input items
-   * without parsing the message text. */
+   * name-parity rule. Flows through `--json` envelopes verbatim so
+   * agents can map the finding back to specific input items without
+   * parsing the message text. */
   data?: Record<string, unknown>;
 };
 
@@ -1438,14 +1438,15 @@ function auditTagSubstance(data: EventDraftData): AuditFinding[] {
 }
 
 /**
- * Every named performer must have a matching entity by fuzzy name
- * parity (Dice's coefficient over normalized character bigrams, with
- * stage-name prefix stripping and accent folding). Coverage by count
- * alone is reward-hackable — one entity with any name passes a count
- * check; a fuzzy match per performer is what the page renderer
- * actually needs. `links: null` on the entity is acceptable when no
- * canonical URL exists; the rule is about presence + name parity, not
- * link coverage. Mis-attribution detection is out of scope.
+ * Every named performer must have a matching `entities[]` row by name
+ * — exact equality after a content-agnostic normalize pass
+ * (case-fold, NFD accent-fold, `&`/`+` → `and`, whitespace collapse).
+ * Coverage by count alone is reward-hackable — one entity with any
+ * name passes a count check; a name-matched row per performer is what
+ * the page renderer actually needs. `links: null` on the entity is
+ * acceptable when no canonical URL exists; the rule is about presence
+ * + name parity, not link coverage. Mis-attribution detection is out
+ * of scope.
  */
 function auditParticipantEntityCoverage(data: EventDraftData): AuditFinding[] {
   const performers = (data.performers ?? []).map((p) => p.trim()).filter(Boolean);
@@ -1457,9 +1458,9 @@ function auditParticipantEntityCoverage(data: EventDraftData): AuditFinding[] {
   return [
     {
       field: "entities",
-      message: `Performers without a matching entity (fuzzy name parity): ${quoted}.`,
+      message: `Performers without a matching entity (name parity): ${quoted}.`,
       action:
-        `\`performers\` is a roster; \`entities\` is the discoverable People & Places surface. Add an entity per performer — \`links: null\` is acceptable when no canonical URL exists for that performer (do not invent one). For musicians, prioritise ${MUSIC_PROVIDERS_PRIORITY_ARROW} when a link is available. See \`localpulse drafts guide --section entities\`.`,
+        `\`performers\` is a roster; \`entities\` is the discoverable People & Places surface. Add one entity per performer with \`name\` mirroring the performer string (case, accents, and \`&\`/\`+\` ↔ \`and\` are normalised; everything else must match). \`links: null\` is acceptable when no canonical URL exists; do not invent one. For musicians, prioritise ${MUSIC_PROVIDERS_PRIORITY_ARROW} when available. See \`localpulse drafts guide --section entities\`.`,
       data: { missing_entities: missing },
     },
   ];
@@ -1655,20 +1656,18 @@ function ruleMusicWithoutAnySignal(data: EventDraftData): AuditFinding[] {
 
 function ruleEntityPerformerDisjoint(data: EventDraftData): AuditFinding[] {
   if (data.entities.length === 0 || data.performers.length === 0) return [];
-  // Use the same fuzzy name-parity predicate as
+  // Share the same name-parity predicate as
   // `auditParticipantEntityCoverage` so the two rules can't disagree:
-  // a draft with `performers: ["DJ Aizy"]` + `entities: [{name: "Aizy"}]`
-  // passes fuzzy parity AND is no longer flagged as disjoint here.
-  // Falls back to flagging only when no performer maps to any entity
-  // even under stage-prefix / accent / typo tolerance.
+  // a draft passes parity exactly when at least one performer has an
+  // entity with the matching name (after case + accent normalize).
   const entityNames = data.entities.map((e) => e.name);
   const missing = findMissingEntityCoverage(data.performers, entityNames);
   if (missing.length < data.performers.length) return [];
   return [
     finding(
       "entities",
-      `\`entities[]\` (${data.entities.length}) and \`performers[]\` (${data.performers.length}) share zero names (fuzzy match).`,
-      "Usually entities are the structured, link-carrying version of performers. If an entity is meant to be a promoter/organizer/venue/absent reference, mark its `entity_type` and `event_role` accordingly; otherwise add a matching performer name (stage-name prefixes and accent variants are tolerated).",
+      `\`entities[]\` (${data.entities.length}) and \`performers[]\` (${data.performers.length}) share zero names.`,
+      "Usually entities are the structured, link-carrying version of performers. If an entity is meant to be a promoter/organizer/venue/absent reference, mark its `entity_type` and `event_role` accordingly; otherwise mirror a performer string into `entities[].name` exactly (only case, accents, and `&`/`+` ↔ `and` are normalised).",
     ),
   ];
 }

@@ -1142,7 +1142,7 @@ describe("auditEventDraftData", () => {
 
   // Performers-without-entities: draft has performers listed but no entity
   // rows. People & Places renders empty — agent failure mode we see most.
-  it("blocks every performer when entities is empty (fuzzy name parity)", () => {
+  it("blocks every performer when entities is empty (name parity)", () => {
     const result = auditEventDraftData(payloadWith({
       performers: ["Omar Souleyman", "Support Act"],
       entities: [],
@@ -1155,7 +1155,7 @@ describe("auditEventDraftData", () => {
     expect(hit?.message).toContain("Support Act");
   });
 
-  it("does not flag performer coverage when every name has a fuzzy match", () => {
+  it("does not flag performer coverage when every name has an exact match", () => {
     const result = auditEventDraftData(FULL_PAYLOAD);
     expect(
       result.findings.some(
@@ -1890,22 +1890,22 @@ describe("contradiction detection", () => {
     ).toBe(true);
   });
 
-  // Reconcile R-ENTITY-01 with the fuzzy parity rule: a draft where
-  // every performer fuzzy-matches an entity (stage-name prefix or
-  // accent variant) must NOT trip the disjoint contradiction. Without
-  // shared normalization the two rules disagree.
-  it("does not flag disjoint when fuzzy parity is satisfied (DJ Aizy ↔ Aizy)", () => {
+  // Reconcile R-ENTITY-01 with the name-parity rule: a draft where
+  // every performer is mirrored into `entities[].name` exactly (modulo
+  // case + accents + `&`/`+` ↔ `and`) must NOT trip the disjoint
+  // contradiction. Without shared normalization the two rules disagree.
+  it("does not flag disjoint when name parity is satisfied (Toumani Diabaté ↔ Toumani Diabate)", () => {
     const result = auditEventDraftData(
       payloadWith({
         is_music_event: false,
         embed_urls: [],
-        performers: ["DJ Aizy"],
+        performers: ["Toumani Diabaté"],
         entities: [
           {
-            name: "Aizy",
+            name: "Toumani Diabate",
             entity_type: "musician",
             event_role: "headliner",
-            description: "Resident DJ.",
+            description: "Kora player.",
             links: null,
           },
         ],
@@ -2385,7 +2385,7 @@ describe("WP-05: auditTagSubstance", () => {
   });
 });
 
-describe("auditParticipantEntityCoverage — fuzzy name parity", () => {
+describe("auditParticipantEntityCoverage — exact name parity", () => {
   it("blocks even when `is_music_event: false` if performers lack matching entities", () => {
     const result = auditEventDraftData(
       payloadWith({
@@ -2404,7 +2404,12 @@ describe("auditParticipantEntityCoverage — fuzzy name parity", () => {
     ).toBe(true);
   });
 
-  it("matches performers across stage-name prefix (DJ Aizy ↔ Aizy)", () => {
+  it("flags performers when the entity drops a stage-name prefix (DJ Aizy ↔ Aizy)", () => {
+    // Regression for the fuzzy-stage-name-prefix vocabulary that used
+    // to silently match "DJ Aizy" against "Aizy". The audit now
+    // requires the agent to mirror the performer string into
+    // `entities[].name` verbatim (modulo case + accents + `&`/`+` ↔
+    // `and`); cosmetic prefixes are part of the name, not noise.
     const result = auditEventDraftData(
       payloadWith({
         is_music_event: false,
@@ -2421,13 +2426,13 @@ describe("auditParticipantEntityCoverage — fuzzy name parity", () => {
         ],
       }),
     );
-    expect(
-      result.findings.some(
-        (f) =>
-          f.field === "entities" &&
-          /Performers without a matching entity/.test(f.message),
-      ),
-    ).toBe(false);
+    const hit = result.findings.find(
+      (f) =>
+        f.field === "entities" &&
+        /Performers without a matching entity/.test(f.message),
+    );
+    expect(hit).toBeDefined();
+    expect(hit?.message).toContain("DJ Aizy");
   });
 
   it("matches performers across accent folding (Toumani Diabaté ↔ Toumani Diabate)", () => {
@@ -2456,7 +2461,33 @@ describe("auditParticipantEntityCoverage — fuzzy name parity", () => {
     ).toBe(false);
   });
 
-  it("blocks when entities are present but no name fuzzy-matches the performer", () => {
+  it("matches performers across `&`/`+` ↔ `and`", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: ["Simon & Garfunkel"],
+        entities: [
+          {
+            name: "Simon and Garfunkel",
+            entity_type: "musician",
+            event_role: "headliner",
+            description: "Folk duo.",
+            links: null,
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "entities" &&
+          /Performers without a matching entity/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("blocks when entities are present but no name matches the performer", () => {
     const result = auditEventDraftData(
       payloadWith({
         is_music_event: false,
@@ -2482,7 +2513,7 @@ describe("auditParticipantEntityCoverage — fuzzy name parity", () => {
     expect(hit?.message).toContain("DJ Aizy");
   });
 
-  it("accepts an entity with `links: null` when the name fuzzy-matches", () => {
+  it("accepts an entity with `links: null` when the name matches", () => {
     const result = auditEventDraftData(
       payloadWith({
         is_music_event: false,

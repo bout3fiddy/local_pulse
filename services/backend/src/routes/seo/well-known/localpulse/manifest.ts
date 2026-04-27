@@ -132,7 +132,7 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
         href: abs("/.well-known/localpulse/event-schema.json"),
         type: "application/schema+json",
         description:
-          "JSON Schema for the EventDraftData payload that publish/drafts-create accept.",
+          "JSON Schema for the CLI input shape `localpulse events publish` and `drafts lint` accept — nested `description: {intro, lineup_focus, experience_focus}` block. Stays in lock-step with `event-example`. The CLI flattens to the wire payload at the request boundary; direct REST writes to `/api/drafts` are not an agent surface.",
       },
       {
         rel: "audit-checks",
@@ -153,7 +153,7 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
         href: abs("/.well-known/localpulse/event-example.json"),
         type: "application/json",
         description:
-          "Minimal valid EventDraftData payload that passes both schema validation and the editorial audit.",
+          "Minimal CLI input payload that parses against `event-schema` and audits clean after the CLI flattens it to the wire shape. The agent's copy → edit → `localpulse drafts lint event.json` → `events publish` starting point.",
       },
       {
         rel: "events-rest",
