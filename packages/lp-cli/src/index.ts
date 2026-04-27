@@ -29,6 +29,14 @@ const RENAMED_ROOT_VERBS: ReadonlyMap<string, string> = new Map([
 void main(process.argv.slice(2));
 
 async function main(argv: string[]): Promise<void> {
+  // Resolve the color gate first so the early --help / --version paths
+  // (which short-circuit before the per-command flag parse below) still
+  // see the right Styles. --json / --quiet are per-command, never
+  // combined with bare --help / --version, so defaulting them to false
+  // here is safe; the full gate (including their suppression) runs
+  // again after parseArgv.
+  setColorEnabled(pc.isColorSupported);
+
   if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") {
     stdout.write(rootHelp());
     return;
