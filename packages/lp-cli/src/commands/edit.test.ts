@@ -1,6 +1,13 @@
 import { describe, expect, it } from "bun:test";
 
-import { formatEditJsonOutput, splitEditSetFields } from "./edit";
+import { parseArgv } from "../lib/runtime";
+import type { ResolvedEnv } from "../lib/runtime";
+import { formatEditJsonOutput, runEdit, splitEditSetFields } from "./edit";
+
+const LOCAL_ENV: ResolvedEnv = {
+  api_url: "http://localhost:8000",
+  auth_optional: true,
+};
 
 describe("splitEditSetFields", () => {
   it("routes scalar event fields into the flat PATCH payload", () => {
@@ -79,5 +86,21 @@ describe("formatEditJsonOutput", () => {
 
   it("returns undefined when neither branch ran (nothing to print)", () => {
     expect(formatEditJsonOutput(undefined, null)).toBeUndefined();
+  });
+});
+
+describe("runEdit usage gating", () => {
+  // Why the message must name `events show`: bare `events edit <id>`
+  // would otherwise auth-prompt an agent that just wants to read.
+  it("rejects `events edit <id>` without --set and points at events show", async () => {
+    await expect(runEdit(parseArgv(["abc-123"]), LOCAL_ENV)).rejects.toThrow(
+      /requires at least one `--set key=value`.*localpulse events show/s,
+    );
+  });
+
+  it("rejects bare `events edit <id> --dry-run` (--dry-run requires --set)", async () => {
+    await expect(
+      runEdit(parseArgv(["abc-123", "--dry-run"]), LOCAL_ENV),
+    ).rejects.toThrow(/requires at least one `--set key=value`/);
   });
 });

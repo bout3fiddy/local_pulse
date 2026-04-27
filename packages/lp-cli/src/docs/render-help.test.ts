@@ -19,6 +19,7 @@ import {
   publishHelp,
   rootHelp,
   searchHelp,
+  showHelp,
 } from "../help";
 
 /**
@@ -32,6 +33,7 @@ describe("render-help snapshots", () => {
     ["events", () => eventsHelp()],
     ["events.publish", () => publishHelp()],
     ["events.search", () => searchHelp()],
+    ["events.show", () => showHelp()],
     ["events.edit", () => editHelp()],
     ["drafts", () => draftsHelp()],
     ["drafts.list", () => draftsListHelp()],

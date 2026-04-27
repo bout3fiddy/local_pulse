@@ -24,13 +24,13 @@ const MUSIC_PROVIDERS_SLASHED = describeProvidersSlashed(
 export const EVENTS_PARENT_COMMAND: Command = {
   id: "events",
   label: "Events",
-  summary: "Publish, search, and edit events on Local Pulse",
-  usage: "localpulse events <publish|search|edit> [options]",
-  subcommands: ["events.publish", "events.search", "events.edit"],
+  summary: "Publish, search, view, and edit events on Local Pulse",
+  usage: "localpulse events <publish|search|show|edit> [options]",
+  subcommands: ["events.publish", "events.search", "events.show", "events.edit"],
   examples: [
     { command: "localpulse events publish event.json poster.jpg" },
     { command: 'localpulse events search "amsterdam"' },
-    { command: "localpulse events edit <poster_id>" },
+    { command: "localpulse events show <poster_id>" },
     { command: "localpulse events edit <poster_id> --set is_sold_out=true" },
   ],
 };
@@ -468,28 +468,52 @@ export const EVENTS_SEARCH_COMMAND: Command = {
   ],
 };
 
+export const EVENTS_SHOW_COMMAND: Command = {
+  id: "events.show",
+  parentId: "events",
+  label: "Show",
+  navLabel: "Show",
+  summary: "View details of a published event (read-only)",
+  usage: "localpulse events show <poster_id> [options]",
+  args: [
+    { name: "poster_id", required: true, description: "Poster UUID of the published event" },
+  ],
+  flags: [
+    { name: "--json", description: "Output structured JSON" },
+    { name: "--help", description: "Show this help" },
+  ],
+  examples: [
+    { label: "View event details", command: "localpulse events show abc-123" },
+    { label: "JSON output for programmatic use", command: "localpulse events show abc-123 --json" },
+    {
+      label: "Pipe one field with jq",
+      command: "localpulse events show abc-123 --json | jq '.event.ticketing_url'",
+    },
+  ],
+  editableFieldsRef: true,
+};
+
 export const EVENTS_EDIT_COMMAND: Command = {
   id: "events.edit",
   parentId: "events",
   label: "Edit",
   navLabel: "Edit",
-  summary: "View and update published event fields",
-  usage: "localpulse events edit <poster_id> [options]",
+  summary: "Update published event fields (use `events show` to view)",
+  usage: "localpulse events edit <poster_id> --set key=value [--set key=value ...]",
   args: [
     { name: "poster_id", required: true, description: "Poster UUID of the published event" },
   ],
   flags: [
-    { name: "--set", value: "key=value", description: "Set a field (repeatable for multiple fields)" },
+    { name: "--set", value: "key=value", description: "Set a field (repeatable for multiple fields). Required — `events edit` without `--set` errors and points at `events show`." },
     {
       name: "--dry-run",
       description:
-        "Compute the merged event locally and print the field diff (`changes[]`) without calling PATCH. Pairs with `--set`; on its own it's a no-op.",
+        "Compute the merged event locally and print the field diff (`changes[]`) without calling PATCH. Requires `--set`.",
     },
     { name: "--json", description: "Output structured JSON" },
     { name: "--help", description: "Show this help" },
   ],
   examples: [
-    { label: "View editable fields", command: "localpulse events edit abc-123" },
     { label: "Update event title", command: 'localpulse events edit abc-123 --set title="Updated Event Name"' },
     {
       label: "Preview the diff before writing",
@@ -506,8 +530,7 @@ export const EVENTS_EDIT_COMMAND: Command = {
       command:
         'localpulse events edit abc-123 --set \'entities=[{"name":"Artist","entity_type":"performer","links":[{"type":"spotify","url":"https://open.spotify.com/artist/..."}]}]\'',
     },
-    { label: "JSON output for programmatic use", command: "localpulse events edit abc-123 --json" },
-    { command: 'localpulse events edit abc-123 --set title="X" --json' },
+    { label: "JSON output for programmatic use", command: 'localpulse events edit abc-123 --set title="X" --json' },
   ],
   editableFieldsRef: true,
 };
@@ -644,7 +667,7 @@ export const ROOT_COMMAND: Command = {
     { command: "localpulse drafts guide" },
     { command: "localpulse drafts lint event.json" },
     { command: "localpulse drafts edit <draft_id>" },
-    { command: "localpulse events edit <poster_id>" },
+    { command: "localpulse events show <poster_id>" },
   ],
 };
 
@@ -681,6 +704,7 @@ export const COMMANDS: Command[] = [
   EVENTS_PARENT_COMMAND,
   EVENTS_PUBLISH_COMMAND,
   EVENTS_SEARCH_COMMAND,
+  EVENTS_SHOW_COMMAND,
   EVENTS_EDIT_COMMAND,
   CONFIG_PARENT_COMMAND,
   CONFIG_SET_COMMAND,

@@ -12,6 +12,7 @@ import {
   EVENTS_EDIT_COMMAND,
   EVENTS_PUBLISH_COMMAND,
   EVENTS_SEARCH_COMMAND,
+  EVENTS_SHOW_COMMAND,
 } from "./commands";
 import { EXIT_CODES } from "./flags";
 import { EDITABLE_EVENT_FIELDS, SCHEMA_SECTIONS } from "./schema";
@@ -35,6 +36,7 @@ export function buildAgentReference(): string {
     `    ${EVENTS_PUBLISH_COMMAND.usage}`,
     ...flagLines(EVENTS_PUBLISH_COMMAND),
     `    ${EVENTS_SEARCH_COMMAND.usage}`,
+    `    ${EVENTS_SHOW_COMMAND.usage}`,
     `    ${EVENTS_EDIT_COMMAND.usage}`,
     "",
     "  Drafts:",

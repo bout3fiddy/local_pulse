@@ -23,7 +23,8 @@ Commands:
   drafts delete  Delete a draft (single ID, or batch by --status / --older-than)
   events publish Publish an event (audit-blocking; run \`drafts lint\` first)
   events search  Search upcoming events
-  events edit    View and update published event fields
+  events show    View details of a published event (read-only)
+  events edit    Update published event fields (requires \`--set\`)
   config         View and change CLI configuration
 
 Options:
@@ -84,7 +85,7 @@ Quick start:
   localpulse drafts guide
   localpulse drafts lint event.json
   localpulse drafts edit <draft_id>
-  localpulse events edit <poster_id>
+  localpulse events show <poster_id>
 
 Local dev:
   localpulse config set api-url http://localhost:8000
@@ -449,12 +450,13 @@ Examples:
   localpulse drafts delete --status failed --older-than 24h
   localpulse drafts list --quiet | xargs -n1 localpulse drafts delete
 `,
-  events: `Usage: localpulse events <publish|search|edit> [options]
+  events: `Usage: localpulse events <publish|search|show|edit> [options]
 
 Subcommands:
   publish  Publish an event to Local Pulse from event JSON + poster
   search   Search upcoming events
-  edit     View and update published event fields
+  show     View details of a published event (read-only)
+  edit     Update published event fields (requires --set)
 
 Run \`localpulse events <subcommand> --help\` for subcommand details.
 
@@ -465,12 +467,12 @@ Exit codes:
   3  server error (5xx)
   4  pairing required (non-TTY, no credentials)
   5  duplicate event — publish found an existing match; do not retry
-  6  event not found — edit targeted a missing poster_id
+  6  event not found — show / edit targeted a missing poster_id
 
 Examples:
   localpulse events publish event.json poster.jpg
   localpulse events search "amsterdam"
-  localpulse events edit <poster_id>
+  localpulse events show <poster_id>
   localpulse events edit <poster_id> --set is_sold_out=true
 `,
   "events.publish": `Usage: localpulse events publish <event.json> <poster.jpg> [extra1] [extra2]
@@ -622,31 +624,52 @@ Examples:
   localpulse events search "amsterdam" --quiet
   localpulse events search "amsterdam" --json | jq '.results[].frontend_url'
 `,
-  "events.edit": `Usage: localpulse events edit <poster_id> [options]
+  "events.show": `Usage: localpulse events show <poster_id> [options]
 
-View and update published event fields. Without --set, prints the current
-editable values. With --set, applies partial updates to the event.
+View details of a published event. Read-only — no audit, no mutation.
+To change a field, use \`localpulse events edit <poster_id>\`.
+
+Arguments:
+  poster_id               Poster UUID of the published event.
+
+Options:
+  --json                  Output structured JSON
+                          ({ status: "success", code: "event_show",
+                            poster_id, event, media }).
+  --help                  Show this help.
+
+Exit codes:
+  0  success
+  2  authentication error (401/403)
+  3  server error (5xx)
+  4  pairing required (non-TTY, no credentials)
+  6  event not found — the poster_id does not exist
+
+Examples:
+  localpulse events show abc-123
+  localpulse events show abc-123 --json
+  localpulse events show abc-123 --json | jq '.event.ticketing_url'
+`,
+  "events.edit": `Usage: localpulse events edit <poster_id> --set key=value [--set key=value ...]
+
+Update published event fields. \`--set\` is required — running
+\`localpulse events edit <poster_id>\` without it errors and points
+at \`localpulse events show\` for the read.
 
 Arguments:
   poster_id               Poster UUID of the published event
 
-View current fields:
-  localpulse events edit <poster_id>          Show all editable fields
-  localpulse events edit <poster_id> --json   Output as structured JSON
-
-Update event fields:
-  --set key=value         Set a field (repeatable for multiple fields)
+Options:
+  --set key=value         Set a field (repeatable for multiple fields).
+                          Required.
   --dry-run               Compute the merged event locally and print the
                           field diff (changes[]) without calling PATCH.
-                          Pairs with --set; on its own it's a no-op.
-  --json                  Output full updated event detail as JSON
+                          Requires --set.
+  --json                  Output structured JSON.
+  --help                  Show this help.
 
   Values are auto-parsed: true/false → boolean, null → null,
   JSON arrays/objects → parsed, everything else → string.
-
-Options:
-  --json                  Output structured JSON
-  --help                  Show this help
 
 Event fields:
   title, description, event_datetime, event_datetimes,
@@ -660,9 +683,6 @@ Event fields:
   one search-index rebuild). Unknown keys on \`--set\` are rejected.
 
 Examples:
-  # View editable fields
-  localpulse events edit abc-123
-
   # Update event title
   localpulse events edit abc-123 --set title="Updated Event Name"
 
@@ -682,12 +702,13 @@ Examples:
   localpulse events edit abc-123 --set 'entities=[{"name":"Iguana Death Cult","entity_type":"performer","links":[{"type":"spotify","url":"https://open.spotify.com/artist/3krOZK9c8q5QOdt9QSdEV8"}]}]'
 
   # JSON output for programmatic use
-  localpulse events edit abc-123 --json
   localpulse events edit abc-123 --set title="X" --json
+
+To view current fields, use \`localpulse events show <poster_id>\`.
 
 Exit codes:
   0  success
-  1  usage / validation error (bad --set field)
+  1  usage / validation error (missing --set, bad --set field)
   2  authentication error (401/403)
   3  server error (5xx)
   4  pairing required (non-TTY, no credentials)

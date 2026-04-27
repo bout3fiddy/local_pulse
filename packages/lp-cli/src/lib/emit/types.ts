@@ -25,7 +25,7 @@ export type SuccessCode =
   | "lint_clean"
   | "lint_findings"
   | "guide_emitted"
-  | "edit_read"
+  | "event_show"
   | "edit_applied"
   | "search_results"
   | "auth_ok"
