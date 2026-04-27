@@ -3,6 +3,7 @@ import { stdout } from "node:process";
 import { CLI_TIME_INTENTS, type CliTimeIntent } from "@localpulse/api-contracts";
 
 import {
+  getColorEnabled,
   hasOption,
   readNumberOption,
   readStringOption,
@@ -11,7 +12,8 @@ import {
   type parseArgv,
 } from "../lib/runtime";
 import type { SuccessEnvelope } from "../lib/emit";
-import { searchCliEvents, type SearchEventCard } from "../lib/wire";
+import { searchCliEvents } from "../lib/wire";
+import { formatSearchResults, makeStyles } from "../lib/render";
 import { searchHelp } from "../help";
 
 export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
@@ -30,11 +32,12 @@ export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: Resol
   const allEvents = hasOption(parsed, "all");
   const dateFilter = readDateFilterOption(parsed);
   const time_intent = allEvents ? undefined : (dateFilter ?? "upcoming");
+  const cityFilter = readStringOption(parsed, "city");
 
   const apiUrl = env.api_url;
   const result = await searchCliEvents(apiUrl, {
     query,
-    city: readStringOption(parsed, "city"),
+    city: cityFilter,
     time_intent,
     timezone: readStringOption(parsed, "tz"),
     limit: readNumberOption(parsed, "limit") ?? 10,
@@ -55,31 +58,13 @@ export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: Resol
     return;
   }
 
-  if (result.results.length === 0) {
-    stdout.write("No events found.\n");
-    return;
-  }
-
-  for (const card of result.results) {
-    printSearchCard(card);
-  }
-
-  if (result.next_cursor !== null) {
-    stdout.write(`\n(more results: localpulse events search "${query}" --cursor ${result.next_cursor})\n`);
-  }
-}
-
-function printSearchCard(card: SearchEventCard): void {
-  const parts = [card.title ?? "Untitled"];
-  if (card.event_datetime) {
-    parts.push(card.event_datetime);
-  }
-  // No `card.location` fallback — the backend never populated it.
-  if (card.venue_name && card.venue_city) {
-    parts.push(`${card.venue_name}, ${card.venue_city}`);
-  }
-  stdout.write(`${parts.join(" — ")}\n`);
-  stdout.write(`  ${card.frontend_url}\n`);
+  stdout.write(
+    formatSearchResults(
+      result,
+      { query, city: cityFilter, time_intent },
+      makeStyles(getColorEnabled()),
+    ),
+  );
 }
 
 function readDateFilterOption(

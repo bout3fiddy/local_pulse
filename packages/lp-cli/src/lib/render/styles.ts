@@ -1,4 +1,11 @@
-import pc from "picocolors";
+import { createColors } from "picocolors";
+
+// Force-enabled palette: independent of process.stdout.isTTY so tests
+// (which run in non-TTY contexts) can assert ANSI is actually applied.
+// Whether to USE this palette is a separate decision threaded via
+// `setColorEnabled(...)` in src/index.ts; the resolution there honors
+// TTY + NO_COLOR / FORCE_COLOR via picocolors.isColorSupported.
+const pc = createColors(true);
 
 export type StyleFn = (s: string) => string;
 
