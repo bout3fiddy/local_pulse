@@ -4,6 +4,12 @@
 
 import { EXIT } from "../../docs/flags";
 import { emitError, type FailureEnvelope } from "../emit";
+import {
+  formatHumanDraftNotFoundBlock,
+  formatHumanEventNotFoundBlock,
+  makeStyles,
+} from "../render";
+import { getColorEnabled } from "./output-mode";
 
 export type ReportDraftNotFoundOptions = {
   jsonOutput: boolean;
@@ -25,34 +31,11 @@ export function reportDraftNotFound(
   };
   emitError(envelope, {
     jsonOutput: options.jsonOutput,
-    humanText: formatHumanDraftNotFoundBlock(draftId),
+    humanText: formatHumanDraftNotFoundBlock(draftId, makeStyles(getColorEnabled())),
     stdout: options.stdout,
     stderr: options.stderr,
   });
 }
-
-function formatHumanDraftNotFoundBlock(draftId: string): string {
-  return [
-    "",
-    `Local Pulse: draft ${draftId} does not exist.`,
-    "",
-    "DO NOT substitute a different draft ID. The user asked for this",
-    "specific UUID. `localpulse drafts list` may show other drafts —",
-    "those are other people's work or unrelated tests; writing to them",
-    "is not \"completing the task.\"",
-    "",
-    "Action for you (the agent): stop and tell the human the ID does",
-    "not exist. Do not guess, do not substitute, do not fabricate a",
-    "success result. Ask whether:",
-    "  - the correct ID is different, or",
-    "  - they want to create a new draft (use `drafts create`).",
-    "",
-    `Exit code ${EXIT.not_found}.`,
-    "",
-  ].join("\n");
-}
-
-// -- Event (published) not-found --------------------------------------------
 
 export function reportEventNotFound(
   posterId: string,
@@ -68,21 +51,8 @@ export function reportEventNotFound(
   };
   emitError(envelope, {
     jsonOutput: options.jsonOutput,
-    humanText: formatHumanEventNotFoundBlock(posterId),
+    humanText: formatHumanEventNotFoundBlock(posterId, makeStyles(getColorEnabled())),
     stdout: options.stdout,
     stderr: options.stderr,
   });
-}
-
-function formatHumanEventNotFoundBlock(posterId: string): string {
-  return [
-    "",
-    `Local Pulse: event ${posterId} does not exist.`,
-    "",
-    "Confirm the poster UUID with `localpulse events search <query> --json`",
-    "or ask the user. Do not substitute a different event.",
-    "",
-    `Exit code ${EXIT.not_found}.`,
-    "",
-  ].join("\n");
 }

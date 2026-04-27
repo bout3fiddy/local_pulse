@@ -2,6 +2,7 @@ import { stdout } from "node:process";
 
 import {
   deleteConfig,
+  getColorEnabled,
   getConfigPath,
   hasOption,
   loadConfig,
@@ -11,6 +12,12 @@ import {
   type parseArgv,
 } from "../lib/runtime";
 import type { SuccessEnvelope } from "../lib/emit";
+import {
+  formatConfig,
+  formatConfigReset,
+  formatConfigUpdated,
+  makeStyles,
+} from "../lib/render";
 import { configHelp } from "../help";
 
 export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<void> {
@@ -33,6 +40,8 @@ export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<v
       : "config";
   validateFlags(parsed, configKey, subcommand ? `config ${subcommand}` : "config");
 
+  const styles = makeStyles(getColorEnabled());
+
   if (!subcommand) {
     const config = await loadConfig();
     const env = await resolveEnvContext(config);
@@ -45,11 +54,12 @@ export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<v
       };
       stdout.write(`${JSON.stringify(envelope)}\n`);
     } else {
-      stdout.write(`API URL: ${env.api_url}\n`);
-      if (env.auth_optional) {
-        stdout.write(`Auth:    not required (local server)\n`);
-      }
-      stdout.write(`Config:  ${getConfigPath()}\n`);
+      stdout.write(
+        formatConfig(
+          { apiUrl: env.api_url, authOptional: env.auth_optional, configPath: getConfigPath() },
+          styles,
+        ),
+      );
     }
     return;
   }
@@ -72,8 +82,7 @@ export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<v
       };
       stdout.write(`${JSON.stringify(envelope)}\n`);
     } else {
-      stdout.write(`API URL set to ${config.api_url}\n`);
-      stdout.write(`Config saved to ${path}\n`);
+      stdout.write(formatConfigUpdated(config.api_url, path, styles));
     }
     return;
   }
@@ -87,10 +96,8 @@ export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<v
         reset: deleted,
       };
       stdout.write(`${JSON.stringify(envelope)}\n`);
-    } else if (deleted) {
-      stdout.write("Config reset to defaults.\n");
     } else {
-      stdout.write("No config file found (already using defaults).\n");
+      stdout.write(formatConfigReset(deleted, styles));
     }
     return;
   }

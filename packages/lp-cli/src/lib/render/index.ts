@@ -22,3 +22,23 @@ export {
   formatDraftsBatchDeleted,
   formatDraftsBatchDryRun,
 } from "./drafts-delete";
+
+export type { AuthAuthenticated, AuthAnonymous, DeviceCodeInfo } from "./auth";
+export {
+  formatAuthAnonymousLocal,
+  formatAuthDevicePrompt,
+  formatAuthLoggedOut,
+  formatAuthLoginSuccess,
+  formatAuthStatusFailure,
+  formatAuthStatusOk,
+  formatAuthStatusUnauthenticated,
+  formatHumanPairingStatusBlock,
+} from "./auth";
+
+export type { ConfigState } from "./config";
+export { formatConfig, formatConfigReset, formatConfigUpdated } from "./config";
+
+export {
+  formatHumanDraftNotFoundBlock,
+  formatHumanEventNotFoundBlock,
+} from "./not-found";
