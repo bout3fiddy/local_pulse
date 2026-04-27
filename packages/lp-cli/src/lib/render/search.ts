@@ -31,9 +31,7 @@ export function formatSearchResults(
   lines.push("");
 
   const buckets = bucketByDate(result.results, (c) => c.event_datetime ?? null, now);
-  for (let i = 0; i < buckets.length; i++) {
-    const bucket = buckets[i]!;
-    if (i > 0) lines.push("");
+  for (const bucket of buckets) {
     lines.push(formatBucketHeader(bucket.key, styles));
     for (const card of bucket.items) {
       lines.push(`  ${styles.title(card.title ?? "Untitled")}`);
