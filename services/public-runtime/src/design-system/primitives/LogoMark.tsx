@@ -1,4 +1,4 @@
-import { mergeProps } from "solid-js";
+import { createUniqueId, mergeProps } from "solid-js";
 
 interface LogoMarkProps {
   readonly size?: number;
@@ -15,14 +15,12 @@ const PATH_TOP =
 const PATH_BOTTOM =
   "M 977.31 956.129 C 997.917 955.777 1011.07 975.989 1017.31 993.549 C 1057.23 1105.88 1064.77 1230.15 1119.59 1337.33 C 1141.43 1380.05 1184.3 1416.62 1232.55 1388.29 C 1269.87 1364.7 1297.88 1320.87 1321.77 1284.28 C 1393.84 1173.95 1458.5 1088.51 1604.92 1130.76 C 1604.95 1147.55 1605.85 1165.26 1606.15 1182.24 C 1607.16 1248.26 1607.12 1314.3 1606.02 1380.32 C 1605.17 1457.22 1613.15 1555.96 1555.06 1614.98 C 1501.25 1669.65 1420.44 1670.69 1348.9 1671.3 C 1273.35 1671.35 1197.8 1670.15 1122.29 1667.71 C 1086.13 1666.78 1048.39 1664.97 1012.36 1665 L 775.44 1666.98 C 728.825 1667.6 682.256 1669.51 635.536 1668.14 C 581.685 1666.55 523.371 1655.07 485.122 1613.92 C 440.544 1565.96 443.303 1496.2 445.411 1435.14 C 660.47 1435.72 831.739 1319.32 902.14 1116.81 C 917.628 1072.26 931.986 1026.56 949.664 983.005 C 955.025 969.799 963.951 960.919 977.31 956.129 z";
 
-let gradientCounter = 0;
-
 function LogoMark(rawProps: LogoMarkProps) {
   const props = mergeProps({ size: 32, title: "Local Pulse" }, rawProps);
-  const uid = `lp-${++gradientCounter}`;
-  const fillId = `${uid}-fill`;
-  const strokeId = `${uid}-stroke`;
-  const domeId = `${uid}-dome`;
+  const uid = createUniqueId();
+  const fillId = `lp-${uid}-fill`;
+  const strokeId = `lp-${uid}-stroke`;
+  const domeId = `lp-${uid}-dome`;
   return (
     <svg
       width={props.size}
