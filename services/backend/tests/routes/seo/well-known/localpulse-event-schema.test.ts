@@ -121,9 +121,9 @@ describe("GET /.well-known/localpulse/event-schema.json", () => {
     ).map((f) => f.field);
     expect(summary!.required).toEqual(alwaysRequired);
     expect(summary!.required).not.toContain("description_paragraphs");
-    // WP-05: `description` and `description_paragraphs` were promoted out
-    // of the legacy `oneOf` group — both are now always-required.
-    // `[performers, entities]` is the only surviving group (music-gated).
+    // `description` and `description_paragraphs` are always-required —
+    // they are not part of any `oneOf` group. `[performers, entities]`
+    // is the only surviving group (music-gated).
     expect(summary!.one_of).toEqual([["performers", "entities"]]);
     expect(summary!.audit_url).toBe(
       "https://localpulse.nl/.well-known/localpulse/audit-checks.json",
@@ -155,12 +155,11 @@ describe("GET /.well-known/localpulse/event-schema.json", () => {
   });
 
   test("served-schema property keys match `EventInputObjectSchema.shape` (well-known surfaces are in lock-step)", async () => {
-    // Codex PR #146 review: regression guard. Previously the example
-    // emitted nested-input shape while the schema was wire shape, so
-    // an agent following the publish-skill flow ("fetch schema, copy
-    // example, lint") would fail with `schema_invalid`. Assert the
-    // schema endpoint and the example endpoint share the same
-    // structural source-of-truth.
+    // Regression guard: the schema endpoint and the example endpoint
+    // must share the same structural source-of-truth. If the example
+    // emits nested-input shape while the schema is wire shape, an
+    // agent following the publish-skill flow ("fetch schema, copy
+    // example, lint") fails with `schema_invalid`.
     const { EventInputObjectSchema } = await import("@localpulse/api-contracts");
     const { buildEventExample } = await import("@localpulse/api-contracts/docs");
     const body = await fetchSchema();

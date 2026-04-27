@@ -5,14 +5,13 @@
  * PATCH); the adapter returns the `search_blob = jsonb_set(...)` SQL
  * fragment and the parameters to append.
  *
- * WP-01: the previous implementation ran a hand-rolled mapping
- * (`DEFAULT_BLOB_STR_MAPPING`) which silently omitted `lineup_text`,
- * `description_paragraphs`, and the `performers → artists|participants`
- * rebuild. Any PATCH to those fields left `search_blob` stale and
- * corrupted the generated `search_tsv`. The adapter now funnels through
- * `projectEventToBlob` so publish and edit both derive the blob via one
- * projection, then emits `jsonb_set` ops by diffing the resulting blob
- * against the current one — one op per changed key.
+ * The adapter funnels through `projectEventToBlob` so publish and edit
+ * both derive the blob via one projection, then emits `jsonb_set` ops by
+ * diffing the resulting blob against the current one — one op per
+ * changed key. This is what guarantees PATCHes to `lineup_text`,
+ * `description_paragraphs`, and `performers` (which fans out to
+ * `artists` + `participants`) keep `search_blob` and the generated
+ * `search_tsv` consistent.
  *
  * The SQL surface per PATCH is unchanged: a single assignment of
  * `search_blob = jsonb_set(jsonb_set(..., k1, v1), k2, v2, ...)` with

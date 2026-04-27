@@ -133,14 +133,11 @@ describe("buildDraftsCreateSuccessEnvelope", () => {
     };
   }
 
-  // Regression (Bugbot, medium severity): the success envelope used to
-  // gate `publishable` on `auditSummary.pass` only — ignoring poster
-  // findings. `events publish` blocks on poster findings even when
-  // `drafts create` only warns, so a draft created with a too-small
-  // poster but a clean editorial audit was reported as
-  // `publishable: true` even though the eventual publish would 422.
-  // The dry-run envelope already gated on both signals; the success
-  // envelope must agree.
+  // Regression: `publishable` must gate on both `auditSummary.pass` and
+  // poster findings. `events publish` blocks on poster findings even
+  // when `drafts create` only warns, so a draft with a too-small poster
+  // and a clean editorial audit must report `publishable: false` —
+  // the dry-run envelope and the success envelope have to agree.
   it("publishable is false when poster findings exist even with clean editorial audit", () => {
     const posterFindings: PosterAuditFinding[] = [
       {
@@ -196,31 +193,29 @@ describe("buildDraftsCreateSuccessEnvelope", () => {
 });
 
 describe("classifyDeleteError", () => {
-  // Regression (Codex P2): `emitDeleteApiError` previously hardcoded
-  // `code: "api_error_other"` for every non-5xx response, while
-  // `next_action` was already specific. Agents that branch on
-  // `status -> code -> next_action` (without reading `http_status`)
-  // could not distinguish 401 expired-auth from 429 throttle from
-  // generic 4xx — so a self-healing dispatch table never reached
-  // `fix_auth` / `retry`. `code` and `next_action` must agree.
+  // Regression: `code` and `next_action` must agree on the failure
+  // surface. Agents that branch on `status -> code -> next_action`
+  // (without reading `http_status`) need to distinguish 401 expired-auth
+  // from 429 throttle from generic 4xx so the self-healing dispatch
+  // table can reach `fix_auth` / `retry`.
   it("maps 401 to auth_token_invalid + fix_auth + EXIT.auth", () => {
     const { code, exitCode, next_action } = classifyDeleteError(
       new CliApiError("unauthorized", { httpStatus: 401 }),
     );
-    // Regression (Codex P2): the shared taxonomy reserves
-    // `auth_required` for "no token" and uses `auth_token_invalid` for
-    // "token present but rejected mid-operation". 401/403 reach this
-    // classifier only after `ensureAuthenticatedToken` succeeded, so
-    // the token was rejected — `auth_token_invalid` is the right code,
-    // matching `classifyByHttpStatus` and `runAuthStatus`.
+    // Regression: the shared taxonomy reserves `auth_required` for
+    // "no token" and uses `auth_token_invalid` for "token present but
+    // rejected mid-operation". 401/403 reach this classifier only after
+    // `ensureAuthenticatedToken` succeeded, so the token was rejected —
+    // `auth_token_invalid` is the right code, matching
+    // `classifyByHttpStatus` and `runAuthStatus`.
     expect(code).toBe("auth_token_invalid");
     expect(next_action.action).toBe("fix_auth");
-    // Regression (Codex P2): wrapping shell scripts dispatch on the
-    // exit code without parsing JSON; auth failures must use the
-    // dedicated `EXIT.auth` (2), not the generic 1.
+    // Regression: wrapping shell scripts dispatch on the exit code
+    // without parsing JSON; auth failures must use the dedicated
+    // `EXIT.auth` (2), not the generic 1.
     expect(exitCode).toBe(2);
-    // Regression (Bugbot, low severity): the recovery command must
-    // match `authLoginNextAction()` so an agent that keys off
+    // Regression: the recovery command must match
+    // `authLoginNextAction()` so an agent that keys off
     // `next_action.command` sees the same value across `auth status`,
     // `events publish`, and `drafts delete`.
     expect((next_action as { command?: string }).command).toBe(
@@ -262,10 +257,10 @@ describe("classifyDeleteError", () => {
     );
     expect(code).toBe("api_error_other");
     expect(next_action.action).toBe("ask_human");
-    // Regression (Bugbot, low severity): the catch-all branch used to
-    // default `reason: "id_unknown"` for every non-401/403/429/5xx,
-    // including 400 / 422. That misled operators into chasing a
-    // missing draft ID when the actual fault was a malformed request.
+    // Regression: the catch-all 4xx branch must NOT default to
+    // `reason: "id_unknown"`. Mapping 400 / 422 / generic 4xx to
+    // "id_unknown" misleads operators into chasing a missing draft ID
+    // when the real fault is a malformed request.
     expect((next_action as { reason?: string }).reason).toBe("api_error");
   });
 

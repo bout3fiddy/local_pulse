@@ -1,9 +1,9 @@
 /**
  * Cross-user isolation tests for `useCliTokenManager`.
  *
- * Regression (Codex P1): the plaintext `newToken()` signal persisted
+ * Regression: the plaintext `newToken()` signal must not persist
  * across sign-out and sign-in-as-a-different-user on the same `/dev`
- * tab. The token-row fallback then rendered user A's just-minted
+ * tab. Otherwise the token-row fallback renders user A's just-minted
  * plaintext secret to user B.
  */
 

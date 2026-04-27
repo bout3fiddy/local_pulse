@@ -1,12 +1,12 @@
 /**
- * WP-01 regression tests for `projectEventToBlob`.
+ * Regression tests for `projectEventToBlob`.
  *
  * The projection is the single source of truth for the `search_blob`
  * payload. These tests lock down:
  *   1. Every key in `FULL_TEXT_SCALAR_KEYS` + `FULL_TEXT_LIST_KEYS` is
  *      reachable through the projection.
  *   2. `artists` + `participants` are rebuilt from `performers ∪
- *      entityNames` on every call — the exact bug shape fixed in WP-01.
+ *      entityNames` on every call.
  *   3. The output is byte-equivalent to `build(...)` so publish and
  *      edit cannot diverge on blob shape.
  */

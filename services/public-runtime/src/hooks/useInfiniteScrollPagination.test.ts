@@ -151,12 +151,12 @@ describe("restoreVisibleCount", () => {
     });
   });
 
-  // Regression (Codex P2): if the expected cache→fresh-fetch transition
-  // never arrives (refresh fails, no new array produced), the
-  // suppression flag used to leak and silently swallow the NEXT real
-  // filter/tab change. A bounded timer now drops the suppression; this
-  // test simulates the timeout firing via a monkey-patched setTimeout
-  // handle so it runs synchronously without a real 5s wait.
+  // Regression: if the expected cache→fresh-fetch transition never
+  // arrives (refresh fails, no new array produced), the suppression
+  // flag must not leak and silently swallow the NEXT real filter/tab
+  // change. A bounded timer drops the suppression; this test simulates
+  // the timeout firing via a monkey-patched setTimeout handle so it
+  // runs synchronously without a real 5s wait.
   it("drops leaked suppression after the bounded timeout", async () => {
     const realSetTimeout = globalThis.setTimeout;
     const realClearTimeout = globalThis.clearTimeout;
@@ -209,11 +209,10 @@ describe("restoreVisibleCount", () => {
 });
 
 describe("filterKey", () => {
-  // Regression (Codex P2 on PR #138): clearing a filter whose
-  // filtered rows happen to be a strict prefix of the baseline feed
-  // must NOT benefit from the prefix-append preservation. Without the
-  // explicit filterKey gate, visibleCount leaked across filter
-  // transitions.
+  // Regression: clearing a filter whose filtered rows happen to be a
+  // strict prefix of the baseline feed must NOT benefit from the
+  // prefix-append preservation. Without the explicit filterKey gate,
+  // visibleCount leaks across filter transitions.
   it("forces a reset when filterKey moves, even if items extended by prefix", async () => {
     await createRoot(async (dispose) => {
       const baseline = Array.from({ length: 40 }, (_, i) => ({ id: `e-${i}` }));

@@ -3,8 +3,8 @@
  *
  * Each `describe` block asserts that a minimal valid fixture parses; the
  * negative describe asserts that dropping a required field makes the
- * parse fail. Golden JSON captures from the live backend will be layered
- * on top in a future iteration (WP-03+ round-trip validation).
+ * parse fail. Golden JSON captures from the live backend may be layered
+ * on top in a future iteration.
  */
 import { describe, expect, it } from "bun:test";
 

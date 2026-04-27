@@ -2,7 +2,7 @@
  * Port of `tests/shared/test_image_validator.py`.
  *
  * Goal: same happy/reject matrix as Python so a future contract-level
- * comparison (WP-15 or similar) can use either test suite as the golden.
+ * comparison can use either test suite as the golden.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -20,7 +20,7 @@ import {
 
 async function buildPngBytes(size = 256): Promise<Uint8Array> {
   // Fill with cryptographically random bytes so the PNG encoder cannot
-  // compress the payload down past the WP-01 raised image floor
+  // compress the payload down past the raised image floor
   // (`MIN_IMAGE_BYTES = 20 KB`).
   const noise = await import("node:crypto").then(({ randomBytes }) =>
     randomBytes(size * size * 3),
@@ -80,11 +80,10 @@ describe("verifyImageContent", () => {
     expect(verifyImageContent(payload)).rejects.toThrow(/valid image/);
   });
 
-  test("rejects an image at the old 100-byte floor (WP-01 raised floor regression)", async () => {
-    // The 2026-04-24 ingest incident published events with 1.3 KB / 3.9 KB
-    // grayscale stub JPEGs. With the raised floor in place, anything
-    // below `MIN_IMAGE_SIZE` (20 KB) must be rejected at the validator —
-    // the belt-and-braces guard for direct API calls that bypass the CLI.
+  test("rejects an image below the raised floor (regression)", async () => {
+    // Anything below `MIN_IMAGE_SIZE` (20 KB) must be rejected at the
+    // validator — the belt-and-braces guard for direct API calls that
+    // bypass the CLI. Tiny grayscale stub JPEGs (1–4 KB) must fail here.
     const payload = new Uint8Array(4 * 1024).fill(120);
     expect(verifyImageContent(payload)).rejects.toThrow(/too small/);
     expect(MIN_IMAGE_SIZE).toBeGreaterThanOrEqual(20 * 1024);

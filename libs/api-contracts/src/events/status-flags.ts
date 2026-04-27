@@ -5,7 +5,7 @@
  *   - `EVENT_FIELD_REGISTRY` (wraps each flag as an `optionalBoolean`
  *     PATCH field with `kind: "scalar"` storage).
  *   - Frontend render components (`EventPageStatusFlagsRow`,
- *     `StatusFlagsEditor`) — migration scheduled for WP-12.
+ *     `StatusFlagsEditor`).
  *
  * Adding a flag here adds the PATCH field, the backend column write, the
  * docs row, and the renderable label with one edit.

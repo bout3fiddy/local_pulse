@@ -206,12 +206,11 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
   },
 
   // -- Content -------------------------------------------------------------
-  // WP-05: `description` AND `description_paragraphs` are now BOTH
-  // required for every publishable event (was previously a `oneOf`).
-  // The substantiveness contract — ≥60 chars / ≥10 words on
-  // `description`, ≥2 paragraphs of 4–5 sentences each — is enforced
-  // by the audit functions, not the schema, so the loose Zod shape
-  // stays unchanged.
+  // `description` AND `description_paragraphs` are BOTH required for every
+  // publishable event. The substantiveness contract — ≥60 chars / ≥10
+  // words on `description`, ≥2 paragraphs of 4–5 sentences each — is
+  // enforced by the audit functions, not the schema, so the loose Zod
+  // shape stays unchanged.
   {
     key: "description",
     schema: z.string().max(MAX_DESCRIPTION_LENGTH),

@@ -101,10 +101,10 @@ describe('useLandingCityCounts', () => {
     });
   });
 
-  // Regression (Codex P2 on PR #138): an empty server payload is an
-  // authoritative "no upcoming events" answer — showing chips for
-  // locally-loaded rows after that would contradict the backend and
-  // produce inconsistent state.
+  // Regression: an empty server payload is an authoritative "no
+  // upcoming events" answer — showing chips for locally-loaded rows
+  // after that would contradict the backend and produce inconsistent
+  // state.
   it('trusts an empty cities[] from the server instead of falling back', async () => {
     fetchCityCountsMock.mockResolvedValue({ cities: [] });
     const [events] = createSignal<EventSummary[]>([

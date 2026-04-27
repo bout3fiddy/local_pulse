@@ -316,7 +316,7 @@ export async function runCreateAndUpload(
     ...liveness.findings,
   ];
   // Only Places-API transients surface as `check_warnings[]`; embed
-  // liveness transients are findings post-WP-03.
+  // liveness transients are blocking findings, not warnings.
   const checkWarnings: AuditFinding[] = [...venueCheck.warnings];
   if (checkWarnings.length > 0 && !jsonOutput) {
     process.stderr.write("Check warnings (non-blocking):\n");

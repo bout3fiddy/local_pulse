@@ -96,7 +96,7 @@ describe('buildYahooCalendarUrl', () => {
     expect(url.searchParams.has('dur')).toBe(false);
   });
 
-  // WP-04 regression: non-CET user sees Amsterdam wall-clock.
+  // Regression: non-CET user sees Amsterdam wall-clock.
   //
   // The event starts at 22:00 Europe/Amsterdam on a summer date
   // (=20:00 UTC because of CEST/+02:00). The UTC instant in the Date is

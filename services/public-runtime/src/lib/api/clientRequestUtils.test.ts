@@ -98,7 +98,7 @@ describe('clientRequestUtils', () => {
       expect(body).toEqual({ detail: 'Not found' });
     });
 
-    // WP-09 regression: 422 envelopes must parse with the structured
+    // Regression: 422 envelopes must parse with the structured
     // `validation_issues` array alongside a string `detail`.
     it('preserves validation_issues on 422 envelopes', () => {
       const raw = JSON.stringify({

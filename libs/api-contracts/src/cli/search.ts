@@ -6,9 +6,8 @@
  *
  * `location` is intentionally absent from `CliSearchCardSchema` — the
  * backend cannot populate it without reworking `search_blob` (it only
- * stores `venue_name` / `venue_city`) and prior to WP-06 the field was
- * always emitted as `null`. The CLI command dropped its fallback branch
- * in the same WP.
+ * stores `venue_name` / `venue_city`). Callers that want venue text use
+ * `venue_name` / `venue_city` directly.
  */
 import { z } from "zod";
 

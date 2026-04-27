@@ -1,9 +1,8 @@
 /**
  * `GET /api/cli/info` — static metadata for the CLI surface.
  *
- * Public, no auth. WP-01 removed the `ingest_directives_version` field;
- * keep the payload lean so installed CLI clients keep parsing the body with
- * the shipped `parseCliInfoResult`.
+ * Public, no auth. The payload mirrors `parseCliInfoResult` shipped with
+ * the CLI; keep additions strictly additive so older clients keep parsing.
  */
 
 import type { Hono } from "hono";

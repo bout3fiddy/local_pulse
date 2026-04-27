@@ -4,8 +4,8 @@
  * Uses the LOCAL_MODE auth bypass so tests can skip JWT/CLI-token wiring
  * and focus on shape fidelity. Postgres is mocked with an in-memory fake
  * that records every tagged-template invocation and returns deterministic
- * rows. The fake is enough for contract tests — WP-14's Dockerized
- * integration pass will run the same routes against real Postgres.
+ * rows. The fake is enough for contract tests — a separate Dockerized
+ * integration pass runs the same routes against real Postgres.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -222,10 +222,10 @@ describe("PUT /api/users/profile", () => {
     expect(body.detail).toMatch(/does not belong/);
   });
 
-  // Regression (Codex P2): parseOnboardingPromptedAt previously used
-  // `new Date(raw)` which normalizes impossible calendar values like
-  // `2026-02-30T12:00:00Z` to March 2 and silently stored the shifted
-  // timestamp. The parser must reject these with 422 instead.
+  // Regression: parseOnboardingPromptedAt must reject impossible
+  // calendar values like `2026-02-30T12:00:00Z` with 422. Naive
+  // `new Date(raw)` normalizes them to March 2 and silently stores
+  // the shifted timestamp.
   test("rejects impossible calendar dates in onboarding_prompted_at (422)", async () => {
     const { sql } = makeFakeSql();
     const app = buildApp(memoryStorage, () => sql);
@@ -256,10 +256,10 @@ describe("PUT /api/users/profile", () => {
     expect(body.detail).toMatch(/timezone/);
   });
 
-  // Regression (Codex follow-up): time-field overflow must be rejected.
+  // Regression: time-field overflow must be rejected.
   // `2026-02-28T24:00:00Z` normalizes to March 1, `...T12:60:00Z` to
-  // the next hour. Our prior strict fix only round-tripped year/month/
-  // day, letting these through. Now every H/M/S is bounded.
+  // the next hour. Round-tripping year/month/day alone lets these
+  // through; every H/M/S must be bounded.
   test("rejects onboarding_prompted_at time overflow (24:00, :60)", async () => {
     const { sql } = makeFakeSql();
     const app = buildApp(memoryStorage, () => sql);

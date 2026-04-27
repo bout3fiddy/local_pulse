@@ -10,14 +10,12 @@ import {
 
 /**
  * Landing search accepts every intent the public REST surface advertises
- * (`today | weekend | upcoming`). WP-06 widened this alias from the prior
- * `today|weekend` hard-code so `PublicTimeIntent` is the sole source.
+ * (`today | weekend | upcoming`). `PublicTimeIntent` is the sole source —
+ * keep this alias narrow so the type stays in sync.
  *
- * UI-visibility note: the landing page currently wires `time_intent` via
- * URL state only (`?time=...`) — there is no visible chip control yet. An
- * `upcoming` chip is intentionally a follow-up product decision (see
- * WP-06 completion checklist); the type change here is a prerequisite so
- * the follow-up chip can reach 100% of the public surface without another
+ * UI-visibility note: the landing page wires `time_intent` via URL state
+ * only (`?time=...`); there is no visible `upcoming` chip yet, but the
+ * type already covers it so adding the chip later won't require a
  * cross-cutting type migration.
  */
 export type SearchTimeIntent = PublicTimeIntent;

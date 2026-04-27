@@ -1,8 +1,8 @@
 /**
  * Draft media route integration — list, upload, sync, delete.
  *
- * The sql stub mirrors WP-04/09/10: routes the SQL statement text
- * through a handler table so each test can customize responses.
+ * The sql stub routes SQL statement text through a handler table so
+ * each test can customize responses.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -143,15 +143,15 @@ function mountApp(deps: {
   return app;
 }
 
-// `MIN_IMAGE_BYTES` (WP-01) raised to 20 KB; `MIN_VIDEO_BYTES` raised to
-// 200 KB. Test fixtures pad past those floors so the validator runs the
-// magic-byte path on a representative payload.
+// `MIN_IMAGE_BYTES` is 20 KB; `MIN_VIDEO_BYTES` is 200 KB. Test
+// fixtures pad past those floors so the validator runs the magic-byte
+// path on a representative payload.
 const IMAGE_FIXTURE_PAD_BYTES = 24 * 1024;
 const VIDEO_FIXTURE_PAD_BYTES = 256 * 1024;
 
 function makePngBytes(): Uint8Array {
-  // Base64 of a 1x1 transparent PNG, padded past the WP-01 floor so the
-  // image validator clears its size check on the way to magic-byte
+  // Base64 of a 1x1 transparent PNG, padded past the image floor so
+  // the validator clears its size check on the way to magic-byte
   // verification. PNG decoders stop at the IEND chunk, so the trailing
   // zero padding remains a valid PNG.
   const b64 =
@@ -165,7 +165,7 @@ function makePngBytes(): Uint8Array {
 }
 
 function makeMp4Bytes(): Uint8Array {
-  // Minimal MP4 ftyp header + padding past the WP-01 video floor.
+  // Minimal MP4 ftyp header + padding past the video floor.
   const header = new Uint8Array([
     0x00, 0x00, 0x00, 0x20, // size
     0x66, 0x74, 0x79, 0x70, // 'ftyp'
@@ -314,11 +314,10 @@ describe("POST /api/drafts/:draftId/media", () => {
   });
 
   test("accepts `upload` field (alias for `file`) and stores canonical MIME", async () => {
-    // WP-02 regression: draft and edit upload endpoints must accept the
-    // same multipart field shape. Historically drafts only accepted
-    // `file`; edit accepted `file` or `upload`. The uploaded object's
-    // Content-Type must also be a canonical MIME string — the pre-fix
-    // code let a client-controlled `File.type` or fallback leak into
+    // Regression: draft and edit upload endpoints must accept the same
+    // multipart field shape — both `file` and `upload`. The uploaded
+    // object's Content-Type must also be a canonical MIME string;
+    // client-controlled `File.type` or a fallback must not leak into
     // storage.
     const { sql } = makeSqlStub([
       {
@@ -354,7 +353,8 @@ describe("POST /api/drafts/:draftId/media", () => {
     const app = mountApp({ sql, storage: spy.client });
 
     const form = new FormData();
-    // Note: `upload` — not `file`. This was the edit-only shape pre-WP-02.
+    // Note: `upload` — not `file`. The edit endpoint historically used
+    // this field name and the draft endpoint must accept it too.
     form.append(
       "upload",
       new File([makePngBytes()], "poster.png", { type: "image/png" }),

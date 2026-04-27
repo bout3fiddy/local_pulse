@@ -74,8 +74,7 @@ function printSearchCard(card: SearchEventCard): void {
   if (card.event_datetime) {
     parts.push(card.event_datetime);
   }
-  // WP-06 removed the dead `card.location` fallback: the backend never
-  // populated it, so the branch was unreachable.
+  // No `card.location` fallback — the backend never populated it.
   if (card.venue_name && card.venue_city) {
     parts.push(`${card.venue_name}, ${card.venue_city}`);
   }

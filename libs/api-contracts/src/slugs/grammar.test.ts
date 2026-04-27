@@ -4,7 +4,7 @@
  * These tests pin the grammar every downstream module depends on. If
  * these change, publish/SEO/sitemap/frontend URLs all move in lockstep.
  *
- * The location-fallback tests are the regression guard for WP-08's
+ * The location-fallback tests are the regression guard against a
  * split-brain bug: publish and SEO must produce byte-equal paths for
  * the same input, including when `venue_city` is absent and only
  * `venue_address` is parseable.
@@ -240,11 +240,11 @@ describe("buildEventPath", () => {
     ).toBe("/events/utrecht/e/spaced-title--xyz/");
   });
 
-  // --- Regression guards for WP-08 ------------------------------------------
+  // --- Regression guards: location fallback parity --------------------------
 
   test("falls back to venue_address when venue_city is null (3-part address)", () => {
-    // Before WP-08 the publish-side builder emitted `/events/e/...` here
-    // while SEO emitted `/events/amsterdam/e/...` - split-brain canonical.
+    // Without this fallback the publish-side builder emits `/events/e/...`
+    // while SEO emits `/events/amsterdam/e/...` — split-brain canonical.
     expect(
       buildEventPath({
         posterId: "abc-123",

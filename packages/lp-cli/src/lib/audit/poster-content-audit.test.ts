@@ -1,5 +1,5 @@
 /**
- * Unit + integration tests for the poster-content audit (WP-01).
+ * Unit + integration tests for the poster-content audit.
  *
  * Coverage:
  *   - Pure-vector behaviour (size, hash, dimension, aspect, reuse).
@@ -143,12 +143,11 @@ describe("auditPosterContent — pure vectors", () => {
     expect(result.findings.some((f) => f.vector === "session_reuse")).toBe(false);
   });
 
-  // Regression for PR #139 follow-up (Bugbot, Medium severity): a retry
-  // of `events publish` against the same event.json + poster must NOT
-  // be blocked by session_reuse, because the backend's
-  // `(user_email, primary_poster_sha256)` collision-reuse path is the
-  // source of truth for retry idempotency. A spam pattern (same poster
-  // on a different event) still fires.
+  // Regression: a retry of `events publish` against the same event.json
+  // + poster must NOT be blocked by session_reuse, because the
+  // backend's `(user_email, primary_poster_sha256)` collision-reuse
+  // path is the source of truth for retry idempotency. A spam pattern
+  // (same poster on a different event) still fires.
   test("vector 5 skips session_reuse when prior eventHash matches (retry idempotency)", async () => {
     const resolved = await resolvePosterFile(GOOD_POSTER, true);
     const eventHash = "a".repeat(64);
@@ -247,11 +246,11 @@ describe("auditPosterContent — composition + happy path", () => {
     }
   });
 
-  // WP-05: vector 5 (session reuse) is now unconditional. The previous
+  // Vector 5 (session reuse) is unconditional. The previous
   // `reusePosterReason` waiver was removed because a text reason is
   // reward-hackable. Recurring residencies must use unique poster
   // crops/dates per occurrence.
-  test("session_reuse blocks unconditionally (no waiver flag, WP-05)", async () => {
+  test("session_reuse blocks unconditionally (no waiver flag)", async () => {
     const resolved = await resolvePosterFile(GOOD_POSTER, true);
     const result = await auditPosterContent([resolved], {
       recentHashes: [{ hash: resolved.sha256Hex, timestamp: Date.now(), path: "prior.jpg" }],

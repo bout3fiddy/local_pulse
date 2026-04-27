@@ -1,21 +1,11 @@
 /**
- * Poster media object-storage adapters — `_cleanup_poster_storage`,
- * `_cleanup_uploaded_media_object`, `_store_uploaded_media_object`.
+ * Poster media object-storage adapters.
  *
- * Implementation strategy:
- *   - We keep the upload + delete side effects behind a narrow `PosterStorage`
- *     interface so callers (route handlers, tests) can inject an in-memory
- *     fake.
- *   - WP-07 (sync R2) and WP-10 (async R2) own the concrete implementations;
- *     this file only exports the interface + a thin default that delegates
- *     to `storage/async.ts` when a client is available. If neither side is
- *     wired yet, the default throws so the route layer fails loudly.
- *
- * STUB NOTE (deferred to WP-07/10):
- *   - `defaultPosterStorage()` returns a placeholder whose methods throw
- *     with a descriptive message. Once WP-07 provides the concrete sync
- *     client and WP-10 provides the async client, the route layer can
- *     pass a real instance via `registerEditRoutes({ storage: ... })`.
+ * Upload + delete side effects sit behind a narrow `PosterStorage` interface
+ * so callers (route handlers, tests) can inject an in-memory fake.
+ * `defaultPosterStorage()` throws on use — the route layer must inject a
+ * real instance via `registerEditRoutes({ storage: ... })`, so missing
+ * wiring fails loudly instead of silently no-oping.
  */
 
 import type { AsyncStorageClient } from "../../storage/async";
@@ -45,7 +35,7 @@ export interface PosterStorage {
 class UnconfiguredPosterStorage implements PosterStorage {
   async uploadObject(): Promise<StoredMediaObject> {
     throw new Error(
-      "poster-storage not wired: WP-07/10 must register a concrete implementation",
+      "poster-storage not wired: pass a concrete implementation via registerEditRoutes({ storage })",
     );
   }
   async deleteObject(): Promise<boolean> {

@@ -1,10 +1,9 @@
 /**
- * Draft lifecycle routes — retry only. Publish is owned by
- * `routes/drafts/publish.ts` (WP-10) and mounted by the parent
- * `registerDraftRoutes` helper.
+ * Draft lifecycle routes — retry only. Publish lives in
+ * `routes/drafts/publish.ts` and is mounted by `registerDraftRoutes`.
  *
- * Retry aliases to publish — the CLI / UI will POST to `/retry` after a
- * failed upload and expect the same published-event response shape on
+ * Retry aliases to publish — the CLI / UI POSTs to `/retry` after a
+ * failed upload and expects the same published-event response shape on
  * success.
  */
 

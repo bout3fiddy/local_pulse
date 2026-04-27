@@ -1,9 +1,9 @@
 /**
  * Pure, I/O-free helpers for the poster `search_blob` JSONB column.
  *
- * These functions are shared across the edit PATCH path (WP-09) and the
- * publish path (WP-10). Every function in this file is deterministic —
- * no DB, no HTTP, no filesystem — which makes it cheaply unit-testable.
+ * Shared across the edit PATCH path and the publish path. Every function
+ * in this file is deterministic — no DB, no HTTP, no filesystem — which
+ * makes it cheaply unit-testable.
  *
  * Surface:
  *   - `build(input)`             — fresh blob (used by publish)

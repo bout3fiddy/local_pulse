@@ -1,7 +1,6 @@
 /**
  * Draft CRUD route integration — mounts `registerDraftCrudRoutes` on a
- * stubbed Hono app. Postgres is faked through an `sql.unsafe` template
- * matching the patterns WP-04/09/10 use.
+ * stubbed Hono app. Postgres is faked through an `sql.unsafe` template.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -400,11 +399,11 @@ describe("POST /api/drafts", () => {
   });
 });
 
-// WP-09 regression: 422 bodies on malformed draft PATCH / list-query must
+// Regression: 422 bodies on malformed draft PATCH / list-query must
 // parse as `ApiErrorEnvelope` — `detail: string` plus structured
-// `validation_issues` array. Pre-WP the list-query path emitted
-// `{ detail: ZodIssue[] }` which frontend parsers choked on.
-describe("WP-09 422 envelope shape", () => {
+// `validation_issues` array. The list-query path must not emit
+// `{ detail: ZodIssue[] }`, which frontend parsers cannot consume.
+describe("422 envelope shape", () => {
   test("PATCH /api/drafts/:id with invalid body returns envelope (detail string + validation_issues)", async () => {
     const { sql } = makeSqlStub([]);
     const { client } = fakeStorage();
@@ -667,12 +666,12 @@ describe("PATCH /api/drafts/:draftId", () => {
     ]);
   });
 
-  // Regression for PR #126 Codex P2: `EntityDraftSchema.min(1)` runs
-  // before the normalizer's `.trim()`, so whitespace-only names/types
-  // pass validation and collapse to empty strings. Persisting that in
-  // a draft silently produces schema-invalid `event_data` that only
-  // surfaces as `invalid_event_data` at publish time. Drafts now reject
-  // at the same boundary as the published POST/PUT paths.
+  // Regression: `EntityDraftSchema.min(1)` runs before the normalizer's
+  // `.trim()`, so whitespace-only names/types pass validation and
+  // collapse to empty strings. Persisting that in a draft silently
+  // produces schema-invalid `event_data` that only surfaces as
+  // `invalid_event_data` at publish time. Drafts must reject at the
+  // same boundary as the published POST/PUT paths.
   test("rejects entities that collapse to empty after trim (no deferred publish failure)", async () => {
     const { sql } = makeSqlStub([]);
     const { client } = fakeStorage();
@@ -839,13 +838,12 @@ describe("DELETE /api/drafts/:draftId", () => {
   });
 });
 
-// Regression (WP-03): every draft SQL helper must use
-// `LOWER(TRIM(user_email)) = LOWER(TRIM($N))`. The prior raw
-// `user_email = $N` comparisons contradicted the `lower_email_indexes`
-// migration — a user whose email was stored as `Alice@Example.com`
-// couldn't list/get/patch/delete their own draft when signed in as
-// `alice@example.com`.
-describe("WP-03 draft SQL uses normalized email compare", () => {
+// Regression: every draft SQL helper must use
+// `LOWER(TRIM(user_email)) = LOWER(TRIM($N))`. Raw `user_email = $N`
+// comparisons contradict the `lower_email_indexes` migration — a user
+// whose email is stored as `Alice@Example.com` cannot list/get/patch/
+// delete their own draft when signed in as `alice@example.com`.
+describe("draft SQL uses normalized email compare", () => {
   test("GET /api/drafts emits LOWER(TRIM(user_email)) on the listing query", async () => {
     const { sql, state } = makeSqlStub([
       {

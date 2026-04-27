@@ -153,9 +153,9 @@ describe("registerPosterRoutes", () => {
     expect(res.status).toBe(400);
   });
 
-  // Regression (Codex P2): R2 returns `InvalidRange`/416 when a client
-  // probes past EOF. Previously that bubbled to a 500. The proxy must
-  // translate the sentinel into a structured 416 response.
+  // Regression: R2 returns `InvalidRange`/416 when a client probes past
+  // EOF. The proxy must translate the sentinel into a structured 416
+  // response rather than letting it bubble to a 500.
   test("range past EOF → 416 (RANGE_NOT_SATISFIABLE)", async () => {
     const app = buildApp(
       fakeClient({

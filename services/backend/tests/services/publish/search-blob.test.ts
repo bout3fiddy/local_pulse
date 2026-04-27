@@ -2,9 +2,9 @@
  * Publish-path search-blob adapter.
  *
  * Asserts two invariants:
- *   1. `buildPublishSearchBlob` calls into WP-09's `build()` — the
- *      returned blob shape matches the pure helper's output for the same
- *      canonical input.
+ *   1. `buildPublishSearchBlob` calls into the shared `build()` helper —
+ *      the returned blob shape matches the pure helper's output for the
+ *      same canonical input.
  *   2. `writePosterSearchBlob` forms the correct `UPDATE posters SET
  *      search_blob = $1::jsonb, ...` call with the JSONB payload.
  */

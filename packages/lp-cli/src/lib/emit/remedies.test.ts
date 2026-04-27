@@ -33,13 +33,13 @@ describe("CLI remedy coverage", () => {
     expect(lookupRemedy("definitely_not_a_real_code")).toBeNull();
   });
 
-  // Regression for PR #139 follow-up (Codex P2): the root verbs
-  // `localpulse search` / `localpulse publish` / `localpulse edit` were
-  // hard-removed in 0.12.0 and the runtime now throws when an agent
-  // dispatches on them. Diagnostic commands referenced from
-  // `next_action.diagnostic_command` MUST therefore use the noun-verb
-  // form (`localpulse events search`, …) so the advertised recovery
-  // path runs instead of immediately failing with a usage error.
+  // Regression: the root verbs `localpulse search` / `localpulse
+  // publish` / `localpulse edit` were hard-removed and the runtime now
+  // throws when an agent dispatches on them. Diagnostic commands
+  // referenced from `next_action.diagnostic_command` MUST therefore use
+  // the noun-verb form (`localpulse events search`, …) so the advertised
+  // recovery path runs instead of immediately failing with a usage
+  // error.
   describe("diagnostic_command uses noun-verb syntax (no retired root verbs)", () => {
     const ctx = { details: undefined, httpStatus: 404, retryAfterSeconds: null };
 

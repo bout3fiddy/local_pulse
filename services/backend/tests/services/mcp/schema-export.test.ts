@@ -3,8 +3,8 @@
  *
  * These snapshots are **load-bearing**: any change to an input schema in
  * `@localpulse/api-contracts/mcp/tools` or to the conversion options in
- * `services/mcp/schema-export.ts` flips the wire contract. WP-13
- * replays these against Python Pydantic-generated goldens.
+ * `services/mcp/schema-export.ts` flips the wire contract. A separate
+ * pass replays these against Python Pydantic-generated goldens.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";

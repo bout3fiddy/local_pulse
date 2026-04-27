@@ -8,8 +8,8 @@
  *   4. PUT to R2 under `avatars/{user_id}/{yyyymmdd_hhmm}.webp`.
  *   5. Return `{ avatar_path, avatar_url }` with a presigned GET URL.
  *
- * The storage client is injected so unit tests can mock S3 without touching
- * the real AWS SDK and so WP-10 can later consolidate onto a shared R2 shim.
+ * The storage client is injected so unit tests can mock S3 without
+ * touching the real AWS SDK.
  */
 
 import sharp from "sharp";
@@ -42,8 +42,8 @@ export interface AvatarProcessingResult {
 }
 
 /**
- * Abstract storage surface used by the avatar pipeline. Kept minimal so the
- * tests can mock it and WP-10 can satisfy it with the unified R2 shim.
+ * Abstract storage surface used by the avatar pipeline. Kept minimal so
+ * tests can mock it without dragging in the full S3 client.
  */
 export interface AvatarStorageClient {
   putObject(args: {

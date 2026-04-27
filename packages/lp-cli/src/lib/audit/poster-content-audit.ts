@@ -394,21 +394,20 @@ function vectorSessionReuse(
   if (!file.isPrimary) return null;
   const prior = recent.find((entry) => entry.hash === file.sha256Hex);
   if (!prior) return null;
-  // PR #139 follow-up: a retry of `events publish` against the same
-  // `event.json` + poster should not be blocked here; the backend's
+  // A retry of `events publish` against the same `event.json` + poster
+  // must not be blocked here; the backend's
   // `(user_email, primary_poster_sha256)` collision-reuse path is the
   // source of truth for retry idempotency. When the prior log entry was
   // recorded against the same canonical event payload, treat this as a
   // retry and skip the block. Spam reuse (same poster, different event)
-  // still fires because `eventHash` differs, and pre-`eventHash` log
-  // rows fall through to block as before.
+  // still fires because `eventHash` differs, and log rows from before
+  // `eventHash` was tracked fall through to block.
   if (currentEventHash && prior.eventHash && prior.eventHash === currentEventHash) {
     return null;
   }
-  // WP-05: there is no per-invocation override. The earlier
-  // `--reuse-poster=<reason ≥20 chars>` waiver was removed because a
-  // text reason is gameable. Recurring residencies must use unique
-  // poster crops / dates, or accept the block until they do.
+  // There is no per-invocation override — a free-text waiver is gameable.
+  // Recurring residencies must use unique poster crops / dates, or accept
+  // the block until they do.
   return {
     field: "poster",
     vector: "session_reuse",

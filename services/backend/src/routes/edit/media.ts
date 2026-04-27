@@ -7,9 +7,9 @@
  *   - PUT    /api/poster/{id}/media             — sync ordering / primary
  *   - DELETE /api/poster/{id}/media/{mid}       — remove one item
  *
- * Upload + replace use the injected `PosterStorage` adapter; when the
- * concrete client isn't wired yet (WP-07/10 pending), the adapter throws
- * with a descriptive error.
+ * Upload + replace use the injected `PosterStorage` adapter; if no
+ * concrete client is registered the adapter throws with a descriptive
+ * error so the wiring failure surfaces immediately.
  */
 
 import type { Context, Hono } from "hono";

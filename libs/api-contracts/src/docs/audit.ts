@@ -17,7 +17,7 @@ export const AUDIT_CHECKS: AuditCheck[] = [
     section: "Content",
     required: "`description.intro`, `description.lineup_focus`, `description.experience_focus` (all three required)",
     checks:
-      "WP-02 (v0.13.0): the CLI input shape carries `description` as a nested block of three named slots. `description.intro` (1–2 sentences) is the hook for feed cards and SEO snippets — must be ≥60 chars and ≥10 words and must not echo `title` or a single performer name. `description.lineup_focus` (1–4 sentences) names who is playing and why the pairing matters tonight. `description.experience_focus` (1–4 sentences) names what the night feels like — room character, audience format, time arc. The wire payload sent to the backend stays flat (`description: string` + `description_paragraphs: [lineup_focus, experience_focus]`); the CLI maps the three slots to the wire shape internally. Sentence counts are enforced via `Intl.Segmenter` (built-in ICU sentence segmentation, locale-aware).",
+      "The CLI input shape carries `description` as a nested block of three named slots. `description.intro` (1–2 sentences) is the hook for feed cards and SEO snippets — must be ≥60 chars and ≥10 words and must not echo `title` or a single performer name. `description.lineup_focus` (1–4 sentences) names who is playing and why the pairing matters tonight. `description.experience_focus` (1–4 sentences) names what the night feels like — room character, audience format, time arc. The wire payload sent to the backend stays flat (`description: string` + `description_paragraphs: [lineup_focus, experience_focus]`); the CLI maps the three slots to the wire shape internally. Sentence counts are enforced via `Intl.Segmenter` (built-in ICU sentence segmentation, locale-aware).",
   },
   {
     section: "Pricing",
@@ -35,7 +35,7 @@ export const AUDIT_CHECKS: AuditCheck[] = [
     section: "Music-only checks",
     required: "`is_music_event: true` is opt-in and engages the music gates",
     checks:
-      "Defaults to `false`. Set `is_music_event: true` to engage: missing embeds, missing performers/entities, headliner-without-entity, and music-link coverage. There is no per-invocation override flag — declare the classification on the draft so a reviewer sees it. WP-05 also enforces evidence consistency: `is_music_event: false` paired with a music-platform URL in `entities[].links[]`, `description`, `description_paragraphs[]`, or `lineup_text` blocks publish (top-level `embed_urls[]` is covered by the contradiction layer). Either set `is_music_event: true` and satisfy the music checks, or remove the music-platform evidence.",
+      "Defaults to `false`. Set `is_music_event: true` to engage: missing embeds, missing performers/entities, headliner-without-entity, and music-link coverage. There is no per-invocation override flag — declare the classification on the draft so a reviewer sees it. Evidence consistency is also enforced: `is_music_event: false` paired with a music-platform URL in `entities[].links[]`, `description`, `description_paragraphs[]`, or `lineup_text` blocks publish (top-level `embed_urls[]` is covered by the contradiction layer). Either set `is_music_event: true` and satisfy the music checks, or remove the music-platform evidence.",
   },
   {
     section: "Embed URL shape",

@@ -36,9 +36,9 @@ type DraftsDeleteNextAction =
       //   (rejected before the wire by argv validation).
       // `api_error`  — the server returned a non-auth, non-throttle 4xx
       //   we don't have a self-healing recipe for (400 / 422 / etc.).
-      //   Bugbot-flagged: defaulting these to `id_unknown` would tell
-      //   the operator their draft doesn't exist when the actual fault
-      //   was a malformed request.
+      //   These must NOT collapse into `id_unknown`, or the operator
+      //   gets told their draft doesn't exist when the real fault is a
+      //   malformed request.
       reason: "id_unknown" | "usage" | "api_error";
     }
   | { action: "retry"; retry_after_seconds?: number }
@@ -252,10 +252,9 @@ async function runDraftsBatchDelete(
         // Mid-batch failure on a non-404 response (transient 5xx,
         // expired token, throttle, …). Bail the batch but surface what
         // we already deleted/skipped so a caller (human or agent) can
-        // resume without double-processing rows. Bugbot-flagged: the
-        // older `emitDeleteApiError` + `return` path discarded
-        // `deleted[]` / `skipped[]` and an agent retry would replay
-        // already-removed IDs.
+        // resume without double-processing rows — the partial summary
+        // must include `deleted[]` / `skipped[]` so an agent retry does
+        // not replay already-removed IDs.
         emitBatchDeletePartialFailure({
           err,
           failedAt: target.id,

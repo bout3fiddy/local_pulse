@@ -1,9 +1,6 @@
 /**
- * Drafts router entrypoint — mounts CRUD, media, retry, and publish.
- *
- * Publish lives in `publish.ts` (WP-10); this helper also calls
- * `registerPublishRoute` so both routes ship behind a single registration
- * from `createApp` (which WP-12 owns).
+ * Drafts router entrypoint — mounts CRUD, media, retry, and publish
+ * behind a single registration call from `createApp`.
  */
 
 import type { Hono } from "hono";
@@ -28,8 +25,8 @@ export interface RegisterDraftRoutesOptions {
 /**
  * Mount every draft endpoint (CRUD + media + retry + publish) on the
  * supplied app. `opts` lets tests inject a stubbed `sql` / `storage`;
- * production wiring (WP-12) will call this with no options so the
- * defaults (`getPool()` + `createAsyncR2Client()`) kick in.
+ * production wiring calls this with no options so the defaults
+ * (`getPool()` + `createAsyncR2Client()`) kick in.
  */
 export function registerDraftRoutes(
   app: Hono<AppEnv>,
@@ -45,8 +42,6 @@ export function registerDraftRoutes(
   registerDraftCrudRoutes(app, deps);
   registerDraftMediaRoutes(app, deps);
   registerDraftLifecycleRoutes(app, deps);
-  // Publish endpoint is owned by WP-10; mount it here so consumers get a
-  // single registration entry-point.
   registerPublishRoute(app, { storage: deps.storage });
 }
 

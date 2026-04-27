@@ -126,12 +126,12 @@ describe('CodeSnippet', () => {
 });
 
 describe('TokenSetupContent — new-token fallback', () => {
-  // Regression (Codex P1): the freshly-minted plaintext was rendered
-  // only inside the matching token-list row. If `listCliTokens` failed
-  // after `createCliToken` succeeded, `tokens()` was empty and the
-  // secret — which the backend only returns once — was permanently
-  // stranded. The standalone fallback panel must render the secret
-  // whenever it isn't reachable via a row.
+  // Regression: the standalone fallback panel must render the
+  // freshly-minted plaintext whenever it isn't reachable via a
+  // matching token-list row. If `listCliTokens` fails after
+  // `createCliToken` succeeds, `tokens()` is empty and the secret —
+  // which the backend only returns once — would otherwise be
+  // permanently stranded.
   const buildProps = (opts: {
     newToken: string | null;
     tokens: CliTokenRecord[];

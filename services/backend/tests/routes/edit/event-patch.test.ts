@@ -7,8 +7,8 @@
  *
  * Full route-level integration against Hono requires a postgres.js
  * tagged-template stub that supports `sql.begin` + `sql.unsafe`. We
- * stop at the builder boundary here; the WP-14 Dockerized integration
- * pass will cover the live HTTP contract.
+ * stop at the builder boundary here; a separate Dockerized integration
+ * pass covers the live HTTP contract.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -25,11 +25,10 @@ import {
   buildPatches,
 } from "../../../src/services/shared/search-blob/pure";
 
-// Regression (Codex P1): invalid event_datetime strings used to be
-// coerced to null in `coerceEventDatetimes`, which silently cleared
-// the stored field in the PATCH path. The schema now rejects any
-// input that isn't a full ISO-8601 datetime with TZ AND a valid
-// calendar date / time.
+// Regression: invalid event_datetime strings must be rejected by the
+// schema rather than coerced to null in `coerceEventDatetimes` — that
+// path silently clears the stored field on PATCH. Only full ISO-8601
+// datetimes with TZ AND a valid calendar date / time are accepted.
 describe("EventPatchBodySchema — event_datetime validation", () => {
   test("accepts well-formed ISO datetimes with TZ", () => {
     const r1 = EventPatchBodySchema.safeParse({
@@ -142,10 +141,9 @@ describe("buildEventsUpdateStatement()", () => {
     expect(stmt).toBeNull();
   });
 
-  // WP-07: `performers` was previously in EVENT_ARRAY_COLS but not in
-  // EventPatchSchema. The registry now exposes it on the PATCH surface;
-  // this asserts the backend write stays reachable and plain (no jsonb
-  // cast, no timestamptz cast).
+  // The registry exposes `performers` on the PATCH surface; assert
+  // the backend write stays reachable and plain (no jsonb cast, no
+  // timestamptz cast).
   test("performers-only patch emits a plain array SET", () => {
     const stmt = buildEventsUpdateStatement({ performers: ["Artist A", "Artist B"] });
     expect(stmt).not.toBeNull();
@@ -153,11 +151,11 @@ describe("buildEventsUpdateStatement()", () => {
     expect(stmt!.params).toEqual([["Artist A", "Artist B"]]);
   });
 
-  // Regression for PR #134 finding: earlier iterations of the field
-  // registry mapped `venue_name` to `events.scalar`, which produced
-  // `UPDATE events SET venue_name = …` against a schema that has no
-  // such column, failing the PATCH with `undefined_column`. Venue
-  // data lives only in `posters.search_blob`.
+  // Regression: the field registry must not map `venue_name` to
+  // `events.scalar`. `events` has no `venue_name` column — that
+  // mapping produces `UPDATE events SET venue_name = …` and fails
+  // the PATCH with `undefined_column`. Venue data lives only in
+  // `posters.search_blob`.
   test("venue_name never becomes an events column SET (undefined_column regression)", () => {
     const stmt = buildEventsUpdateStatement({ venue_name: "Melkweg" });
     expect(stmt).toBeNull();
@@ -206,12 +204,12 @@ describe("buildPostersUpdateStatement()", () => {
     expect(stmt.text).toContain("search_blob = jsonb_set");
   });
 
-  // Regression for PR #134 finding: earlier iterations of the field
-  // registry mapped `venue_city` to `posters.direct`, producing
-  // `UPDATE posters SET venue_city = …` against a schema that keeps
-  // venue metadata only in `posters.search_blob`. The PATCH must
-  // emit exactly one column target (`venue_city` inside search_blob)
-  // — not a standalone `venue_city = $N` fragment.
+  // Regression: the field registry must not map `venue_city` to
+  // `posters.direct`. The `posters` table keeps venue metadata only
+  // in `search_blob`, so `UPDATE posters SET venue_city = …` fails
+  // with `undefined_column`. The PATCH must emit exactly one column
+  // target (`venue_city` inside search_blob) — not a standalone
+  // `venue_city = $N` fragment.
   test("venue_city does not emit a posters column SET (undefined_column regression)", () => {
     const stmt = buildPostersUpdateStatement({
       patch: { venue_city: "Amsterdam" },

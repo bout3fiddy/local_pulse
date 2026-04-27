@@ -1,11 +1,11 @@
 /**
- * `DELETE /api/poster/{id}` regression tests for WP-03.
+ * `DELETE /api/poster/{id}` regression tests.
  *
  * Two guarantees:
  *
  *  1. The status gate accepts the same tuple as PATCH
- *     (`["enriched", "compiled"]`). Before WP-03, delete only allowed
- *     `"compiled"` so an owner who edited an `enriched` row got a 409
+ *     (`["enriched", "compiled"]`). If delete only allows
+ *     `"compiled"`, an owner who edited an `enriched` row gets a 409
  *     "not published yet" on delete.
  *
  *  2. Ownership is case-insensitive. A poster stored with
@@ -146,8 +146,8 @@ afterEach(() => {
   });
 });
 
-describe("DELETE /api/poster/:posterId — WP-03 status gate", () => {
-  test("accepts `enriched` status (regression: prior code returned 409)", async () => {
+describe("DELETE /api/poster/:posterId — status gate", () => {
+  test("accepts `enriched` status (regression: must not 409)", async () => {
     fakeSql._posters.set("p-enr-1", {
       poster_id: "p-enr-1",
       uploaded_by: "alice@example.com",
@@ -197,7 +197,7 @@ describe("DELETE /api/poster/:posterId — WP-03 status gate", () => {
   });
 });
 
-describe("DELETE /api/poster/:posterId — WP-03 case-insensitive ownership", () => {
+describe("DELETE /api/poster/:posterId — case-insensitive ownership", () => {
   test("deletes when stored uploaded_by differs only in casing", async () => {
     fakeSql._posters.set("p-case", {
       poster_id: "p-case",

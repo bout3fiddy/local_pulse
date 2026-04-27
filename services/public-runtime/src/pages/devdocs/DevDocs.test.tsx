@@ -141,9 +141,9 @@ describe("resolveTabFromHash", () => {
   });
 
   it("routes per-command cli sub-page hashes to the cli tab", () => {
-    // Regression for PR #136 Codex finding: /dev#cli-ref-commands:events.search
-    // must land on the CLI tab with the search command active, not the
-    // default MCP tab.
+    // Regression: /dev#cli-ref-commands:events.search must land on
+    // the CLI tab with the search command active, not the default MCP
+    // tab.
     const subId = refCommandSectionId("events.search");
     expect(resolveTabFromHash(`#${subId}`)).toEqual({
       tab: "cli",
@@ -218,9 +218,9 @@ describe("DevDocs", () => {
   });
 
   it("renders nested per-command entries under 'All commands' in the sidebar", () => {
-    // Regression for PR #136 redesign: commands should appear as short
-    // nested links in the sidebar, grouped under their CLI parent (auth /
-    // drafts / config) with indent depth 1 (parents) or 2 (subcommands).
+    // Regression: commands appear as short nested links in the
+    // sidebar, grouped under their CLI parent (auth / drafts / config)
+    // with indent depth 1 (parents) or 2 (subcommands).
     const { container } = renderDevDocs();
     fireEvent.click(screen.getAllByRole("button", { name: /^cli$/i })[0]!);
 
@@ -250,9 +250,9 @@ describe("DevDocs", () => {
   });
 
   it("keeps 'All commands' highlighted when viewing any per-command sub-page", () => {
-    // Regression for PR #136 Bugbot finding: navigating to
-    // cli-ref-commands:events.search must leave "All commands" visibly active
-    // in the sidebar (via parent-id prefix match), not orphan the user.
+    // Regression: navigating to cli-ref-commands:events.search must
+    // leave "All commands" visibly active in the sidebar (via
+    // parent-id prefix match), not orphan the user.
     const { container } = renderDevDocs();
     fireEvent.click(screen.getAllByRole("button", { name: /^cli$/i })[0]!);
 
@@ -270,12 +270,11 @@ describe("DevDocs", () => {
   });
 
   it("keeps parent commands highlighted for dot-separated subcommands", () => {
-    // Regression for PR #136 Bugbot finding: isSectionActive originally only
-    // recognized `:` as the separator, so viewing `cli-ref-commands:drafts.lint`
-    // left the `drafts` parent sidebar link unhighlighted (.lint is
-    // dot-separated, not colon). Fix extended the check to also treat `.` as a
-    // descent separator so both `All commands`, `drafts`, and `lint` stay
-    // visibly active in the sidebar.
+    // Regression: isSectionActive must treat both `:` and `.` as
+    // descent separators. Viewing `cli-ref-commands:drafts.lint` keeps
+    // `All commands`, `drafts`, and `lint` visibly active in the
+    // sidebar — recognizing only `:` would leave the `drafts` parent
+    // sidebar link unhighlighted (`.lint` is dot-separated, not colon).
     const { container } = renderDevDocs();
     fireEvent.click(screen.getAllByRole("button", { name: /^cli$/i })[0]!);
 
@@ -337,9 +336,10 @@ describe("DevDocs", () => {
   });
 
   it("omits per-command sub-items from the mobile tab strip", () => {
-    // Regression for PR #136 Bugbot finding: mobile tab strip was iterating
-    // CLI_SECTION_ITEMS (which includes ~17 sub-items) and flooding the
-    // horizontal nav. Sub-items carry parentId and must be filtered out.
+    // Regression: the mobile tab strip must filter out per-command
+    // sub-items. Iterating CLI_SECTION_ITEMS unfiltered (which
+    // includes ~17 sub-items) floods the horizontal nav; sub-items
+    // carry parentId and must be excluded.
     const { container } = renderDevDocs();
     fireEvent.click(screen.getAllByRole("button", { name: /^cli$/i })[0]!);
     const mobileTabs = container.querySelectorAll(".mcp-mobile-section-tab");

@@ -1,12 +1,11 @@
 /**
- * WP-01 regression tests for `buildSearchBlobUpdate`.
+ * Regression tests for `buildSearchBlobUpdate`.
  *
  * The PATCH path must produce a post-update `search_blob` that is
  * byte-equivalent to what the publish path would produce for the same
- * final state. Prior to WP-01 the edit path used a hand-rolled
- * `DEFAULT_BLOB_STR_MAPPING` that omitted `lineup_text`,
- * `description_paragraphs`, and the `performers → artists|participants`
- * rebuild — each of those PATCHes silently left the blob stale.
+ * final state — `lineup_text`, `description_paragraphs`, and the
+ * `performers → artists|participants` rebuild must all flow through one
+ * projection so a PATCH cannot leave the blob stale.
  *
  * Every test below shares the same invariant:
  *   PATCH(currentBlob, partial, entities).nextBlob
@@ -57,7 +56,7 @@ function baselineBlob(
 }
 
 describe("buildSearchBlobUpdate — byte-equivalence with projection", () => {
-  test("PATCH lineup_text rebuilds lineup_text and full_text (WP-01 regression)", () => {
+  test("PATCH lineup_text rebuilds lineup_text and full_text", () => {
     const current = baselineBlob();
     const partial = { lineup_text: "Alice + Bob (added)" };
     const plan = buildSearchBlobUpdate({
@@ -104,7 +103,7 @@ describe("buildSearchBlobUpdate — byte-equivalence with projection", () => {
     expect(plan.nextBlob.full_text).toContain("Alice + Bob (added)");
   });
 
-  test("PATCH description_paragraphs rebuilds array + full_text (WP-01 regression)", () => {
+  test("PATCH description_paragraphs rebuilds array + full_text", () => {
     const current = baselineBlob();
     const partial = { description_paragraphs: ["New first", "New second"] };
     const plan = buildSearchBlobUpdate({
@@ -127,7 +126,7 @@ describe("buildSearchBlobUpdate — byte-equivalence with projection", () => {
     expect(plan.nextBlob.full_text).not.toContain("Old paragraph");
   });
 
-  test("PATCH performers rebuilds artists + participants arrays (WP-01 regression)", () => {
+  test("PATCH performers rebuilds artists + participants arrays", () => {
     const current = baselineBlob({ performers: ["Alice"] });
     const partial = { performers: ["Alice", "Bob"] };
     const plan = buildSearchBlobUpdate({

@@ -4,8 +4,8 @@
  * GUARDRAIL: `CANDIDATE_QUERY_SQL` must not drift — any SQL change shifts
  * existing dedupe outcomes and causes silent divergences.
  *
- * `DuplicateMatch` is inlined here per WP-10 spec — it is a single-field
- * type that never travels outside this module.
+ * `DuplicateMatch` is inlined here intentionally — it never travels
+ * outside this module, so a shared types file would just add indirection.
  */
 
 import type { Sql, TransactionSql } from "postgres";
@@ -14,7 +14,7 @@ import type { Sql, TransactionSql } from "postgres";
 // Types (`DuplicateMatch`, `DedupeCandidate`, `DedupeInput`)
 // ---------------------------------------------------------------------------
 
-/** Inlined per WP-10 spec — a single-field type that stays within dedupe. */
+/** Single-field type that stays within dedupe — see file header. */
 export interface DuplicateMatch {
   readonly poster_id: string;
   readonly similarity: number;

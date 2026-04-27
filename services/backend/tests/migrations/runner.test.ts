@@ -2,11 +2,11 @@
  * Unit test for the migration runner's advisory-lock connection
  * pinning.
  *
- * Regression (Codex P1): the runner previously issued lock/unlock via
- * the pooled client, so `pg_try_advisory_lock(...)` and
- * `pg_advisory_unlock(...)` could run on different sessions. That
- * leaks the lock: the original session holds it forever and replicas
- * waiting on the same key during a rolling deploy time out.
+ * Regression: the runner must issue lock/unlock on a single pinned
+ * session — if `pg_try_advisory_lock(...)` and `pg_advisory_unlock(...)`
+ * run on different sessions, the lock leaks: the original session holds
+ * it forever and replicas waiting on the same key during a rolling
+ * deploy time out.
  *
  * We stub `sql.reserve()` to return a tagged client, confirm every
  * SQL call in the lifecycle uses that tagged client (not the pooled
@@ -168,13 +168,13 @@ describe("runStartupMigrations — advisory lock connection pinning", () => {
   });
 
   test("pool fallback drives transactions through `.begin()` so postgres-js pins one connection", async () => {
-    // Regression (Codex/Cursor P2 → real correctness bug): on the
-    // pool-fallback path, `applyOne` previously issued raw
+    // Regression: on the pool-fallback path, `applyOne` must drive
+    // transactions through `.begin()` rather than raw
     // `unsafe("BEGIN")` / `unsafe("COMMIT")` on the pool. postgres-js
     // does NOT pin a connection for `unsafe()` calls — only `.begin()`
-    // and `reserve()` provide single-connection affinity. The result was
-    // BEGIN/DDL/INSERT/COMMIT silently dispatched across different
-    // physical connections, breaking the per-migration atomic guarantee.
+    // and `reserve()` provide single-connection affinity. Without that,
+    // BEGIN/DDL/INSERT/COMMIT can dispatch across different physical
+    // connections, breaking the per-migration atomic guarantee.
     const pool = stubClient("pool");
     let beginCalls = 0;
     let beginInsertSeen = false;

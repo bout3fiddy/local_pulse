@@ -210,12 +210,11 @@ describe('useLandingEventsData', () => {
     });
   });
 
-  // Regression (Codex P2 on PR #138): a rejected refetch must not
-  // bump the generation counter or reset accumulated state — with
-  // `initialValue` seeding, the previous payload remains accessible
-  // even after the refetch errors, so treating the cached value as a
-  // fresh page would cancel any in-flight loadMore whose rows the
-  // user just paginated to.
+  // Regression: a rejected refetch must not bump the generation
+  // counter or reset accumulated state — with `initialValue` seeding,
+  // the previous payload remains accessible even after the refetch
+  // errors, so treating the cached value as a fresh page would cancel
+  // any in-flight loadMore whose rows the user just paginated to.
   it('preserves state + in-flight loadMore when a refetch errors', async () => {
     let resolveLoadMore: ((value: ReturnType<typeof buildResponse>) => void) | null = null;
     fetchEventsMock
@@ -255,11 +254,10 @@ describe('useLandingEventsData', () => {
     });
   });
 
-  // Regression (Codex P1 on PR #138 v3): after a refetch wins the
-  // race, the in-flight loadMore's `.finally` must still clear
-  // `isLoadingMore`. Otherwise the signal stays true forever and
-  // every subsequent loadMore gate early-exits, deadlocking infinite
-  // scroll.
+  // Regression: after a refetch wins the race, the in-flight
+  // loadMore's `.finally` must still clear `isLoadingMore`. Otherwise
+  // the signal stays true forever and every subsequent loadMore gate
+  // early-exits, deadlocking infinite scroll.
   it('clears isLoadingMore even when the response is discarded as stale', async () => {
     let resolveStale: ((value: ReturnType<typeof buildResponse>) => void) | null = null;
     fetchEventsMock
@@ -309,9 +307,9 @@ describe('useLandingEventsData', () => {
     });
   });
 
-  // Regression (Cursor Low on PR #138): a refetch() that resolves
-  // while a loadMore is still in flight must not let the stale
-  // second-page response append onto the freshly-reset list.
+  // Regression: a refetch() that resolves while a loadMore is still
+  // in flight must not let the stale second-page response append onto
+  // the freshly-reset list.
   it('discards in-flight loadMore responses after refetch resets state', async () => {
     let resolveLoadMore: ((value: ReturnType<typeof buildResponse>) => void) | null = null;
     fetchEventsMock
@@ -359,11 +357,11 @@ describe('useLandingEventsData', () => {
     });
   });
 
-  // Regression (Codex P1 on PR #138 v3): the shouldAutoLoadMoreForCity
-  // effect re-fires whenever isLoadingMore transitions. If loadMore
-  // rejects, hasMore/cursor stay put and isLoadingMore flips back to
-  // false — without a latched error signal, the effect would spin.
-  // The hook exposes `loadMoreError` so consumers can gate retries.
+  // Regression: the shouldAutoLoadMoreForCity effect re-fires whenever
+  // isLoadingMore transitions. If loadMore rejects, hasMore/cursor
+  // stay put and isLoadingMore flips back to false — without a latched
+  // error signal, the effect would spin. The hook exposes
+  // `loadMoreError` so consumers can gate retries.
   it('latches loadMoreError on failure and clears it on refetch', async () => {
     fetchEventsMock
       .mockResolvedValueOnce(
@@ -455,10 +453,10 @@ describe('useLandingEventsData', () => {
   });
 });
 
-// Regression (Codex P2 on PR #138): the baseline-feed loadMore must
-// not fire while the user is searching — otherwise the pagination
-// hook on the search result set advances baseline state in the
-// background, and clearing search jumps to a deeper preloaded feed.
+// Regression: the baseline-feed loadMore must not fire while the
+// user is searching — otherwise the pagination hook on the search
+// result set advances baseline state in the background, and clearing
+// search jumps to a deeper preloaded feed.
 describe('gateLoadMoreWhenSearching', () => {
   it('calls loadMore when search is inactive', () => {
     const loadMore = vi.fn();

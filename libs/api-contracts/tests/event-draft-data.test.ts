@@ -1,5 +1,5 @@
 /**
- * Schema-level refinements on `EventDraftDataSchema` (WP-02).
+ * Schema-level refinements on `EventDraftDataSchema`.
  *
  * Three refinements live on the schema rather than the audit module
  * because the combinations they reject are logically impossible
@@ -126,15 +126,14 @@ describe("EventDraftDataSchema — status flag refinements", () => {
   });
 });
 
-// Bugbot-flagged regression (high severity): the strict
-// `EventDraftDataSchema` is the WRITE contract — applied via
-// `validateEventDraftData`, the PATCH body, and the publish-time gate.
-// Applying it on READS would brick `drafts list` / `drafts edit` /
-// cleanup flows for any historical row that was persisted before the
-// refinements existed (the Melkweg ingest left ~100 rows with all
-// three flag combinations true). `EventDraftDataReadSchema` strips
-// the `superRefine` and uses the tolerant `PricingSummarySchema` so
-// legacy jsonb deserializes; `DraftSchema.event_data` references it.
+// Regression: the strict `EventDraftDataSchema` is the WRITE contract —
+// applied via `validateEventDraftData`, the PATCH body, and the
+// publish-time gate. Applying it on READS would brick `drafts list` /
+// `drafts edit` / cleanup flows for any historical row that was
+// persisted before the refinements existed (an early ingest left ~100
+// rows with all three flag combinations true). `EventDraftDataReadSchema`
+// strips the `superRefine` and uses the tolerant `PricingSummarySchema`
+// so legacy jsonb deserializes; `DraftSchema.event_data` references it.
 describe("EventDraftDataReadSchema — tolerant read path for legacy drafts", () => {
   it("accepts is_cancelled && is_sold_out on read", () => {
     const legacy = {

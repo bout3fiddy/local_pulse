@@ -1,14 +1,13 @@
 /**
  * `GET /api/events` query-parameter schema.
  *
- * DRIFT #1 (WP-06): cursor-based pagination is the ONLY pagination mode on
- * this endpoint. `offset` was removed from both the contract and the
- * backend handler — there is no compatibility path.
+ * Pagination is cursor-only — `offset` is rejected on both the contract
+ * and the backend handler.
  *
- * DRIFT #4 (WP-06): `time_intent` on this endpoint uses the public superset
- * (`today | weekend | upcoming`) and derives the tuple from the
- * `TIME_INTENTS` registry in `search/intents.ts`. Backwards-compatibility
- * alias `TIME_INTENT_VALUES` continues to point at the public set.
+ * `time_intent` uses the public superset (`today | weekend | upcoming`)
+ * and derives the tuple from the `TIME_INTENTS` registry in
+ * `search/intents.ts`. The legacy alias `TIME_INTENT_VALUES` points at
+ * the same public set.
  */
 import { z } from "zod";
 

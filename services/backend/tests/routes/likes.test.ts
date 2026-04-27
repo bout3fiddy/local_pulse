@@ -7,9 +7,8 @@
  * stub through a tiny Hono app that bypasses `getPool()` — this lets us
  * prove the idempotency of double-POST without a live Postgres.
  *
- * The full-stack integration (real Hanko JWT + real Postgres) is covered
- * in the WP-07 coordinator test suite; here we stop at
- * service-level semantics.
+ * The full-stack integration (real Hanko JWT + real Postgres) is
+ * covered separately; here we stop at service-level semantics.
  */
 
 import { describe, expect, test } from "bun:test";

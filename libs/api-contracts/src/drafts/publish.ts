@@ -7,9 +7,8 @@
  * existing `poster_id` (and `event_url` when resolved) so the caller can
  * navigate the user to the existing event page.
  *
- * Code reconciliation: prior to WP-07 the route handler emitted
- * `code: "duplicate"` while the typed `PublishErrorCode` declared
- * `duplicate_event`. WP-07 unifies both on `duplicate_event`.
+ * The duplicate code is `duplicate_event` on both the wire and the
+ * typed `PublishErrorCode` — keep them aligned, no aliases.
  */
 import { z } from "zod";
 

@@ -1,11 +1,11 @@
 /**
  * Regression tests for `resolveRedirectUrl`.
  *
- * Codex P2: the helper only handled `Location` values starting with
- * `/` and returned other relative values unchanged. RFC 7231 allows
+ * Regression: the helper must handle every RFC 7231 relative reference,
+ * not just `Location` values starting with `/`. RFC 7231 allows
  * `../next`, `foo`, protocol-relative `//other.example`, and the full
- * absolute form. After the fix, every RFC-valid relative reference
- * resolves against the current hop URL.
+ * absolute form. Every RFC-valid relative reference must resolve
+ * against the current hop URL.
  */
 
 import { describe, expect, test } from "bun:test";

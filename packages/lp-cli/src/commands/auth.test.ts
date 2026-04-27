@@ -41,12 +41,13 @@ const PENDING: PendingDevice = {
 };
 
 describe("auth logout clears pending device state", () => {
-  // Regression (Codex P2 on PR #127): `auth logout` used to only remove
-  // credentials, leaving pending-device.json on disk. A later non-TTY
-  // command would auto-resume that pairing — if the operator approved it
-  // between logout and rerun, the CLI would silently re-authenticate even
-  // though the operator's explicit intent was to log out. Treat explicit
-  // logout as an invalidation signal for any in-flight pairing too.
+  // Regression: `auth logout` used to only remove credentials, leaving
+  // pending-device.json on disk. A later non-TTY command would
+  // auto-resume that pairing — if the operator approved it between
+  // logout and rerun, the CLI would silently re-authenticate even
+  // though the operator's explicit intent was to log out. Treat
+  // explicit logout as an invalidation signal for any in-flight
+  // pairing too.
   test("deletes pending-device.json when the operator logs out", async () => {
     await saveCredentials({ api_url: "https://localpulse.nl", token: "lp_cli_x" });
     await savePendingDevice(PENDING);
@@ -144,10 +145,10 @@ describe("auth status --json", () => {
   });
 
   test("human-mode pairing_required block keeps blank-line separators", async () => {
-    // Regression (Bugbot on PR #137): `formatHumanPairingStatusBlock`
-    // used `.filter(Boolean)` on an array that intentionally held empty
+    // Regression: `formatHumanPairingStatusBlock` used
+    // `.filter(Boolean)` on an array that intentionally held empty
     // strings as paragraph separators, collapsing the block into one
-    // run-on line. The URL, instructions, and API line now must stay
+    // run-on line. The URL, instructions, and API line must stay
     // separated by blank lines so a human reader can parse them.
     await savePendingDevice(PENDING);
     const captured = captureStderr();

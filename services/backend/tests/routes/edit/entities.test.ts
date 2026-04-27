@@ -78,10 +78,10 @@ describe("upsertEntity()", () => {
     ]);
   });
 
-  // Regression for PR #126 Codex P1: the bulk-replace path must reorder
-  // existing rows, which requires `sort_order` to be updated on conflict.
-  // POST (create/upsert-touch) must NOT update it, or re-POSTing an
-  // entity would silently bump it to the end of the list.
+  // Regression: the bulk-replace path must reorder existing rows,
+  // which requires `sort_order` to be updated on conflict. POST
+  // (create/upsert-touch) must NOT update it, or re-POSTing an entity
+  // would silently bump it to the end of the list.
   test("default (POST path) does NOT overwrite sort_order on conflict", async () => {
     const { sql, last } = makeRecordingSql();
     await upsertEntity(sql, {
@@ -116,9 +116,9 @@ describe("upsertEntity()", () => {
     expect(last.text).toContain("updated_at = now()");
   });
 
-  // Regression for PR #126 Bugbot P1: bulk-replace must also overwrite
-  // `name` so display-casing drift ("iguana death cult" → "Iguana Death
-  // Cult") actually lands on disk. Default path (POST) must not, so a
+  // Regression: bulk-replace must also overwrite `name` so
+  // display-casing drift ("iguana death cult" → "Iguana Death Cult")
+  // actually lands on disk. The default path (POST) must not, so a
   // careless re-add can't rewrite a hand-curated name.
   test("default (POST path) does NOT overwrite name on conflict", async () => {
     const { sql, last } = makeRecordingSql();
@@ -225,14 +225,14 @@ describe("deleteEntitiesByIds()", () => {
   });
 });
 
-// Regression for PR #126 Codex P2: `EntityDraftSchema.name.min(1)` runs
-// before the post-parse normalizer's `.trim()`, so `"   "` slips past
-// validation and collapses to `""`. The route must re-check the
-// post-normalize identity before persisting.
-// Regression for PR #126 Bugbot + Codex P2: duplicate natural keys in
-// a bulk-replace payload silently collapse via `ON CONFLICT`, so the
-// response's `count` overstates the persisted row count. We fail closed
-// at the boundary instead — duplicates are almost always a caller-side
+// Regression: `EntityDraftSchema.name.min(1)` runs before the
+// post-parse normalizer's `.trim()`, so `"   "` slips past validation
+// and collapses to `""`. The route must re-check the post-normalize
+// identity before persisting.
+// Regression: duplicate natural keys in a bulk-replace payload
+// silently collapse via `ON CONFLICT`, so the response's `count`
+// overstates the persisted row count. We fail closed at the boundary
+// instead — duplicates are almost always a caller-side
 // payload-construction bug.
 describe("hasDuplicateNaturalKeys()", () => {
   test("detects case/whitespace-insensitive duplicates", () => {
@@ -302,7 +302,7 @@ describe("parseEntityId()", () => {
 });
 
 // ---------------------------------------------------------------------------
-// WP-01 regression: entity CRUD must rebuild `artists` + `participants`
+// Regression: entity CRUD must rebuild `artists` + `participants`
 // from `performers ∪ entityNames` on every mutation. We exercise the
 // pure helper the route calls (`rebuildEntitySearchFields`) with the
 // three lifecycle stages (create / update / delete) and assert the
@@ -331,7 +331,7 @@ function seedBlob(performers: readonly string[], entities: readonly {
   );
 }
 
-describe("rebuildEntitySearchFields — WP-01 CRUD regression", () => {
+describe("rebuildEntitySearchFields — entity CRUD regression", () => {
   test("entity create appends name to artists + participants", () => {
     const performers = ["Alice"];
     const before = seedBlob(performers, []);
