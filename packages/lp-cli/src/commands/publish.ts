@@ -1,6 +1,12 @@
 import { stdout } from "node:process";
 
-import { hasOption, validateFlags, type ResolvedEnv, type parseArgv } from "../lib/runtime";
+import {
+  getColorEnabled,
+  hasOption,
+  validateFlags,
+  type ResolvedEnv,
+  type parseArgv,
+} from "../lib/runtime";
 import {
   publishDraft,
   toFrontendBaseUrl,
@@ -15,7 +21,7 @@ import {
   type PosterAuditReason,
 } from "../lib/audit";
 import type { AuditFinding } from "../lib/audit";
-import { formatSummaryCard } from "../lib/render";
+import { formatPublishResult, formatSummaryCard, makeStyles } from "../lib/render";
 import { publishHelp } from "../help";
 import { runCreateAndUpload } from "./_shared";
 
@@ -122,11 +128,15 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
       stdout.write(`${fullEventUrl}\n`);
       return;
     }
-    stdout.write(`Published: ${publishResult.poster_id}\n`);
-    stdout.write(`Event: ${fullEventUrl}\n`);
-    if (publishResult.is_duplicate) {
-      stdout.write("(Duplicate of an existing event — server returned the canonical URL.)\n");
-    }
+    const styles = makeStyles(getColorEnabled());
+    stdout.write(
+      formatPublishResult({
+        posterId: publishResult.poster_id,
+        fullEventUrl,
+        isDuplicate: publishResult.is_duplicate,
+        styles,
+      }),
+    );
     stdout.write(
       formatSummaryCard(summary, {
         closer: "Event is live. Refine in the web editor if anything looks off.",

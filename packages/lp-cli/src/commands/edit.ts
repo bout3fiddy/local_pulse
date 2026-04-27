@@ -4,7 +4,7 @@ import { EventPatchSchema } from "@localpulse/api-contracts";
 
 import {
   computeFieldChanges,
-  formatDryRunValue,
+  getColorEnabled,
   hasOption,
   parseSetFlags,
   readStringArrayOption,
@@ -24,6 +24,12 @@ import {
 } from "../lib/wire";
 import { buildDryRunEnvelope } from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/auth";
+import {
+  formatDryRunEventEdit,
+  formatEditableEvent,
+  formatEventEditApplied,
+  makeStyles,
+} from "../lib/render";
 import { editHelp } from "../help";
 
 // Derived from the Zod schema so the allowlist can't drift. `entities` is
@@ -149,8 +155,9 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
           stdout.write(`${JSON.stringify(shaped, null, 2)}\n`);
         }
       } else {
-        if (eventResult !== undefined) stdout.write("Event updated.\n");
-        if (replaced) stdout.write(`Entities replaced (${replaced.count}).\n`);
+        stdout.write(
+          formatEventEditApplied({ eventResult, replaced, styles: makeStyles(getColorEnabled()) }),
+        );
       }
       return;
     }
@@ -163,7 +170,7 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
       );
       return;
     }
-    printEditable(editable);
+    stdout.write(formatEditableEvent(editable, makeStyles(getColorEnabled())));
   } catch (err) {
     if (err instanceof CliApiError && err.httpStatus === 404) {
       reportEventNotFound(posterId, { jsonOutput });
@@ -203,62 +210,11 @@ function reportDryRunEventEdit(args: {
     return;
   }
 
-  stdout.write(`Dry run — would update event ${editable.poster_id}.\n`);
-  for (const change of changes) {
-    const marker = change.changed ? "*" : " ";
-    stdout.write(
-      `  ${marker} ${change.field}: ${formatDryRunValue(change.before)} -> ${formatDryRunValue(change.after)}\n`,
-    );
-  }
-}
-
-function printEditable(editable: EditableResult): void {
-  const { event, media } = editable;
-
-  stdout.write(`Event: ${event.title ?? "(no title)"}\n`);
-  stdout.write(`Poster: ${editable.poster_id}\n\n`);
-
-  stdout.write("Event fields:\n");
-  const fieldOrder: (keyof typeof event)[] = [
-    "title", "description", "event_datetime", "event_datetimes",
-    "venue_city", "ticketing_url", "pricing",
-    "is_cancelled", "is_sold_out", "is_postponed",
-    "event_type", "tags",
-    "lineup_text", "description_paragraphs", "embed_urls",
-  ];
-  for (const key of fieldOrder) {
-    const value = event[key];
-    if (value === null || value === undefined) continue;
-    const display = Array.isArray(value) ? JSON.stringify(value) :
-      typeof value === "object" ? JSON.stringify(value) : String(value);
-    // Truncate long values for readability
-    const truncated = display.length > 120 ? `${display.slice(0, 117)}...` : display;
-    stdout.write(`  ${key}: ${truncated}\n`);
-  }
-
-  if (event.entities?.length) {
-    stdout.write("\nEntities:\n");
-    for (const ent of event.entities) {
-      const role = ent.event_role ? ` (${ent.event_role})` : "";
-      stdout.write(`  [${ent.entity_id}] ${ent.name} — ${ent.entity_type}${role}\n`);
-      if (ent.description) {
-        const desc = ent.description.length > 80 ? `${ent.description.slice(0, 77)}...` : ent.description;
-        stdout.write(`       ${desc}\n`);
-      }
-    }
-  }
-
-  if (media.length > 0) {
-    stdout.write("\nMedia:\n");
-    for (const item of media) {
-      const primary = item.is_primary ? " [primary]" : "";
-      stdout.write(`  ${item.id}  ${item.media_type}${primary}\n`);
-    }
-  }
-
-  stdout.write("\nTo update, use --set:\n");
-  stdout.write(`  localpulse events edit ${editable.poster_id} --set title="New Title"\n`);
-  stdout.write(`  localpulse events edit ${editable.poster_id} --set is_sold_out=true\n`);
-  stdout.write(`  localpulse events edit ${editable.poster_id} --set 'tags=["techno","house"]'\n`);
-  stdout.write(`  localpulse events edit ${editable.poster_id} --set 'entities=[...]'  (atomic replace; see --help)\n`);
+  stdout.write(
+    formatDryRunEventEdit({
+      posterId: editable.poster_id,
+      changes,
+      styles: makeStyles(getColorEnabled()),
+    }),
+  );
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 
-import type { DraftListItem, DraftStatus } from "../wire";
-import { formatDraftsList, type DraftStatusCounts } from "./drafts-list";
-import { makeStyles } from "./styles";
+import type { DraftListItem, DraftStatus } from "../../wire";
+import { formatDraftsList, type DraftStatusCounts } from "./list";
+import { makeStyles } from "../styles";
 
 const STYLES_OFF = makeStyles(false);
 const STYLES_ON = makeStyles(true);

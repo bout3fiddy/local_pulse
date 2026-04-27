@@ -2,7 +2,7 @@ import { stdout } from "node:process";
 
 import {
   computeFieldChanges,
-  formatDryRunValue,
+  getColorEnabled,
   hasOption,
   parseSetFlags,
   readStringArrayOption,
@@ -28,7 +28,13 @@ import {
   computeEmbedCoverage,
   type AuditFinding,
 } from "../../lib/audit";
-import { formatSummaryCard } from "../../lib/render";
+import {
+  formatDraftEditApplied,
+  formatDraftEditDryRun,
+  formatEditableDraft,
+  formatSummaryCard,
+  makeStyles,
+} from "../../lib/render";
 import {
   DraftInputSchema,
   EVENT_DRAFT_DATA_FIELDS,
@@ -149,7 +155,7 @@ export async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: R
         );
         return;
       }
-      printEditableDraft(draft);
+      stdout.write(formatEditableDraft(draft, makeStyles(getColorEnabled())));
       return;
     }
 
@@ -233,9 +239,10 @@ export async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: R
       return;
     }
 
-    stdout.write(`Draft updated: ${patched.id}\n`);
-    stdout.write(`Status: ${patched.status ?? "(unknown)"}\n`);
-    stdout.write(`Edit:   ${baseUrl}/publish/edit/${patched.id}\n`);
+    const styles = makeStyles(getColorEnabled());
+    stdout.write(
+      formatDraftEditApplied({ draftId: patched.id, status: patched.status, baseUrl, styles }),
+    );
     if (mergedEventData) {
       stdout.write(formatSummaryCard(buildSummaryCard(mergedEventData, auditFindings)));
     }
@@ -246,54 +253,6 @@ export async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: R
     }
     throw err;
   }
-}
-
-function printEditableDraft(draft: Draft): void {
-  const eventData = draft.event_data ?? null;
-  const title = eventData?.title ?? "(no title yet)";
-  stdout.write(`Draft: ${draft.id}\n`);
-  stdout.write(`Title:  ${title}\n`);
-  stdout.write(`Status: ${draft.status ?? "(unknown)"}\n`);
-  if (draft.error_message) {
-    stdout.write(`Error:  ${draft.error_message}\n`);
-  }
-  stdout.write("\nTop-level fields:\n");
-  for (const key of ["urls", "ticket_url", "location_hint", "extra_context", "metadata"] as const) {
-    const value = draft[key];
-    if (value === null || value === undefined) continue;
-    const display = typeof value === "object" ? JSON.stringify(value) : String(value);
-    const truncated = display.length > 120 ? `${display.slice(0, 117)}...` : display;
-    stdout.write(`  ${key}: ${truncated}\n`);
-  }
-
-  if (eventData) {
-    stdout.write("\nEvent fields:\n");
-    const fieldOrder = [
-      "title", "venue_name", "venue_city", "event_type",
-      "description", "description_paragraphs",
-      "event_datetime_ranges", "tags", "performers",
-      "lineup_text", "pricing", "embed_urls", "ticketing_url",
-      "is_cancelled", "is_sold_out", "is_postponed",
-      "is_music_event",
-    ] as const;
-    for (const key of fieldOrder) {
-      const value = eventData[key];
-      if (value === null || value === undefined) continue;
-      if (Array.isArray(value) && value.length === 0) continue;
-      const display = Array.isArray(value) || typeof value === "object"
-        ? JSON.stringify(value)
-        : String(value);
-      const truncated = display.length > 120 ? `${display.slice(0, 117)}...` : display;
-      stdout.write(`  ${key}: ${truncated}\n`);
-    }
-  }
-
-  stdout.write("\nTo update, use --set:\n");
-  stdout.write(`  localpulse drafts edit ${draft.id} --set title="New Title"\n`);
-  stdout.write(`  localpulse drafts edit ${draft.id} --set is_sold_out=true\n`);
-  stdout.write(`  localpulse drafts edit ${draft.id} --set 'tags=["techno","house"]'\n`);
-  stdout.write(`  localpulse drafts edit ${draft.id} --set status=failed --set error_message="manual"\n`);
-  stdout.write(`  localpulse drafts edit ${draft.id} --set 'entities=[...]'  (see --help)\n`);
 }
 
 function reportDryRunEdit(args: {
@@ -340,11 +299,11 @@ function reportDryRunEdit(args: {
     return;
   }
 
-  stdout.write(`Dry run — would update draft ${draftBefore?.id ?? "(unknown)"}.\n`);
-  for (const change of changes) {
-    const marker = change.changed ? "*" : " ";
-    stdout.write(
-      `  ${marker} ${change.field}: ${formatDryRunValue(change.before)} -> ${formatDryRunValue(change.after)}\n`,
-    );
-  }
+  stdout.write(
+    formatDraftEditDryRun({
+      draftId: draftBefore?.id ?? null,
+      changes,
+      styles: makeStyles(getColorEnabled()),
+    }),
+  );
 }

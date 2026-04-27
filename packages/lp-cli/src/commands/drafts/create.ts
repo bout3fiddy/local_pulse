@@ -1,10 +1,16 @@
 import { stdout } from "node:process";
 
-import { hasOption, validateFlags, type ResolvedEnv, type parseArgv } from "../../lib/runtime";
+import {
+  getColorEnabled,
+  hasOption,
+  validateFlags,
+  type ResolvedEnv,
+  type parseArgv,
+} from "../../lib/runtime";
 import { toFrontendBaseUrl } from "../../lib/wire";
 import { draftsCreateHelp } from "../../help";
 import { buildSummaryCard, computeEmbedCoverage } from "../../lib/audit";
-import { formatSummaryCard } from "../../lib/render";
+import { formatDraftCreated, formatSummaryCard, makeStyles } from "../../lib/render";
 import {
   buildAuditSummary,
   runCreateAndUpload,
@@ -82,12 +88,9 @@ export async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env:
     stdout.write(`${result.draftId}\n`);
     return;
   }
+  const styles = makeStyles(getColorEnabled());
   stdout.write(
-    result.collided
-      ? `Draft reused: ${result.draftId} (existing match by poster hash)\n`
-      : `Draft created: ${result.draftId}\n`,
+    formatDraftCreated({ draftId: result.draftId, collided: result.collided, baseUrl, styles }),
   );
-  stdout.write(`Status: ready (not published)\n`);
-  stdout.write(`Edit:   ${baseUrl}/publish/edit/${result.draftId}\n`);
   stdout.write(formatSummaryCard(summary));
 }

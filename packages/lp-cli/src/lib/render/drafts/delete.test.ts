@@ -7,8 +7,8 @@ import {
   formatDraftsBatchDeleted,
   formatDraftsBatchDryRun,
   type BatchDeleteTarget,
-} from "./drafts-delete";
-import { makeStyles } from "./styles";
+} from "./delete";
+import { makeStyles } from "../styles";
 
 const STYLES_OFF = makeStyles(false);
 const STYLES_ON = makeStyles(true);

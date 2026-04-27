@@ -2,6 +2,7 @@ import { stdout } from "node:process";
 
 import { EXIT } from "../docs/flags";
 import {
+  getColorEnabled,
   hasOption,
   type ResolvedEnv,
   type parseArgv,
@@ -24,6 +25,12 @@ import {
   type PosterAuditResult,
   type ResolvedPosterFile,
 } from "../lib/audit";
+import {
+  formatCheckWarnings,
+  formatCreateDryRun,
+  formatPosterFindings,
+  makeStyles,
+} from "../lib/render";
 import { validateEventDraftData, type EventDraftData } from "@localpulse/api-contracts";
 import {
   readEventInputFile,
@@ -121,18 +128,6 @@ export async function resolveMediaFiles(
   return out;
 }
 
-/** Format a poster-content `findings[]` block into a brick-wall stderr
- *  block. Each finding gets a labelled vector + observed/threshold lines
- *  so a human reader can trace which check fired. */
-function formatPosterFindings(findings: readonly PosterAuditFinding[]): string {
-  const lines: string[] = [];
-  for (const f of findings) {
-    lines.push(`  [${f.vector}] ${f.file}: ${f.message}`);
-    lines.push(`    -> ${f.action}`);
-  }
-  return lines.length > 0 ? lines.join("\n") + "\n" : "";
-}
-
 // Wire poster-audit findings into the v2 failure envelope. Every
 // audit-running surface blocks on any poster finding — there is no
 // per-invocation dismissal channel.
@@ -162,7 +157,7 @@ function reportPosterAudit(
   };
   emitError(envelope, {
     jsonOutput: opts.jsonOutput,
-    humanText: `Poster rejected (${blocking.length} finding${blocking.length === 1 ? "" : "s"}):\n${formatPosterFindings(blocking)}`,
+    humanText: `Poster rejected (${blocking.length} finding${blocking.length === 1 ? "" : "s"}):\n${formatPosterFindings(blocking, makeStyles(getColorEnabled()))}`,
   });
   return "block";
 }
@@ -282,11 +277,17 @@ export async function runCreateAndUpload(
     if (jsonOutput) {
       stdout.write(`${JSON.stringify(summary)}\n`);
     } else {
-      stdout.write(`Dry run passed: ${eventJsonPath}\n`);
-      stdout.write(`  Title:  ${summary.title}\n`);
-      stdout.write(`  Venue:  ${summary.venue}\n`);
-      stdout.write(`  Media:  ${primaryMedia}${extraMedia.length ? ` (+${extraMedia.length} extra)` : ""}\n`);
-      stdout.write(`  API:    ${summary.api_url}\n`);
+      stdout.write(
+        formatCreateDryRun({
+          eventJsonPath,
+          title: String(summary.title ?? ""),
+          venue: String(summary.venue ?? ""),
+          primaryMedia,
+          extraCount: extraMedia.length,
+          apiUrl: String(summary.api_url ?? env.api_url),
+          styles: makeStyles(getColorEnabled()),
+        }),
+      );
     }
     return null;
   }
@@ -319,8 +320,7 @@ export async function runCreateAndUpload(
   // liveness transients are blocking findings, not warnings.
   const checkWarnings: AuditFinding[] = [...venueCheck.warnings];
   if (checkWarnings.length > 0 && !jsonOutput) {
-    process.stderr.write("Check warnings (non-blocking):\n");
-    process.stderr.write(formatAuditFindings(checkWarnings));
+    process.stderr.write(formatCheckWarnings(checkWarnings, makeStyles(getColorEnabled())));
   }
   if (reportAuditFindings(allFindings, { jsonOutput }) === "block") {
     return null;

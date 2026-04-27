@@ -1,5 +1,5 @@
-import { formatVenueLocalDateTime } from "./datetime";
-import type { Styles } from "./styles";
+import { formatVenueLocalDateTime } from "../datetime";
+import type { Styles } from "../styles";
 
 export type BatchDeleteTarget = {
   id: string;
