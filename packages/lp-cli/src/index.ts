@@ -1,10 +1,12 @@
 #!/usr/bin/env bun
 import { stdout } from "node:process";
 
+import pc from "picocolors";
+
 import { hasOption, parseArgv } from "./lib/runtime";
 import { resolveEnvContext } from "./lib/runtime";
 import { classifyError, emitError, emitWarning } from "./lib/emit";
-import { setJsonOutput, setQuietOutput } from "./lib/runtime";
+import { setColorEnabled, setJsonOutput, setQuietOutput } from "./lib/runtime";
 import { rootHelp } from "./help";
 import { runAuth } from "./commands/auth";
 import { runConfig } from "./commands/config";
@@ -61,6 +63,12 @@ async function main(argv: string[]): Promise<void> {
   const quietOutput = hasOption(parsed, "quiet");
   setJsonOutput(jsonOutput);
   setQuietOutput(quietOutput);
+  // Color gate: --json and --quiet always suppress (ANSI in either path
+  // would break the agent contract / pipe consumers). Otherwise defer to
+  // picocolors.isColorSupported, which already does TTY + NO_COLOR /
+  // FORCE_COLOR / CI detection. We keep the env-var support implicit
+  // (accessibility default) but don't advertise it as a CLI knob.
+  setColorEnabled(!jsonOutput && !quietOutput && pc.isColorSupported);
   if (jsonOutput && quietOutput) {
     emitWarning(
       "flag_conflict",
