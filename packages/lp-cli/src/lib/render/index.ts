@@ -9,3 +9,4 @@ export { formatSearchResults } from "./search";
 
 export { formatSummaryCard } from "./summary-card";
 export { formatNextActionProse } from "./next-action";
+export { colorizeHelp } from "./help";

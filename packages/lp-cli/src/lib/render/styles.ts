@@ -21,6 +21,7 @@ export interface Styles {
   warn: StyleFn;
   err: StyleFn;
   icon: StyleFn;
+  code: StyleFn;
 }
 
 const identity: StyleFn = (s) => s;
@@ -37,6 +38,7 @@ export const MONOCHROME: Styles = {
   warn: identity,
   err: identity,
   icon: identity,
+  code: identity,
 };
 
 const COLORED: Styles = {
@@ -51,6 +53,7 @@ const COLORED: Styles = {
   warn: pc.yellow,
   err: pc.red,
   icon: identity,
+  code: pc.cyan,
 };
 
 export function makeStyles(enabled: boolean): Styles {
