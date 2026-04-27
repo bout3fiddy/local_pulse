@@ -1,8 +1,7 @@
 /**
  * Drift-regression guardrail for `EVENT_FIELD_REGISTRY`.
  *
- * WP-07: the event field universe has one source of truth. These tests
- * fail on `main` (pre-refactor) and pass on branch. They lock in:
+ * The event field universe has one source of truth. These tests lock in:
  *   - patch schema shape matches registry (keys, order)
  *   - docs tables match registry (SCHEMA_SECTIONS, EDITABLE_EVENT_FIELDS)
  *   - audit required list matches registry
@@ -99,12 +98,12 @@ describe("EVENT_FIELD_REGISTRY drift regression", () => {
   });
 
   test("search-blob-only fields never leak into column maps (undefined_column regression)", () => {
-    // Regression guard for PR #134 findings: earlier iterations mapped
-    // `venue_name` to `events.scalar` and `venue_city` to
-    // `posters.direct`, which made the PATCH runtime emit
-    // `UPDATE events SET venue_name = …` / `UPDATE posters SET venue_city = …`
-    // against a schema where neither column exists — the route failed
-    // with `undefined_column` instead of updating the event.
+    // Regression guard: earlier iterations mapped `venue_name` to
+    // `events.scalar` and `venue_city` to `posters.direct`, which made
+    // the PATCH runtime emit `UPDATE events SET venue_name = …` /
+    // `UPDATE posters SET venue_city = …` against a schema where
+    // neither column exists — the route failed with `undefined_column`
+    // instead of updating the event.
     const parts = partitionByStorage(EVENT_FIELD_REGISTRY);
     for (const key of ["venue_name", "venue_city"] as const) {
       expect(parts.scalarCols).not.toContain(key);

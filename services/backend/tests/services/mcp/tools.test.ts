@@ -1,6 +1,6 @@
 /**
  * Tool-dispatch integration tests — verify each of the two tools
- * wires through tools/call to the WP-05 read-service surface and emits
+ * wires through tools/call to the shared read-service surface and emits
  * the envelope bytes external agents depend on.
  *
  * The read-service is mocked so we don't need Postgres; the focus is on
@@ -393,11 +393,11 @@ describe("tools/call — localpulse.events.get_detail", () => {
   });
 
   test("media previews cap at 20 + has_more_previews=true on overflow (detail parity with Card)", async () => {
-    // Regression (Codex P2 on PR #137): `toMediaSection` silently
-    // capped previews at MEDIA_PREVIEWS_CAP=20 without emitting a
-    // `has_more_previews` flag, so agents reading Detail couldn't
-    // detect truncation the way they can on the Card. The Detail
-    // payload must match the Card's truncation signal.
+    // Regression: `toMediaSection` must emit a `has_more_previews`
+    // flag when previews are capped at MEDIA_PREVIEWS_CAP=20. Without
+    // it, agents reading Detail cannot detect truncation the way they
+    // can on the Card. The Detail payload must match the Card's
+    // truncation signal.
     const embeds = Array.from({ length: 25 }, (_, i) => ({
       url: `https://preview-${i}.example.com/track`,
       platform: "bandcamp",

@@ -1,5 +1,5 @@
 /**
- * Datetime contract regression tests (WP-04).
+ * Datetime contract regression tests.
  *
  * `DateTimeAmsterdam` is the single strict writer schema; `EventDateTimeRead`
  * is the derived permissive read schema. Every value accepted by the
@@ -64,7 +64,7 @@ describe("EventDateTimeRead (permissive read)", () => {
   });
 });
 
-describe("Read schema accepts writer output verbatim (WP-04 regression)", () => {
+describe("Read schema accepts writer output verbatim (regression)", () => {
   // If the read schema ever drifts from the writer, CLI/webapp payloads
   // would fail to round-trip through the backend's response path. This
   // pins the contract: whatever the writer emits, the reader passes

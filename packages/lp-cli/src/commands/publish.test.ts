@@ -6,9 +6,9 @@ import { buildPublishSuccessEnvelope } from "./publish";
 
 /**
  * The duplicate-event envelope used to be built by an inline
- * `buildDuplicateEnvelope` helper in `commands/publish.ts`. After the
- * WP-07 follow-up the same envelope is produced by the shared classifier
- * via `lib/emit/remedies.ts#duplicate_event` — drive these tests through
+ * `buildDuplicateEnvelope` helper in `commands/publish.ts`. The same
+ * envelope is now produced by the shared classifier via
+ * `lib/emit/remedies.ts#duplicate_event` — drive these tests through
  * the public surface so they exercise the production code path.
  */
 function classifyDuplicate(details: Record<string, unknown>): {
@@ -109,11 +109,11 @@ describe("buildPublishSuccessEnvelope", () => {
     typeof buildPublishSuccessEnvelope
   >[0]["summary"];
 
-  // Regression (Bugbot, low severity): the success envelope used to
-  // spread `publishResult` wholesale, so the backend `is_duplicate`
-  // boolean rode along next to `published_new`. Two redundant
-  // duplicate-state fields invite agents to branch on the wrong one,
-  // so the envelope must surface only the canonical `published_new`.
+  // Regression: the success envelope used to spread `publishResult`
+  // wholesale, so the backend `is_duplicate` boolean rode along next to
+  // `published_new`. Two redundant duplicate-state fields invite agents
+  // to branch on the wrong one, so the envelope must surface only the
+  // canonical `published_new`.
   test("strips backend is_duplicate from the success envelope spread", () => {
     const envelope = buildPublishSuccessEnvelope({
       publishResult: {

@@ -91,9 +91,9 @@ export async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promi
     return;
   }
 
-  // Lint runs the WP-02 three-slot input schema first (slot shape +
-  // sentence caps) and then the wire-shape audit on the mapped payload.
-  // Either layer can surface findings; both pass through the same
+  // Lint runs the three-slot input schema first (slot shape + sentence
+  // caps) and then the wire-shape audit on the mapped payload. Either
+  // layer can surface findings; both pass through the same
   // `schema_invalid` / audit envelopes.
   const inputValidation = validateEventInput(rawPayload);
   if (!inputValidation.ok) {
@@ -172,19 +172,19 @@ export async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promi
       );
       return;
     }
-    // WP-05 / agent contract: `drafts lint` is a check command. When
-    // findings exist it must emit `status: "failure"` and exit non-zero
-    // so agents can dispatch on the exit code without parsing the JSON
-    // body. Mirrors eslint / prettier / mypy.
+    // Agent contract: `drafts lint` is a check command. When findings
+    // exist it must emit `status: "failure"` and exit non-zero so agents
+    // can dispatch on the exit code without parsing the JSON body.
+    // Mirrors eslint / prettier / mypy.
     //
-    // `code` and `next_action` agree on the failure surface so an agent
-    // dispatching on `code` (without reading `next_action`) reaches the
-    // right fix. Editorial / liveness findings → `audit_blocking` +
-    // `fix_input`; poster-only findings → `poster_slop` + `fix_poster`
-    // (the same pair `_shared.reportPosterAudit` uses for `events
-    // publish`). Bugbot-flagged: emitting `audit_blocking` while
-    // `next_action` already pointed at `fix_poster` told agents to fix
-    // the JSON when only the poster file was actually wrong.
+    // `code` and `next_action` must agree on the failure surface so an
+    // agent dispatching on `code` (without reading `next_action`)
+    // reaches the right fix. Editorial / liveness findings →
+    // `audit_blocking` + `fix_input`; poster-only findings →
+    // `poster_slop` + `fix_poster` (matching what
+    // `_shared.reportPosterAudit` uses for `events publish`). Emitting
+    // `audit_blocking` when `next_action` points at `fix_poster` would
+    // tell agents to fix the JSON when only the poster file is wrong.
     const firstFinding = allFindings[0];
     const isPosterOnly = !firstFinding && posterFindings.length > 0;
     const next_action: DraftsLintNextAction = firstFinding

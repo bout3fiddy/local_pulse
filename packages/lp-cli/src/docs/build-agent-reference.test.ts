@@ -4,12 +4,12 @@ import { buildAgentReference } from "./build-agent-reference";
 import { EXIT_CODES } from "./flags";
 
 describe("buildAgentReference exit-code table", () => {
-  // Regression (Bugbot Medium + Codex P2 on PR #127): the exit-code line
-  // was a hardcoded string that covered 0-4, silently omitting 5
-  // (duplicate_event) and 6 (not_found / draft_not_found). Agents parsing
-  // the Copy-Reference payload treated those new exits as unknown and
-  // could fall back to incorrect retry/substitution behavior. Derive the
-  // line from EXIT_CODES so drift is impossible.
+  // Regression: the exit-code line was a hardcoded string that covered
+  // 0-4, silently omitting 5 (duplicate_event) and 6 (not_found /
+  // draft_not_found). Agents parsing the Copy-Reference payload treated
+  // those new exits as unknown and could fall back to incorrect
+  // retry/substitution behavior. Derive the line from EXIT_CODES so
+  // drift is impossible.
   it("renders every EXIT_CODES entry so drift is impossible", () => {
     const ref = buildAgentReference();
     for (const entry of EXIT_CODES) {

@@ -89,13 +89,13 @@ export type LivenessAuditResult = AuditResult & {
 const PLACEHOLDER_PATTERNS = /^(test|tbd|untitled|placeholder|todo|xxx|asdf|temp)$/i;
 
 // ---------------------------------------------------------------------------
-// Substantiveness thresholds (WP-05).
+// Substantiveness thresholds.
 //
-// These constants close the "any non-empty string passes" reward-hack.
-// Exported so the charter (`draft-quality.md`), `/dev` devdocs, and the
-// `x-localpulse-audit` schema annotations all cite the same numbers and
-// can't drift from the runtime audit. See
-// `docs/workpackages/cli-improvement/wp-05-reward-hack-proof-audit.md`.
+// These constants close the "any non-empty string passes" reward-hack on
+// description / paragraphs / lineup / tags. Exported so the charter
+// (`draft-quality.md`), `/dev` devdocs, and the `x-localpulse-audit`
+// schema annotations all cite the same numbers and can't drift from the
+// runtime audit.
 // ---------------------------------------------------------------------------
 
 export const MIN_DESCRIPTION_CHARS = 60;
@@ -160,7 +160,7 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditHeadlinerEntityCoverage(data),
     ...auditEntityMusicLinkCoverage(data),
     ...auditEmbedUrlShapes(data),
-    // WP-05: substantiveness audits — close the "any non-empty string passes"
+    // Substantiveness audits — close the "any non-empty string passes"
     // reward-hack on description / paragraphs / lineup / tags, ungate the
     // participant-entity invariant from `is_music_event`, and enforce
     // music-evidence consistency in entity links + prose URLs.
@@ -239,7 +239,7 @@ export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<Liven
   // `NODE_ENV=test` — `bun test` sets that automatically, production
   // CLI invocations do not. A user / agent setting just
   // `LP_DISABLE_LIVENESS_PROBES=1` in a real shell does NOT bypass
-  // the gate, which keeps the WP-03 "no opt-out" contract intact.
+  // the gate; embed liveness has no opt-out.
   if (
     process.env.NODE_ENV === "test" &&
     process.env[ENV_DISABLE_LIVENESS_PROBES] === "1"
@@ -277,8 +277,8 @@ export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<Liven
   await Promise.all(probes);
   // `warnings[]` is preserved on the return shape for `LivenessAuditResult`
   // compatibility (venue-check uses the same type for Places transients);
-  // for embed liveness it is always empty since WP-03 promotes transients
-  // to blocking findings.
+  // for embed liveness it is always empty — transients are blocking
+  // findings, not warnings.
   return { pass: findings.length === 0, findings, warnings: [] };
 }
 
@@ -379,7 +379,7 @@ function auditDiscoverability(data: EventDraftData): AuditFinding[] {
 }
 
 // ---------------------------------------------------------------------------
-// Content — description AND description_paragraphs (WP-05: both required)
+// Content — `description` AND `description_paragraphs` are both required.
 // ---------------------------------------------------------------------------
 
 function auditContent(data: EventDraftData): AuditFinding[] {
@@ -1192,7 +1192,7 @@ function auditEntityMusicLinkCoverage(data: EventDraftData): AuditFinding[] {
 }
 
 // ---------------------------------------------------------------------------
-// WP-05: Reward-hack-proof substantiveness audits.
+// Reward-hack-proof substantiveness audits.
 //
 // These rules close the "any non-empty string passes" reward-hack on
 // `description`, `description_paragraphs`, `lineup_text`, `tags`, and the

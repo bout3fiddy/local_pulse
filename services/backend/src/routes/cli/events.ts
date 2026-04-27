@@ -5,8 +5,8 @@
  *   GET /api/cli/events/{poster_id}       (public, sectioned detail)
  *   GET /api/cli/events/{poster_id}/editable  (CLI token, editable fields)
  *
- * Search + detail delegate to WP-05's `services/events/read-service.ts` —
- * the single source of truth for event reads. Compact-card projection,
+ * Search + detail delegate to `services/events/read-service.ts` — the
+ * single source of truth for event reads. Compact-card projection,
  * query parsing, and editable-payload building live in the sibling
  * `events-search.ts` / `events-editable.ts` modules to keep this file
  * under the repo's ≤500 LOC guardrail.
@@ -45,8 +45,8 @@ import {
 
 // ---------------------------------------------------------------------------
 // Cache-control helper. Constants are sourced from
-// `@localpulse/api-contracts` (via the events-constants re-export) so
-// WP-06 eliminated the local duplicates that used to live here.
+// `@localpulse/api-contracts` via the events-constants re-export — the
+// single source of truth for cache TTLs across REST, CLI, and MCP.
 // ---------------------------------------------------------------------------
 
 function detailCacheControl(): string {

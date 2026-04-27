@@ -4,9 +4,9 @@
  * under the repo's 500-line guardrail.
  *
  * The compact card mirrors `CliSearchCardSchema` in `@localpulse/api-contracts`.
- * `genres` maps from `tags` (the closest compatible source on `EventSummary`);
- * the historical `location` field was dropped in WP-06 because the backend
- * only ever emitted `null` (EventSummary has no raw venue address).
+ * `genres` maps from `tags` (the closest compatible source on `EventSummary`).
+ * `EventSummary` has no raw venue address, so there is no `location` field —
+ * callers that want venue text use `venue_name` / `venue_city` directly.
  *
  * `CLI_TIME_INTENTS` / `CliTimeIntent` are re-exports from the contracts
  * `TIME_INTENTS` registry; do not re-declare them here.

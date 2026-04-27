@@ -1,6 +1,6 @@
 /**
- * WP-09 canonical error envelope. Every 4xx/5xx body emitted by the
- * backend must parse with `ApiErrorEnvelopeSchema`.
+ * Canonical error envelope. Every 4xx/5xx body emitted by the backend
+ * must parse with `ApiErrorEnvelopeSchema`.
  */
 
 import { describe, expect, test } from "bun:test";

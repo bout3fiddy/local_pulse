@@ -71,21 +71,21 @@ describe("mapCityCountRows", () => {
     expect(mapCityCountRows(rows).map((c) => c.count)).toEqual([11, 7, 3]);
   });
 
-  // Regression (Codex P1 / Cursor Medium on PR #138): server chip slugs
-  // must be produced with `createSlug` — the same normalisation the
-  // landing's `filterEventsByCitySlug` applies — so clicking a chip
-  // actually filters the events it counted. Postal-prefixed or
-  // country-tagged variants of the same display name keep their
-  // distinct slugs, matching the client-side behaviour.
+  // Regression: server chip slugs must be produced with `createSlug`
+  // — the same normalisation the landing's `filterEventsByCitySlug`
+  // applies — so clicking a chip actually filters the events it
+  // counted. Postal-prefixed or country-tagged variants of the same
+  // display name keep their distinct slugs, matching the client-side
+  // behaviour.
   test("slug uses createSlug (matches filterEventsByCitySlug semantics)", () => {
     const rows: CityCountRow[] = [
       { slug_key: "3511 bd utrecht", display_city: "3511 BD Utrecht", count: 4n },
       { slug_key: "amsterdam nl", display_city: "Amsterdam NL", count: 6n },
     ];
-    // Under the pre-fix behaviour (createCitySlug), both rows would
-    // emit "utrecht" / "amsterdam" and collide with cleaner rows that
-    // shared the same stripped slug — silently changing the target of
-    // the client's city filter.
+    // Without `createSlug`, both rows would emit "utrecht" /
+    // "amsterdam" and collide with cleaner rows that share the same
+    // stripped slug, silently changing the target of the client's
+    // city filter.
     expect(mapCityCountRows(rows)).toEqual([
       { city: "Amsterdam NL", slug: "amsterdam-nl", count: 6 },
       { city: "3511 BD Utrecht", slug: "3511-bd-utrecht", count: 4 },
@@ -107,14 +107,13 @@ describe("mapCityCountRows", () => {
     ]);
   });
 
-  // Regression (Cursor Low on PR #138): the label-winner must compare
-  // against the highest *individual* row count, not the running total.
-  // Before this fix the function was silently order-dependent: after
-  // two small rows were accumulated into `count`, a later third row
-  // with the largest single count could no longer beat the inflated
-  // total, so the dominant display label was lost. The SQL's
-  // `ORDER BY count DESC` papered over it; a unit consumer passing
-  // rows in any other order would have hit the bug.
+  // Regression: the label-winner must compare against the highest
+  // *individual* row count, not the running total. Otherwise the
+  // function is order-dependent: after two small rows are accumulated
+  // into `count`, a later third row with the largest single count
+  // can no longer beat the inflated total, so the dominant display
+  // label is lost. SQL's `ORDER BY count DESC` papers over it, but a
+  // unit consumer passing rows in any other order hits the bug.
   test("label-winner resolves independently of input row order", () => {
     const rows: CityCountRow[] = [
       { slug_key: "amsterdam noord", display_city: "Amsterdam Noord", count: 2n },

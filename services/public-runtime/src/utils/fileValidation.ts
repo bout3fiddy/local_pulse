@@ -2,8 +2,7 @@
  * Client-side file-picker validation.
  *
  * All allowlists and byte caps come from `@localpulse/api-contracts`'s
- * `MEDIA_POLICY` so the browser accepts exactly what the backend
- * accepts — WP-02 consolidation.
+ * `MEDIA_POLICY` so the browser accepts exactly what the backend accepts.
  */
 import {
   IMAGE_MIME_TYPES,

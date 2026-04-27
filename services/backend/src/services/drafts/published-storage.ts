@@ -1,14 +1,11 @@
 /**
- * Published-poster storage URL helpers — canonical home (WP-08).
+ * Published-poster storage URL helpers — canonical home shared by the
+ * public-runtime poster read path and the publish pipeline. Both need to
+ * resolve stored poster paths into a public CDN URL (or a local
+ * `/api/posters/<key>` fallback); centralizing here keeps URL grammar
+ * consistent across read and write surfaces.
  *
- * The public-runtime poster read path (WP-07) and the publish pipeline
- * (WP-09/10) both need to resolve stored poster paths into a public CDN
- * URL (or a local `/api/posters/<key>` fallback). Historically the helper
- * lived under `services/events/poster-url.ts`, co-located with its only
- * consumer. WP-08 makes this the canonical shared home so subsequent WPs
- * import from one place.
- *
- * Narrow surface (what other WPs import):
+ * Narrow surface:
  *   - `buildPublishedUrl`       → file path → public URL (or "")
  *   - `isPublishedObject`       → http(s) URL → bool (allowlist check)
  *   - `normalizePublicBaseUrl`  → tidy a configured base URL

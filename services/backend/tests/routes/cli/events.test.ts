@@ -1,6 +1,6 @@
 /**
  * Hono route wiring for `/api/cli/events/*`. Mocks the shared read-service
- * (WP-05) so these tests never touch Postgres. We assert:
+ * so these tests never touch Postgres. We assert:
  *
  *   - `GET /api/cli/events/search` returns the Python compact-card shape
  *     (`results`, `cursor`, `next_cursor`) and paginates cursor-first.
@@ -120,9 +120,8 @@ describe("GET /api/cli/events/search", () => {
     expect(body.results[0]?.poster_id).toBe("p1");
     expect(body.results[0]?.genres).toEqual(["jazz", "live"]);
     expect(body.results[0]?.venue_name).toBe("Paradiso");
-    // WP-06 dropped the dead `location` field — EventSummary has no
-    // underlying source for it and the backend used to emit `null`, which
-    // forced every CLI card consumer to carry a useless branch.
+    // EventSummary has no `location` field — emitting `null` would
+    // force every CLI card consumer to carry a useless branch.
     expect(body.results[0]).not.toHaveProperty("location");
     expect(typeof body.results[0]?.frontend_url).toBe("string");
   });

@@ -108,11 +108,11 @@ describe("CliDocSections", () => {
   });
 
   it("renders overview-table command rows as hash-anchored links", () => {
-    // Regression for PR #136 Codex finding: the overview-table click used a
-    // bare <button>, so selecting a command there did not update
-    // window.location.hash and deep links weren't shareable. The row must
-    // render as an <a href='#cli-ref-commands:<id>'> so the browser updates
-    // the URL natively on click.
+    // Regression: the overview-table row must render as
+    // <a href='#cli-ref-commands:<id>'> so the browser updates the URL
+    // natively on click. Using a bare <button> would mean selecting a
+    // command there does not update window.location.hash and deep
+    // links aren't shareable.
     const { container } = renderForSection("cli-ref-commands");
     const anchors = container.querySelectorAll(
       "a.cli-ref-command-overview-link",

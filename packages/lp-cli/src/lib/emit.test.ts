@@ -73,7 +73,7 @@ describe("emitError", () => {
 });
 
 describe("FAILURE_CODES vocabulary", () => {
-  test("includes the WP-01 poster_slop code", async () => {
+  test("includes the poster_slop code", async () => {
     const { FAILURE_CODES } = await import("./emit/types");
     expect(FAILURE_CODES).toContain("poster_slop");
   });

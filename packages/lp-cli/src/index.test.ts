@@ -177,7 +177,7 @@ describe("localpulse", () => {
   // publish command
   // ---------------------------------------------------------------------------
 
-  it("shows publish help with --dry-run, --json, and no dismiss / reuse flags (WP-05)", () => {
+  it("shows publish help with --dry-run, --json, and no dismiss / reuse flags", () => {
     const { exitCode, stdout } = runCli("events", "publish", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("event.json");
@@ -285,11 +285,11 @@ describe("localpulse", () => {
     });
     expect(Array.isArray(env.findings)).toBe(true);
     expect(env.findings.length).toBeGreaterThan(0);
-    // Regression (Bugbot, low severity): `--dry-run` doesn't actually
-    // attempt a publish, so the message must not claim the publish was
-    // blocked — agents that branch on `code` AND read the message could
-    // misread the older "Audit blocked publish:" wording as confirmation
-    // that a commit was attempted.
+    // Regression: `--dry-run` doesn't actually attempt a publish, so the
+    // message must not claim the publish was blocked — agents that branch
+    // on `code` AND read the message could misread the older "Audit
+    // blocked publish:" wording as confirmation that a commit was
+    // attempted.
     expect(env.message).not.toContain("blocked publish");
   });
 
@@ -306,7 +306,7 @@ describe("localpulse", () => {
     expect(stderr).not.toContain("--force");
   });
 
-  // WP-01: there is no `--allow-warnings` opt-out. Strict-flag parsing
+  // There is no `--allow-warnings` opt-out. Strict-flag parsing
   // rejects the unknown flag before the audit runs.
   it("drafts create --allow-warnings is rejected as unknown", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_INPUT);
@@ -322,10 +322,10 @@ describe("localpulse", () => {
     expect(stderr).toMatch(/--allow-warnings/);
   });
 
-  // Regression: `--force` was removed in an earlier WP. Passing it must
-  // fail the command with a message that names the declarative
-  // replacement (`is_music_event: false`), NOT the removed
-  // `--dismiss-*-warning` flags.
+  // Regression: `--force` was removed. Passing it must fail the command
+  // with a message that names the declarative replacement
+  // (`is_music_event: false`), NOT the removed `--dismiss-*-warning`
+  // flags.
   it("drafts create --force is a hard error (flag removed)", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
     const { exitCode, stderr } = runCli(
@@ -419,9 +419,8 @@ describe("localpulse", () => {
     expect(clearedEnv.audit.pass).toBe(true);
   });
 
-  // WP-03: a music event with zero music-platform coverage blocks
-  // (parity with `events publish` since WP-01). Single Bandcamp link
-  // satisfies the gate.
+  // A music event with zero music-platform coverage blocks (parity with
+  // `events publish`). A single Bandcamp link satisfies the gate.
   it("drafts create blocks a music event with zero music-platform coverage", async () => {
     const noEmbeds = {
       ...VALID_EVENT_INPUT,
@@ -448,9 +447,9 @@ describe("localpulse", () => {
     ).toBe(true);
   });
 
-  // WP-03: per-provider coverage flows on the success envelope so an
-  // agent reading `--json` sees which canonicals are populated and
-  // which are empty. Order matches the registry's priority.
+  // Per-provider coverage flows on the success envelope so an agent
+  // reading `--json` sees which canonicals are populated and which are
+  // empty. Order matches the registry's priority.
   it("drafts create --dry-run --json carries embed_coverage in the dry-run envelope", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stdout } = runCli(
@@ -495,8 +494,8 @@ describe("localpulse", () => {
     expect(stderr).toContain("run unconditionally");
   });
 
-  // Regression: WP-02's input-schema layer didn't inherit the wire
-  // schema's `superRefine` cross-field rules (cancel/sold-out/postpone
+  // Regression: the input-schema layer must inherit the wire schema's
+  // `superRefine` cross-field rules (cancel/sold-out/postpone
   // exclusivity). Without the second `validateEventDraftData` pass in
   // `_shared.ts`, a draft with `is_cancelled && is_sold_out` would
   // silently publish.
@@ -524,7 +523,7 @@ describe("localpulse", () => {
     ).toBe(true);
   });
 
-  // WP-01: drafts create blocks on any audit finding (parity with publish).
+  // Drafts create blocks on any audit finding (parity with publish).
   // The envelope is the single `audit_blocking` failure shape, and the
   // human path puts the findings on stderr — `--json` keeps stdout to
   // exactly one JSON doc so `jq .` consumers stay happy.
@@ -610,11 +609,11 @@ describe("localpulse", () => {
     expect(stderr).toContain("Usage: localpulse drafts edit <draft_id>");
   });
 
-  // Regression (Bugbot, low severity): `events edit <id> --dry-run`
-  // without `--set` used to silently fall through to the read path and
-  // perform a real `fetchEditable` call, leaving the agent to assume
-  // nothing was committed when in fact a request was made. The flag
-  // models the update path; reject the combination as a usage error.
+  // Regression: `events edit <id> --dry-run` without `--set` used to
+  // silently fall through to the read path and perform a real
+  // `fetchEditable` call, leaving the agent to assume nothing was
+  // committed when in fact a request was made. The flag models the
+  // update path; reject the combination as a usage error.
   it("events edit --dry-run without --set is a usage error", () => {
     const { exitCode, stderr } = runCli(
       "events",
@@ -635,7 +634,7 @@ describe("localpulse", () => {
     expect(stdout).toContain("Examples:");
   });
 
-  it("shows drafts create help with --dry-run and --json only (no override flags, WP-05)", () => {
+  it("shows drafts create help with --dry-run and --json only (no override flags)", () => {
     const { exitCode, stdout } = runCli("drafts", "create", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("--dry-run");
@@ -689,8 +688,8 @@ describe("localpulse", () => {
     expect(stdout).toContain("Dry run passed");
   });
 
-  // WP-01: drafts create blocks on any audit finding — same gate as
-  // events publish. The remedy is in the rule, not in a bypass flag.
+  // Drafts create blocks on any audit finding — same gate as events
+  // publish. The remedy is in the rule, not in a bypass flag.
   it("drafts create dry-run blocks on audit findings", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
     const { exitCode, stderr } = runCli("drafts", "create", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
@@ -726,7 +725,7 @@ describe("localpulse", () => {
     expect(stderr).toContain("Unknown guide section");
   });
 
-  it("drafts guide --section poster-media exposes the WP-01 charter section", () => {
+  it("drafts guide --section poster-media exposes the poster-media charter section", () => {
     const { exitCode, stdout } = runCli("drafts", "guide", "--section", "poster-media");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("## poster-media");
@@ -735,7 +734,7 @@ describe("localpulse", () => {
   });
 
   // ---------------------------------------------------------------------------
-  // WP-01 poster-content audit (publish blocks; drafts create warns)
+  // poster-content audit (publish blocks; drafts create warns)
   // ---------------------------------------------------------------------------
 
   it("publish --json hard-blocks on a known-placeholder poster (poster_slop envelope)", async () => {
@@ -800,8 +799,8 @@ describe("localpulse", () => {
     expect(env.code).toBe("dry_run_valid");
   });
 
-  // WP-01: drafts create blocks on poster findings (parity with publish).
-  // The poster_slop envelope is the same shape both surfaces emit.
+  // Drafts create blocks on poster findings (parity with publish). The
+  // poster_slop envelope is the same shape both surfaces emit.
   it("drafts create on a slop poster blocks with poster_slop", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stderr } = runCli(
@@ -816,8 +815,8 @@ describe("localpulse", () => {
     expect(stderr).toContain("file_size_floor");
   });
 
-  // WP-01: --dry-run --json on a slop poster emits the poster_slop
-  // failure envelope (same as events publish). `publishable: true` is
+  // `--dry-run --json` on a slop poster emits the poster_slop failure
+  // envelope (same as events publish). `publishable: true` is
   // unreachable because findings block before the success path.
   it("drafts create --dry-run --json blocks on slop poster with poster_slop", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_INPUT);
@@ -851,38 +850,36 @@ describe("localpulse", () => {
       "test-fixtures/posters/tiny-grayscale.jpg",
       "--json",
     );
-    // WP-05: `drafts lint` exits non-zero when findings exist (linter
+    // `drafts lint` exits non-zero when findings exist (linter
     // convention, like eslint / prettier / mypy). Agents dispatch on the
     // exit code without parsing the JSON body.
     expect(exitCode).toBe(1);
     const env = JSON.parse(stdout);
     expect(env.status).toBe("failure");
-    // Regression (Bugbot medium): poster-only lint failures emit
-    // `code: "poster_slop"` (the same code `events publish` uses) so
-    // an agent dispatching on `status -> code -> next_action` reaches
-    // the same fix path through both surfaces. Editorial / liveness
-    // findings still flow through `audit_blocking`.
+    // Regression: poster-only lint failures emit `code: "poster_slop"`
+    // (the same code `events publish` uses) so an agent dispatching on
+    // `status -> code -> next_action` reaches the same fix path through
+    // both surfaces. Editorial / liveness findings still flow through
+    // `audit_blocking`.
     expect(env.code).toBe("poster_slop");
     const vectors = (env.poster_findings as Array<{ vector: string }>).map(
       (f) => f.vector,
     );
     expect(vectors).toContain("placeholder_hash");
     expect(vectors).toContain("file_size_floor");
-    // Regression (Bugbot P2): when the failure is poster-only (no
-    // schema/liveness findings), `next_action` must point at the
-    // poster file via `fix_poster`, not at a JSON field via
-    // `fix_input`. The earlier shape `{ action: "fix_input",
-    // target_field: "poster" }` told agents the editorial JSON was
-    // wrong when only the binary was.
+    // Regression: when the failure is poster-only (no schema/liveness
+    // findings), `next_action` must point at the poster file via
+    // `fix_poster`, not at a JSON field via `fix_input`. The earlier
+    // shape `{ action: "fix_input", target_field: "poster" }` told
+    // agents the editorial JSON was wrong when only the binary was.
     expect(env.next_action.action).toBe("fix_poster");
     expect(env.next_action.reason).toBe("placeholder_hash");
   });
 
-  // Regression for PR #139 follow-up (Bugbot Low): `drafts lint --poster`
-  // must thread `eventHash` into `auditPosterContent` so a retry of
-  // lint against the same `event.json` + poster does NOT surface a
-  // spurious `session_reuse` finding that the equivalent
-  // `events publish` retry would skip.
+  // Regression: `drafts lint --poster` must thread `eventHash` into
+  // `auditPosterContent` so a retry of lint against the same
+  // `event.json` + poster does NOT surface a spurious `session_reuse`
+  // finding that the equivalent `events publish` retry would skip.
   it("drafts lint --poster threads eventHash so session_reuse skips on retry", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const validation = validateEventDraftData(VALID_EVENT_PAYLOAD);
@@ -971,9 +968,9 @@ describe("localpulse", () => {
     }
   });
 
-  // WP-05: `--reuse-poster` was removed. The flag is now in
-  // `REMOVED_FLAGS` and a hard error explains there is no waiver.
-  it("--reuse-poster is rejected as a removed flag (WP-05)", async () => {
+  // `--reuse-poster` was removed. The flag is now in `REMOVED_FLAGS`
+  // and a hard error explains there is no waiver.
+  it("--reuse-poster is rejected as a removed flag", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_INPUT);
     const { exitCode, stderr } = runCli(
       "events",
@@ -1003,7 +1000,7 @@ describe("localpulse", () => {
   it("drafts lint on a minimal payload surfaces audit findings and exits 1", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
     const { exitCode, stdout } = runCli("drafts", "lint", eventFile);
-    // WP-05: lint exits 1 when findings exist.
+    // Lint exits 1 when findings exist.
     expect(exitCode).toBe(1);
     expect(stdout).toContain("Audit:");
   });
@@ -1092,7 +1089,7 @@ describe("localpulse", () => {
     expect(stderr).toContain("Search query is required");
   });
 
-  // WP-05: per-command unknown-flag rejection. Without this, a typo
+  // Per-command unknown-flag rejection. Without this, a typo
   // (`localpulse search foo --bogus`) silently no-ops instead of
   // surfacing the mistake.
   it("rejects unknown flags on `search` with the accepted-list", () => {

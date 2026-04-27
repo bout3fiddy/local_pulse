@@ -27,12 +27,10 @@ export function parseFieldValue(raw: string, key?: string): unknown {
   if (raw === "false") return false;
   if (raw === "null") return null;
   if ((raw.startsWith("[") && raw.endsWith("]")) || (raw.startsWith("{") && raw.endsWith("}"))) {
-    // WP-05: a value that looks like a JSON array or object MUST parse
-    // as JSON. The earlier silent fallback to string left an agent
-    // unsure whether `--set tags='["a","b"]'` had been parsed as an
-    // array (intent) or as a literal string (footgun) when the JSON
-    // was even slightly malformed. Failing loudly here is the
-    // editorial-discipline choice.
+    // A value that looks like a JSON array or object MUST parse as JSON.
+    // Falling back to a string when the JSON is malformed leaves an agent
+    // unsure whether `--set tags='["a","b"]'` was parsed as an array
+    // (intent) or as a literal string (footgun); fail loudly instead.
     try {
       return JSON.parse(raw);
     } catch (error) {

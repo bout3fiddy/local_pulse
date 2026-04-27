@@ -67,9 +67,9 @@ describe("AUDIT_REQUIRED_FIELDS vs AUDIT_CHECKS", () => {
 });
 
 describe("buildAuditAnnotationSummary", () => {
-  // WP-05: `description` and `description_paragraphs` are now BOTH
-  // always-required (the legacy `oneOf` group was removed). The only
-  // remaining `oneOf` group is `[performers, entities]`, music-gated.
+  // `description` and `description_paragraphs` are BOTH always-required
+  // (the legacy `oneOf` group was removed). The only remaining `oneOf`
+  // group is `[performers, entities]`, music-gated.
   test("splits always-required vs one_of groups", () => {
     const summary = buildAuditAnnotationSummary({
       auditUrl: "https://example.test/audit.json",
@@ -99,8 +99,8 @@ describe("annotatePropertiesWithAudit", () => {
     expect(out.unrelated).toEqual({ type: "number" });
   });
 
-  // WP-05: `description` and `description_paragraphs` were promoted out
-  // of their previous `oneOf` group — both are now always-required. The
+  // `description` and `description_paragraphs` were promoted out of
+  // their previous `oneOf` group — both are now always-required. The
   // `[performers, entities]` group is the only surviving `oneOf` pair.
   test("stamps description fields as always-required, not oneOf", () => {
     const out = annotatePropertiesWithAudit({

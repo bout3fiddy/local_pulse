@@ -1,8 +1,8 @@
 /**
  * CLI info response — `GET /api/cli/info`.
  *
- * NOTE: WP-01 removed the `ingest_directives_version` field — do not
- * reintroduce it.
+ * Keep this payload lean — installed CLI clients parse it with the
+ * shipped `parseCliInfoResult`, so additions must be strictly additive.
  */
 import { z } from "zod";
 

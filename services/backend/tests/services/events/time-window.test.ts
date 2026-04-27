@@ -91,13 +91,12 @@ describe("computeTimeWindow — weekend", () => {
 });
 
 describe("computeTimeWindow — DST transitions", () => {
-  // Regression (Codex P2): endUtc was computed via +24h / +48h from
-  // startUtc, so the local window was always 24h / 48h of wall-clock
-  // time even on DST days. In Europe/Amsterdam the March spring-forward
-  // makes the local "day" 23h, and the October fall-back makes it 25h.
-  // After the fix, endUtc is derived by converting the next local
-  // midnight via `zonedLocalToUtc`, so it correctly straddles the DST
-  // flip.
+  // Regression: endUtc must be derived by converting the next local
+  // midnight via `zonedLocalToUtc`, not by adding +24h / +48h from
+  // startUtc. Adding wall-clock hours produces a 24h / 48h window
+  // even on DST days. In Europe/Amsterdam the March spring-forward
+  // makes the local "day" 23h, and the October fall-back makes it
+  // 25h, so endUtc must straddle the DST flip.
   test("today across spring-forward: local day shrinks to 23h", () => {
     // 2026-03-29 is the European spring-forward date.
     // 2026-03-29 12:00 CEST = 2026-03-29 10:00 UTC.

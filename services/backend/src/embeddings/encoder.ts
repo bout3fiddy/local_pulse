@@ -69,7 +69,7 @@ async function loadTransformers(): Promise<void> {
     mod.env.localModelPath = cacheDir;
   }
   // Allow remote model download in dev; production images should pre-bake
-  // the model under `EMBEDDING_MODEL_DIR` (see WP-13).
+  // the model under `EMBEDDING_MODEL_DIR`.
   mod.env.allowRemoteModels = process.env.ALLOW_REMOTE_MODELS !== "false";
   mod.env.allowLocalModels = true;
 

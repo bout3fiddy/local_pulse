@@ -46,8 +46,8 @@ describe("docs ↔ runtime drift guards", () => {
     });
 
     it("never advertises the deleted v0.12.0 4–5 sentence body cap", () => {
-      // WP-02 (v0.13.0) replaced the 4–5 sentence body window with the
-      // three-slot intro (1–2) + body (1–4) shape. Stale checklists
+      // The CLI input shape carries description as a three-slot block
+      // (intro 1–2 sentences + body 1–4 sentences); stale checklists
       // citing "4–5 sentences" are a bug.
       expect(stringsContaining("4–5 sentences")).toEqual([]);
       expect(stringsContaining("4-5 sentences")).toEqual([]);

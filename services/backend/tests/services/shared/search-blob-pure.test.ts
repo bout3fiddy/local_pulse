@@ -1,7 +1,7 @@
 /**
- * Pure `search_blob` helper tests. The pure module is the only file the
- * edit route and the publish route (WP-10) both depend on, so the
- * fidelity of these behaviors is load-bearing.
+ * Pure `search_blob` helper tests. The pure module is the only file
+ * the edit route and the publish route both depend on, so the fidelity
+ * of these behaviors is load-bearing.
  *
  * Each test covers one facet of the Python semantics:
  *   - build() emits the full blob shape from a canonical draft.

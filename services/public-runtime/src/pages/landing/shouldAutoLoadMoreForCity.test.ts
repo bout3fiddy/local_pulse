@@ -30,10 +30,10 @@ describe('shouldAutoLoadMoreForCity', () => {
     expect(shouldAutoLoadMoreForCity({ ...BASE, visibleEventsCount: 3 })).toBe(false);
   });
 
-  // Regression (Codex P2 on PR #138): on tabs other than "All"
-  // (likes, weekend, past, event-type), visibleEvents is further
-  // narrowed and can't converge on a city-wide chip count, so the
-  // effect would loop until hasMore was exhausted.
+  // Regression: on tabs other than "All" (likes, weekend, past,
+  // event-type), visibleEvents is further narrowed and can't converge
+  // on a city-wide chip count, so the effect would loop until hasMore
+  // was exhausted.
   it('is suppressed when the active tab narrows beyond the city', () => {
     expect(
       shouldAutoLoadMoreForCity({
@@ -45,10 +45,10 @@ describe('shouldAutoLoadMoreForCity', () => {
     ).toBe(false);
   });
 
-  // Regression (Codex P1 on PR #138): without a chip-aware threshold
-  // the effect stopped as soon as any match appeared, stranding the
-  // user with 1–2 cards below `itemsPerPage` (no sentinel, no Show
-  // More) even though the chip advertised many more.
+  // Regression: without a chip-aware threshold the effect stops as
+  // soon as any match appears, stranding the user with 1–2 cards
+  // below `itemsPerPage` (no sentinel, no Show More) even though the
+  // chip advertised many more.
   it('keeps firing while visible is below the expected chip count', () => {
     expect(
       shouldAutoLoadMoreForCity({
@@ -81,10 +81,10 @@ describe('shouldAutoLoadMoreForCity', () => {
     expect(shouldAutoLoadMoreForCity({ ...BASE, hasMore: false })).toBe(false);
   });
 
-  // Regression (Codex P1 on PR #138): without a failure-latch gate,
-  // the auto-fill effect re-fires on every `isLoadingMore` transition
-  // (true → false) and hammers the endpoint indefinitely when cursor
-  // fetches are rejecting.
+  // Regression: without a failure-latch gate, the auto-fill effect
+  // re-fires on every `isLoadingMore` transition (true → false) and
+  // hammers the endpoint indefinitely when cursor fetches are
+  // rejecting.
   it('is suppressed once a cursor fetch has failed', () => {
     expect(shouldAutoLoadMoreForCity({ ...BASE, loadMoreFailed: true })).toBe(false);
   });

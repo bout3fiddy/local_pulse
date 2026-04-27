@@ -150,13 +150,13 @@ describe('DeviceApprovalCard', () => {
   });
 
   test('a second ?user_code landing after a prior approval shows the approval form, not the success header', async () => {
-    // Regression (Cursor Bugbot Medium): when a new `?user_code=…` arrived
-    // after a previous pairing was approved in the same session, the
-    // reset-on-new-code effect only flipped `manuallyClosed` back to
-    // false — it never reset `state` from `{ kind: "approved" }`. The
-    // modal re-opened but rendered the "✓ Approved" header, hid the
-    // `FlatCode` pill, and hid the Approve button, so the operator
-    // couldn't act on the second code without a full page reload.
+    // Regression: when a new `?user_code=…` arrives after a previous
+    // pairing was approved in the same session, the reset-on-new-code
+    // effect must reset `state` from `{ kind: "approved" }` back to
+    // pending — not just flip `manuallyClosed`. Otherwise the modal
+    // re-opens but renders the "✓ Approved" header, hides the
+    // `FlatCode` pill, and hides the Approve button, so the operator
+    // can't act on the second code without a full page reload.
     isAuthValue = true;
     approveImpl = async (userCode) => ({ ok: true, user_code: userCode });
     const { history } = renderAt('/dev?user_code=ABCD2345');
@@ -205,14 +205,13 @@ describe('DeviceApprovalCard', () => {
   });
 
   test('a new ?user_code landing clears a stale sign-in modal view', async () => {
-    // Regression (Cursor Bugbot Medium): the reset-on-new-code effect
-    // reset `manuallyClosed` + `state` but not `modalView`. An
-    // unauthenticated operator could click "Sign in to authorize",
-    // dismiss the modal before completing Hanko auth (so
-    // `modalView === "sign-in"`), then land on a new `?user_code=…` —
-    // the modal re-opened straight into the AuthPanel instead of
-    // showing the verification code pill the operator needs to compare
-    // against their CLI terminal.
+    // Regression: the reset-on-new-code effect must also reset
+    // `modalView`. If an unauthenticated operator clicks "Sign in to
+    // authorize", dismisses the modal before completing Hanko auth
+    // (so `modalView === "sign-in"`), then lands on a new
+    // `?user_code=…`, the modal would otherwise re-open straight into
+    // the AuthPanel instead of showing the verification code pill the
+    // operator needs to compare against their CLI terminal.
     const { history } = renderAt('/dev?user_code=ABCD2345');
 
     // Click the "Sign in to authorize" CTA so modalView transitions to

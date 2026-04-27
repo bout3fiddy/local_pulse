@@ -20,10 +20,10 @@ describe("parseFieldValue", () => {
     expect(parseFieldValue('{"k":1}')).toEqual({ k: 1 });
   });
 
-  // WP-05: bracket-shaped values must be valid JSON. The earlier silent
+  // Bracket-shaped values must be valid JSON. An earlier silent
   // fallback to string was a reward-hack vector — a malformed
   // `--set tags='[techno"]'` would silently store the literal string
-  // instead of the array the user clearly intended. Now we throw.
+  // instead of the array the user clearly intended. The parser throws.
   it("throws on bracket-shaped values that are NOT valid JSON", () => {
     expect(() => parseFieldValue("[not json")).toBe;
     expect(() => parseFieldValue("[not json]")).toThrow(/Invalid JSON/);

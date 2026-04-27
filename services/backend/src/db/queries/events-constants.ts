@@ -4,9 +4,9 @@
  * consistent.
  *
  * Cross-surface search/limits/cache constants live in
- * `@localpulse/api-contracts` (`search/limits.ts`) as of WP-06; they are
- * re-exported here so local callers keep their existing import paths but
- * cannot drift from the contract.
+ * `@localpulse/api-contracts` (`search/limits.ts`) and are re-exported
+ * here so local callers keep their existing import paths but cannot drift
+ * from the contract.
  */
 
 import {

@@ -200,12 +200,12 @@ describe("GET /api/my-posters", () => {
   });
 });
 
-// Regression (WP-03): every ownership surface must lowercase both sides
-// of the email compare. Prior bugs: `/status` raw-compared,
-// `fetchUserPosters` raw-compared, `requirePosterOwner` lowercased. The
-// result was that a mixed-case owner could PATCH but couldn't read the
-// `/status` of the same poster or see it in `/my-posters`.
-describe("WP-03 mixed-case email ownership", () => {
+// Regression: every ownership surface must lowercase both sides of
+// the email compare. If `/status` or `fetchUserPosters` raw-compares
+// while `requirePosterOwner` lowercases, a mixed-case owner can PATCH
+// but cannot read the `/status` of the same poster or see it in
+// `/my-posters`.
+describe("mixed-case email ownership", () => {
   test("`/can-edit` returns true when stored casing differs from caller", async () => {
     fakeSql._posters.set("p-mix-1", {
       poster_id: "p-mix-1",

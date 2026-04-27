@@ -122,7 +122,7 @@ describe('eventSlug', () => {
     history.replaceState({}, '', '/');
   });
 
-  it('WP-08 regression: frontend parser consumes backend-produced slug', () => {
+  it('regression: frontend parser consumes backend-produced slug', () => {
     // Backend `buildEventSlug` (from `@localpulse/api-contracts`) is the
     // exact function publish uses when persisting canonical event URLs.
     // The frontend parser MUST round-trip that output without drift.

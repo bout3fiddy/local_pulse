@@ -1,8 +1,8 @@
 /**
  * Encoder shape / magnitude test.
  *
- * This does NOT assert embedding equality against Python. WP-13 runs the
- * numeric-parity gate. Here we just prove the TS encoder:
+ * This does NOT assert embedding equality against Python; numeric
+ * parity is gated separately. Here we just prove the TS encoder:
  *   - produces a 384-dim vector;
  *   - is unit-norm (sum-of-squares ≈ 1.0 ± 1e-4);
  *   - round-trips through the pgvector literal formatter.

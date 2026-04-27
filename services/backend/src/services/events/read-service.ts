@@ -1,15 +1,15 @@
 /**
- * Event read-service — the stable surface WP-11 (MCP) and WP-12 (CLI)
- * import, layered on the TS search + detail modules.
+ * Event read-service — the stable surface MCP and CLI import, layered on
+ * the search + detail modules.
  *
  * Three entry points cover the full read surface:
  *   - `searchEvents`     — list + search (hybrid RRF + time / city filters).
  *   - `getEventSummary`  — compact card for MCP + CLI.
  *   - `getEventDetail`   — full detail with optional owner-visible fields.
  *
- * Every caller downstream (MCP tool handlers, CLI) should import the
- * public interface from this file, NOT the underlying primitives — that
- * way a future SQL/encoder swap only changes one seam.
+ * Downstream callers (MCP tool handlers, CLI routes) must import from
+ * this file, NOT the underlying primitives — a future SQL/encoder swap
+ * should only have to change one seam.
  */
 
 import {

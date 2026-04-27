@@ -140,14 +140,14 @@ describe("auditEventDraftData", () => {
     expect(result.findings.some((f) => f.field === "description")).toBe(true);
   });
 
-  // WP-05: `description` AND `description_paragraphs[]` are both required
-  // for every publishable event. Empty paragraphs trip
-  // `auditContent` on `description_paragraphs`; missing `description`
-  // trips `auditContent` on `description`.
+  // `description` AND `description_paragraphs[]` are both required for
+  // every publishable event. Empty paragraphs trip `auditContent` on
+  // `description_paragraphs`; missing `description` trips
+  // `auditContent` on `description`.
   it("blocks when description is present but body slots are empty", () => {
     const result = auditEventDraftData(payloadWith({
       description:
-        "A genuinely substantive hook that hits the WP-05 length floor for description copy on the event page.",
+        "A genuinely substantive hook that hits the audit length floor for description copy on the event page.",
       description_paragraphs: [],
     }));
     expect(
@@ -336,7 +336,7 @@ describe("auditEventDraftData", () => {
   });
 
   // Paragraph shape
-  // WP-02: body-slot contract is now the band 1 ≤ sentences ≤ 4.
+  // Body-slot contract is the band 1 ≤ sentences ≤ 4.
   it("flags body slots with more than 4 sentences", () => {
     const longParagraph =
       "One. Two. Three. Four sentences. Five sentences in a wall of text.";
@@ -455,8 +455,8 @@ describe("auditEventDraftData", () => {
     ).toBe(false);
   });
 
-  // WP-05: per-paragraph character/word caps were removed (per user
-  // decision: only the sentence band 4–5 governs paragraph length).
+  // Per-paragraph character/word caps were removed: only the sentence
+  // band 4–5 governs paragraph length.
   it("does not flag long paragraphs as long as they stay in the 4–5 sentence band", () => {
     const dense = "Sentence one with plenty of words to push the character count up. ".repeat(4);
     const result = auditEventDraftData(payloadWith({
@@ -606,9 +606,9 @@ describe("auditEventDraftData", () => {
     ).toBe(false);
   });
 
-  // WP-05: word cap was removed. The sentence band (4–5) governs length;
+  // Word cap was removed. The sentence band (4–5) governs length;
   // a 70-word paragraph that lands inside the band is fine.
-  it("does not flag word-count alone (cap removed in WP-05)", () => {
+  it("does not flag word-count alone (no cap)", () => {
     const wordy =
       "Sentence one with extra detail and a long preamble. Sentence two carries another concrete fact. Sentence three sketches the room. Sentence four closes the paragraph and makes sure the count clears the band floor.";
     const result = auditEventDraftData(payloadWith({
@@ -910,7 +910,7 @@ describe("auditEventDraftData", () => {
     ).toHaveLength(0);
   });
 
-  // WP-02: the audit enforces the structural shape of the wire payload —
+  // The audit enforces the structural shape of the wire payload —
   // exactly two body slots, one per of `lineup_focus` / `experience_focus`.
   it("flags `experience_focus` empty when only one body paragraph is provided", () => {
     const result = auditEventDraftData(payloadWith({
@@ -1503,8 +1503,8 @@ describe("auditEmbedUrlLiveness / blocking vs warnings", () => {
     globalThis.fetch = (async () => new Response("Not Found", { status: 404 })) as typeof fetch;
     const result = await auditEmbedUrlLiveness(withOneEmbed);
     expect(result.findings.length).toBe(1);
-    // WP-03 dropped the warnings channel — transient probe failures
-    // are now findings (block) too.
+    // The warnings channel was dropped — transient probe failures
+    // are findings (block) too.
     expect(result.pass).toBe(false);
   });
 
@@ -1513,19 +1513,19 @@ describe("auditEmbedUrlLiveness / blocking vs warnings", () => {
       throw new Error("connect ECONNREFUSED 127.0.0.1:443");
     }) as typeof fetch;
     const result = await auditEmbedUrlLiveness(withOneEmbed);
-    // WP-03: a DNS hiccup retried once and still unreachable blocks
-    // — there is no soft tier agents can reward-hack into routine ingest.
+    // A DNS hiccup retried once and still unreachable blocks — there is
+    // no soft tier agents can reward-hack into routine ingest.
     expect(result.findings.length).toBe(1);
-    // WP-03 dropped the warnings channel — transient probe failures
-    // are now findings (block) too.
+    // The warnings channel was dropped — transient probe failures
+    // are findings (block) too.
     expect(result.pass).toBe(false);
     expect(/unreachable/i.test(result.findings[0]?.message ?? "")).toBe(true);
   });
 
   it("does not honour the test escape hatch outside NODE_ENV=test", async () => {
-    // Codex P2: `LP_DISABLE_LIVENESS_PROBES=1` alone must not bypass
-    // the gate — production environments would unset NODE_ENV (or
-    // set it to "production"), which leaves the contract intact.
+    // `LP_DISABLE_LIVENESS_PROBES=1` alone must not bypass the gate —
+    // production environments would unset NODE_ENV (or set it to
+    // "production"), which leaves the contract intact.
     const originalNodeEnv = process.env.NODE_ENV;
     const originalDisable = process.env.LP_DISABLE_LIVENESS_PROBES;
     process.env.NODE_ENV = "production";
@@ -1548,7 +1548,7 @@ describe("auditEmbedUrlLiveness / blocking vs warnings", () => {
   });
 });
 
-describe("auditEmbedProviderCoverage (WP-03)", () => {
+describe("auditEmbedProviderCoverage", () => {
   function musicEvent(overrides: Partial<EventDraftData> = {}): EventDraftData {
     return payloadWith({
       is_music_event: true,
@@ -1622,7 +1622,7 @@ describe("auditEmbedProviderCoverage (WP-03)", () => {
   });
 });
 
-describe("computeEmbedCoverage (WP-03 envelope data)", () => {
+describe("computeEmbedCoverage (envelope data)", () => {
   it("reports populated/empty per music platform in priority order", async () => {
     const { computeEmbedCoverage } = await import("./event-draft-audit");
     const coverage = computeEmbedCoverage(
@@ -1736,7 +1736,7 @@ describe("Bandcamp in the audit", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Contradiction detection (WP-02)
+// Contradiction detection
 // ---------------------------------------------------------------------------
 
 describe("contradiction detection", () => {
@@ -2042,9 +2042,9 @@ describe("contradiction detection", () => {
     ).toBe(true);
   });
 
-  // WP-05 replaces the old 20-char floor (R-DESC-02) with a 60-char /
+  // The 20-char floor (R-DESC-02) was replaced with a 60-char /
   // 10-word substantiveness floor enforced by `auditDescriptionSubstance`.
-  it("flags description shorter than the WP-05 char floor (60)", () => {
+  it("flags description shorter than the char floor (60)", () => {
     const result = auditEventDraftData(payloadWith({ description: "Too short." }));
     expect(
       result.findings.some(
@@ -2120,14 +2120,14 @@ describe("contradiction detection", () => {
 });
 
 // ---------------------------------------------------------------------------
-// WP-05 reward-hack-proof audit regressions.
+// Reward-hack-proof audit regressions.
 //
-// Each test below maps 1:1 to a concrete offender from the 167-event Haiku
+// Each test below maps 1:1 to a concrete offender from a 167-event Haiku
 // ingest that exposed every "any non-empty string passes" presence check.
 // Re-running the ingest under the new audit must block every event below.
 // ---------------------------------------------------------------------------
 
-describe("WP-05: auditDescriptionSubstance", () => {
+describe("auditDescriptionSubstance", () => {
   it("blocks `description: \"Erykah Badu.\"` (too short, too few words)", () => {
     const result = auditEventDraftData(
       payloadWith({
@@ -2173,7 +2173,7 @@ describe("WP-05: auditDescriptionSubstance", () => {
   });
 });
 
-describe("WP-02: auditContent + per-slot description shape", () => {
+describe("auditContent + per-slot description shape", () => {
   it("blocks when description is missing even with strong body slots", () => {
     const result = auditEventDraftData(
       payloadWith({
@@ -2195,7 +2195,7 @@ describe("WP-02: auditContent + per-slot description shape", () => {
     const result = auditEventDraftData(
       payloadWith({
         description:
-          "A genuinely substantive hook that hits the WP-05 length floor for description copy on the event page.",
+          "A genuinely substantive hook that hits the audit length floor for description copy on the event page.",
         description_paragraphs: [],
       }),
     );
@@ -2252,7 +2252,7 @@ describe("WP-02: auditContent + per-slot description shape", () => {
   });
 });
 
-describe("WP-05: auditLineupPlaceholders", () => {
+describe("auditLineupPlaceholders", () => {
   it.each([
     ["TBA"],
     ["tba"],
@@ -2301,7 +2301,7 @@ describe("WP-05: auditLineupPlaceholders", () => {
   });
 });
 
-describe("WP-05: auditLineupTemplateEcho", () => {
+describe("auditLineupTemplateEcho", () => {
   it("blocks `lineup_text: \"Event at Melkweg (Max).\"` when venue_name is `Melkweg`", () => {
     const result = auditEventDraftData(
       payloadWith({
@@ -2338,7 +2338,7 @@ describe("WP-05: auditLineupTemplateEcho", () => {
   });
 });
 
-describe("WP-05: auditTagSubstance", () => {
+describe("auditTagSubstance", () => {
   it("blocks `tags: [\"amsterdam\", \"concert\"]` when venue_city=Amsterdam, event_type=concert", () => {
     const result = auditEventDraftData(
       payloadWith({
@@ -2558,7 +2558,7 @@ describe("auditParticipantEntityCoverage — exact name parity", () => {
   });
 });
 
-describe("WP-05: auditMusicEvidenceConsistency", () => {
+describe("auditMusicEvidenceConsistency", () => {
   it("blocks `is_music_event: false` paired with a Spotify link in entity", () => {
     const result = auditEventDraftData(
       payloadWith({

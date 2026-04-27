@@ -1,5 +1,5 @@
 /**
- * Language detection for the `auditLanguage` rule (WP-04).
+ * Language detection for the `auditLanguage` rule.
  *
  * Uses `franc-min`'s 88-language trigram statistics to decide whether a body
  * field reads as English. The charter carves out proper names, song/album

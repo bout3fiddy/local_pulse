@@ -381,10 +381,10 @@ describe('date utils', () => {
   });
 
   describe('getZonedOffsetMinutes', () => {
-    // Regression (Codex P2): pre-fix the offset was computed from the raw
-    // ms diff which picked up fractional minutes from non-zero seconds
-    // and snapped to +119 / -61 after Math.round — producing invalid
-    // Yahoo calendar URLs like `+0159` instead of `+0200`.
+    // Regression: computing the offset from the raw ms diff picks up
+    // fractional minutes from non-zero seconds and snaps to +119 / -61
+    // after Math.round — producing invalid Yahoo calendar URLs like
+    // `+0159` instead of `+0200`.
     it('returns the whole-minute offset regardless of seconds in the input', () => {
       const summerAligned = new Date('2026-06-15T12:00:00Z');
       const summerWithSeconds = new Date('2026-06-15T12:00:31Z');

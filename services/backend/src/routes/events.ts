@@ -109,8 +109,8 @@ type SearchBody = z.infer<typeof SearchBodySchema>;
 // ----- POST /api/events/batch body ----------------------------------------
 //
 // Cap is sourced from `BatchEventDetailRequestSchema` in the contracts
-// package (`BATCH_MAX_POSTER_IDS = 100`) as of WP-06. Prior to that the
-// route narrowed the contract to 10 silently.
+// package (`BATCH_MAX_POSTER_IDS = 100`) — REST, CLI, and MCP must all
+// agree on the same upper bound.
 const BatchBodySchema = BatchEventDetailRequestSchema;
 
 // ----- Helpers ------------------------------------------------------------
@@ -149,9 +149,8 @@ function decodeCursor(raw: string | undefined): number | null {
 // Unknown keys must 422 rather than silently drop, so cheap LLM callers
 // that hallucinate params like `?from=…`/`?location=…` see a corrective
 // error instead of a confidently-wrong unfiltered 200. The allow-list
-// mirrors `EventsQuerySchema` in `@localpulse/api-contracts`. DRIFT #1
-// (WP-06) removed `offset` entirely — the contract and handler are
-// cursor-only.
+// mirrors `EventsQuerySchema` in `@localpulse/api-contracts`. Pagination
+// is cursor-only — `offset` is not accepted.
 
 const EventsListQueryObject = z
   .object({

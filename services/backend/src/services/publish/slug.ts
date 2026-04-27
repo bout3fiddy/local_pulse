@@ -1,13 +1,9 @@
 /**
- * Canonical event URL builder for the publish path.
- *
- * Delegates to the contract-level `buildEventPath` so publish responses
- * use the exact same slug + city-fallback grammar as the SEO canonical
- * builder. Before WP-08 the publish-side builder applied only
- * `venue_city` (no location fallback), so a row with `venue_city = null`
- * but a parseable `venue_address` received `/events/e/{slug}/` from the
- * publish response while the SEO canonical resolved to
- * `/events/{city-from-address}/e/{slug}/` - split-brain URL.
+ * Canonical event URL builder for the publish path. Delegates to the
+ * contract-level `buildEventPath` so the publish response uses the exact
+ * same slug + city-fallback grammar as the SEO canonical builder — a row
+ * with `venue_city = null` but a parseable `venue_address` must resolve
+ * to the same `/events/{city-from-address}/e/{slug}/` on both surfaces.
  */
 
 import { buildEventPath } from "@localpulse/api-contracts";

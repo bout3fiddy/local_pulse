@@ -9,10 +9,6 @@
  *   { detail: { code: "duplicate_event", message, details: { poster_id, event_url? } } }
  * `event_url` is included when the existing poster row can be resolved;
  * agents/CLI surface it so the caller can point at the live event.
- *
- * WP-08 will fold further draft routes onto the app; this module only
- * registers the publish endpoint and uses the canonical `publishDraft`
- * service function.
  */
 
 import type { Hono } from "hono";

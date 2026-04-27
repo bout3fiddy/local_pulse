@@ -398,12 +398,12 @@ describe('Landing', () => {
     expect(mockFetchPastEvents).toHaveBeenCalled();
   });
 
-  // Regression for PR #139 follow-up (Codex P2): the Past tab is backed
-  // by a separate /api/events/past resource, so its loading + error
-  // state must drive `gridLoading` and `baselineErrorMessage` while the
-  // tab is active. Previously these were sourced exclusively from the
-  // upcoming feed, so a slow Past fetch rendered as "no events" and a
-  // failed Past fetch surfaced as empty rather than as an error.
+  // Regression: the Past tab is backed by a separate /api/events/past
+  // resource, so its loading + error state must drive `gridLoading`
+  // and `baselineErrorMessage` while the tab is active. If these are
+  // sourced exclusively from the upcoming feed, a slow Past fetch
+  // renders as "no events" and a failed Past fetch surfaces as empty
+  // rather than as an error.
   it('reports gridLoading while /api/events/past is in flight on the Past tab', async () => {
     const upcomingResponse: EventsResponse = buildLandingEventsResponse([
       buildLandingEvent('2', 'Upcoming Event', '2030-01-20'),

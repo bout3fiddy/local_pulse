@@ -1,8 +1,6 @@
 /**
- * Interface stub for drafts / publish R2 access (WP-08/10 fill).
- *
- * This is the read/write surface used by the draft + publish flow. The
- * concrete implementation will wrap R2's S3-compatible API.
+ * R2 read/write surface used by the draft + publish flow. Concrete
+ * implementations wrap R2's S3-compatible API.
  */
 
 import type { ObjectMetadata, ObjectPayload } from "./sync";

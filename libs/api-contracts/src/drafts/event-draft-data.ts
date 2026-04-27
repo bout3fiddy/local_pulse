@@ -256,8 +256,7 @@ export type EventDraftData = z.infer<typeof EventDraftDataSchema>;
  * publish-time gate. Applying it on reads (`DraftSchema.event_data`,
  * `fetchDraft`, `fetchDrafts`) would brick `drafts list` / `drafts
  * edit` / cleanup flows for any historical row that was persisted
- * before the refinements existed (Bugbot-flagged: the Melkweg ingest
- * left ~100 rows with all three flag combinations true).
+ * before the refinements existed.
  *
  * The read shape drops the `superRefine` and swaps the strict
  * `PricingSchema` for the tolerant `PricingSummarySchema` so legacy

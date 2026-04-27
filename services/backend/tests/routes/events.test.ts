@@ -119,10 +119,9 @@ describe("GET /api/events", () => {
     expect(body.validation_issues[0].loc[0]).toBe("query");
   });
 
-  // Regression (WP-06): `offset` was removed from the contract and the
-  // handler; requests with `offset` must be 422'd by the strict query
-  // validator rather than silently drop-and-200. This pins DRIFT #1 as
-  // resolved.
+  // Regression: `offset` is not part of the contract; requests with
+  // `offset` must be 422'd by the strict query validator rather than
+  // silently drop-and-200.
   test("rejects `offset` with 422 (cursor-only pagination)", async () => {
     const app = buildApp();
     const res = await app.request("/api/events?offset=10");
@@ -159,10 +158,10 @@ describe("GET /api/events", () => {
     expect(captured!.window_start).toBeUndefined();
   });
 
-  // Regression (Codex follow-up): time-field overflow must also be
-  // rejected — `2026-02-28T24:00:00Z` normalizes to March 1 and
-  // `...T12:60:00Z` to the next hour. Previous fix only round-tripped
-  // year/month/day, letting time overflow leak through.
+  // Regression: time-field overflow must also be rejected —
+  // `2026-02-28T24:00:00Z` normalizes to March 1 and `...T12:60:00Z`
+  // to the next hour. Round-tripping year/month/day alone lets time
+  // overflow leak through.
   test("ignores time-overflow forms in window_start (24:00, :60)", async () => {
     let captured: Record<string, unknown> | null = null;
     searchEventsMock.mockImplementation(async (args: unknown) => {
@@ -198,12 +197,11 @@ describe("GET /api/events", () => {
     expect(captured!.window_start).toBeUndefined();
   });
 
-  // Regression (Codex follow-up): impossible calendar dates must also
-  // be rejected for non-UTC offsets. Prior fix only round-tripped when
-  // the timezone was `Z`/`+00:00`, so `2026-02-30T12:00:00+02:00`
-  // slipped through and was normalized to March 2 before reaching the
-  // read-service. Calendar validity is TZ-agnostic — the check now
-  // always runs.
+  // Regression: impossible calendar dates must also be rejected for
+  // non-UTC offsets. Round-tripping only when the timezone is
+  // `Z`/`+00:00` lets `2026-02-30T12:00:00+02:00` slip through and get
+  // normalized to March 2 before reaching the read-service. Calendar
+  // validity is TZ-agnostic — the check must always run.
   test("rejects impossible calendar dates for non-UTC offsets", async () => {
     let captured: Record<string, unknown> | null = null;
     searchEventsMock.mockImplementation(async (args: unknown) => {
@@ -240,10 +238,10 @@ describe("GET /api/events", () => {
     expect(captured!.window_start).toBeInstanceOf(Date);
   });
 
-  // Regression (Codex P2): naive datetimes without a TZ suffix must be
-  // interpreted as UTC, not the server's local timezone. Otherwise the
-  // same query returns different result sets depending on where the
-  // backend process runs.
+  // Regression: naive datetimes without a TZ suffix must be
+  // interpreted as UTC, not the server's local timezone. Otherwise
+  // the same query returns different result sets depending on where
+  // the backend process runs.
   test("treats naive window_start as UTC (independent of process TZ)", async () => {
     let captured: Record<string, unknown> | null = null;
     searchEventsMock.mockImplementation(async (args: unknown) => {
@@ -317,10 +315,10 @@ describe("GET /api/events", () => {
     expect(body.validation_issues[0].loc).toContain("cursor");
   });
 
-  // Regression (Bugbot/Codex P1): cursor was validated at the schema
-  // boundary but never read from `q` or forwarded to `searchEvents`,
-  // so every page-2+ request silently returned page 1. The decoded
-  // cursor is now a numeric offset that drives a slice over the
+  // Regression: cursor must be read from `q` and forwarded to
+  // `searchEvents` rather than only validated at the schema boundary;
+  // otherwise every page-2+ request silently returns page 1. The
+  // decoded cursor is a numeric offset that drives a slice over the
   // hybrid-search + filter result set.
   test("advances the page when cursor decodes to a non-zero offset", async () => {
     const all = Array.from({ length: 40 }, (_, i) => ({ poster_id: `p${i}` }));
@@ -391,11 +389,10 @@ describe("GET /api/events", () => {
     expect(body.next_cursor).toBeNull();
   });
 
-  // Regression (Codex P1 + follow-up P2): `next_cursor` must not
-  // round-trip to a 422, AND `has_more` must track cursor
-  // availability — not raw row count. A response that claims
-  // `has_more: true` with `next_cursor: null` leaves the client
-  // unable to advance; pin both signals together.
+  // Regression: `next_cursor` must not round-trip to a 422, AND
+  // `has_more` must track cursor availability — not raw row count.
+  // A response that claims `has_more: true` with `next_cursor: null`
+  // leaves the client unable to advance; pin both signals together.
   test("reports has_more=false and next_cursor=null past the depth ceiling", async () => {
     searchEventsMock.mockImplementation(async (args: unknown) => {
       const { limit } = args as { limit: number };
@@ -563,8 +560,7 @@ describe("GET /api/events", () => {
     // service is asked to return up to the hard ceiling in one go and
     // sliced locally. `offset` MUST NOT be forwarded: the read-service
     // applies SQL OFFSET on filter / list paths, so passing it here
-    // would double-skip rows when the local slicer reapplies it
-    // (Codex-flagged P1).
+    // would double-skip rows when the local slicer reapplies it.
     expect(captured!.offset).toBeUndefined();
     expect(captured!.limit).toBeGreaterThanOrEqual(137);
   });
@@ -589,11 +585,10 @@ describe("GET /api/events", () => {
     expect(captured!.limit).toBe(501);
   });
 
-  // Regression (Codex P2): when `?limit=` exceeded `CURSOR_MAX_OFFSET`,
-  // `nextOffset` could overshoot the depth ceiling and the handler
-  // emitted `has_more: false` / `next_cursor: null` even with more
-  // rows queued — silently truncating the result set. Clamping
-  // `?limit=` to the depth ceiling keeps cursor advancement honest.
+  // Regression: `?limit=` must be clamped to the depth ceiling so
+  // `nextOffset` cannot overshoot it. Otherwise the handler emits
+  // `has_more: false` / `next_cursor: null` even with more rows
+  // queued, silently truncating the result set.
   test("emits next_cursor when limit equals the cursor depth ceiling and more rows exist", async () => {
     searchEventsMock.mockImplementation(async (args: unknown) => {
       const { limit } = args as { limit: number };
@@ -616,13 +611,12 @@ describe("GET /api/events", () => {
     expect(body.next_cursor).not.toBeNull();
   });
 
-  // Regression (Codex P1, double cursor offset): `buildListResponse`
-  // used to pass `offset` into the read-service AND slice the result
-  // again with the same `offset`. On filter / past paths that apply
-  // SQL OFFSET, the second slice double-skipped rows so cursor pages
-  // could go empty while data still existed. The handler must hand the
-  // caller a window that starts at row `offset` of the matching set —
-  // never row `2 * offset`.
+  // Regression: `buildListResponse` must not pass `offset` into the
+  // read-service AND slice the result again with the same `offset`.
+  // On filter / past paths that apply SQL OFFSET, a second slice
+  // double-skips rows so cursor pages can go empty while data still
+  // exists. The handler must hand the caller a window that starts at
+  // row `offset` of the matching set — never row `2 * offset`.
   test("does not double-apply cursor offset to the read-service", async () => {
     const all = Array.from({ length: 40 }, (_, i) => ({ poster_id: `p${i}` }));
     let captured: Record<string, unknown> | null = null;
@@ -768,10 +762,10 @@ describe("POST /api/events/search", () => {
     expect(body.has_more).toBe(false);
   });
 
-  // Regression (WP-06): the public REST surface must accept `upcoming` as
-  // a first-class intent — the landing page widened its `SearchTimeIntent`
-  // to the full public set in the same WP and frontend callers now pass it
-  // through. MCP continues to narrow (`today | weekend`) — see
+  // Regression: the public REST surface must accept `upcoming` as a
+  // first-class intent. The landing page's `SearchTimeIntent` covers
+  // the full public set and frontend callers pass it through. MCP
+  // continues to narrow (`today | weekend`) — see
   // `libs/api-contracts/src/search/intents.test.ts`.
   test("accepts time_intent=upcoming on POST /api/events/search", async () => {
     let captured: Record<string, unknown> | null = null;
@@ -789,11 +783,10 @@ describe("POST /api/events/search", () => {
     expect(captured!.time_intent).toBe("upcoming");
   });
 
-  // Regression (WP-06 + Codex P1): batch cap aligned contract ↔ route at
-  // 100, AND the service layer now honors the full ≤100 window (the
-  // prior `slice(0, 10)` inside getEventsBatch silently truncated so
-  // ids 11..100 returned no detail). Assert the route forwards the
-  // full id list.
+  // Regression: batch cap aligns contract ↔ route at 100, AND the
+  // service layer must honor the full ≤100 window. A `slice(0, 10)`
+  // inside getEventsBatch silently truncates so ids 11..100 return
+  // no detail. Assert the route forwards the full id list.
   test("forwards up to 100 poster_ids through to getEventsBatch", async () => {
     let captured: Record<string, unknown> | null = null;
     getEventsBatchMock.mockImplementation(async (args: unknown) => {

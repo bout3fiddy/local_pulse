@@ -1,7 +1,7 @@
 /**
- * Edit-media route regression — WP-02.
+ * Edit-media route regression.
  *
- * Specifically pins two things that regressed on `main`:
+ * Pins two things:
  *   1. The stored Content-Type on uploaded objects is a valid MIME string.
  *      The old `image/${ext}` / `video/${ext}` concatenation, combined
  *      with `validateExtension` returning `.jpg` (with the leading dot),
@@ -132,7 +132,7 @@ function setEnv(overrides: Record<string, string | undefined>): void {
   resetSettingsForTesting();
 }
 
-// `MIN_IMAGE_BYTES` (WP-01) = 20 KB. `MIN_VIDEO_BYTES` = 200 KB. Test
+// `MIN_IMAGE_BYTES` = 20 KB. `MIN_VIDEO_BYTES` = 200 KB. Test
 // fixtures are sized to clear those floors with headroom — production
 // posters are well above. The PNG/JPEG builders fill 256×256 frames with
 // high-frequency noise so the encoders produce ≥20 KB output.

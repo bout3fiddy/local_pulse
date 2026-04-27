@@ -1,8 +1,7 @@
 /**
- * IndexNow key-path helpers.
- *
- * Exposes only the key and key-path resolvers so the verification file
- * endpoint can respond; the submission/retry code was deleted in WP-01.
+ * IndexNow key-path helpers. Exposes only the key and key-path resolvers
+ * so the verification file endpoint can respond — submission/retry is
+ * not implemented.
  */
 
 const INDEXNOW_DEFAULT_KEY_PATH = "/indexnow-key.txt";

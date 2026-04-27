@@ -133,7 +133,7 @@ describe("MEDIA_POLICY bundle", () => {
     );
   });
 
-  it("enforces the WP-01 content-quality floors (image ≥ 20 KB, video ≥ 100 KB)", () => {
+  it("enforces the content-quality floors (image ≥ 20 KB, video ≥ 100 KB)", () => {
     // The 2026-04-24 incident posted 1.3 KB and 3.9 KB grayscale
     // placeholder JPEGs through the old 100-byte truncation floor. The
     // raised floor must clear those values.
@@ -142,7 +142,7 @@ describe("MEDIA_POLICY bundle", () => {
     expect(MEDIA_POLICY.minImageBytes).toBeGreaterThan(3.9 * 1024);
   });
 
-  it("enforces the WP-01 minimum dimension floors (≥ 600 px short side)", () => {
+  it("enforces the minimum dimension floors (≥ 600 px short side)", () => {
     expect(MEDIA_POLICY.minImageDimension).toBeGreaterThanOrEqual(600);
     expect(MEDIA_POLICY.minVideoDimension).toBeGreaterThanOrEqual(600);
     // The 200×200 / 400×600 incident fixtures both fail at 600 px on

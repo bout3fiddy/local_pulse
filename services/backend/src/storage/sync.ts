@@ -1,10 +1,6 @@
 /**
- * Interface stub for poster-serving R2 access (WP-07 fills).
- *
- * This is the read-only surface used by the poster / static-asset routes.
- * WP-07 will provide the concrete implementation backed by the R2
- * S3-compatible HTTP API. Exporting the interface here keeps later WPs from
- * re-inventing shapes.
+ * Read-only R2 surface used by the poster / static-asset routes. Concrete
+ * implementations are backed by R2's S3-compatible HTTP API.
  */
 
 export interface ObjectMetadata {

@@ -183,11 +183,11 @@ describe("OPTIONS /mcp (CORS gate)", () => {
     expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
 
-  // Regression (Codex P2): the global CORS middleware is mounted on `*`
-  // and historically intercepted OPTIONS /mcp preflight before the
-  // hardcoded origin gate could run. If CORS_ORIGINS is unset, hono's
-  // cors() falls back to "*" and would 204 any origin. Verify the
-  // global middleware now skips /mcp so the hardcoded gate wins.
+  // Regression: the global CORS middleware is mounted on `*`, so it
+  // must skip /mcp to keep the hardcoded origin gate authoritative.
+  // If `CORS_ORIGINS` is unset, hono's cors() falls back to "*" and
+  // would 204 any origin on OPTIONS /mcp preflight if the global
+  // middleware ran first.
   test("global CORS cannot bypass the /mcp origin gate", async () => {
     const { corsMiddleware } = await import("../../src/middleware/security");
     const app = new Hono<never>();
