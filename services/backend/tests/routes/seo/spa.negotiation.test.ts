@@ -6,7 +6,9 @@
  * branch now advertises a rel="alternate" markdown URL.
  */
 
-import { dirname, resolve } from "node:path";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -183,5 +185,32 @@ describe("Vary: Accept scoping across SPA routes", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type") ?? "").toContain("text/html");
     expect(res.headers.get("Vary")).toBeNull();
+  });
+});
+
+describe("SPA static-file Content-Type for PWA manifest", () => {
+  let dist: string;
+
+  beforeEach(() => {
+    dist = mkdtempSync(join(tmpdir(), "lp-spa-mime-"));
+    writeFileSync(
+      join(dist, "manifest.webmanifest"),
+      JSON.stringify({ name: "Local Pulse" }),
+    );
+    setEnv({ FRONTEND_DIST_DIR: dist });
+  });
+
+  afterEach(() => {
+    rmSync(dist, { recursive: true, force: true });
+  });
+
+  test("GET /manifest.webmanifest serves application/manifest+json", async () => {
+    const app = new Hono<AppEnv>();
+    registerSpaRoutes(app);
+    const res = await app.request("/manifest.webmanifest");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type") ?? "").toContain(
+      "application/manifest+json",
+    );
   });
 });
