@@ -2,6 +2,7 @@ import { stdout } from "node:process";
 
 import { EXIT } from "../../docs/flags";
 import {
+  getColorEnabled,
   hasOption,
   readStringOption,
   reportDraftNotFound,
@@ -24,6 +25,14 @@ import {
   fetchDrafts,
   type DraftStatus,
 } from "../../lib/wire";
+import {
+  formatDraftAlreadyAbsent,
+  formatDraftDeleted,
+  formatDraftSingleDryRun,
+  formatDraftsBatchDeleted,
+  formatDraftsBatchDryRun,
+  makeStyles,
+} from "../../lib/render";
 import { draftsDeleteHelp } from "../../help";
 import { VALID_DRAFT_STATUSES } from "./_shared";
 
@@ -148,7 +157,7 @@ async function runDraftsSingleDelete(
     } else if (quietOutput) {
       stdout.write(`${draftId}\n`);
     } else {
-      stdout.write(`Dry run — would delete draft ${draftId}.\n`);
+      stdout.write(formatDraftSingleDryRun(draftId, makeStyles(getColorEnabled())));
     }
     return;
   }
@@ -178,7 +187,7 @@ async function runDraftsSingleDelete(
   } else if (quietOutput) {
     stdout.write(`${draftId}\n`);
   } else {
-    stdout.write(`Deleted draft ${draftId}.\n`);
+    stdout.write(formatDraftDeleted(draftId, makeStyles(getColorEnabled())));
   }
 }
 
@@ -220,11 +229,8 @@ async function runDraftsBatchDelete(
       for (const t of targets) stdout.write(`${t.id}\n`);
     } else {
       stdout.write(
-        `Dry run — would delete ${targets.length} draft${targets.length === 1 ? "" : "s"} matching status=${status}${olderThanRaw ? `, older-than=${olderThanRaw}` : ""}.\n`,
+        formatDraftsBatchDryRun(status, olderThanRaw, targets, makeStyles(getColorEnabled())),
       );
-      for (const t of targets) {
-        stdout.write(`  ${t.id}  ${t.updated_at}  ${t.title ? `"${t.title}"` : ""}\n`);
-      }
     }
     return;
   }
@@ -292,11 +298,14 @@ async function runDraftsBatchDelete(
     return;
   }
   stdout.write(
-    `Deleted ${deleted.length} draft${deleted.length === 1 ? "" : "s"} matching status=${status}${olderThanRaw ? `, older-than=${olderThanRaw}` : ""}.\n`,
+    formatDraftsBatchDeleted(
+      status,
+      olderThanRaw,
+      deleted.length,
+      skipped.length,
+      makeStyles(getColorEnabled()),
+    ),
   );
-  if (skipped.length > 0) {
-    stdout.write(`Skipped ${skipped.length} (already absent).\n`);
-  }
 }
 
 function emitDraftAlreadyAbsent(
@@ -319,7 +328,7 @@ function emitDraftAlreadyAbsent(
     stdout.write(`${draftId}\n`);
     return;
   }
-  stdout.write(`Draft ${draftId} already absent (no-op).\n`);
+  stdout.write(formatDraftAlreadyAbsent(draftId, makeStyles(getColorEnabled())));
 }
 
 /**

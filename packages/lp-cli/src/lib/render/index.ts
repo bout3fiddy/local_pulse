@@ -10,3 +10,15 @@ export { formatSearchResults } from "./search";
 export { formatSummaryCard } from "./summary-card";
 export { formatNextActionProse } from "./next-action";
 export { colorizeHelp } from "./help";
+
+export type { DraftStatusCounts } from "./drafts-list";
+export { formatDraftsList } from "./drafts-list";
+
+export type { BatchDeleteTarget } from "./drafts-delete";
+export {
+  formatDraftAlreadyAbsent,
+  formatDraftDeleted,
+  formatDraftSingleDryRun,
+  formatDraftsBatchDeleted,
+  formatDraftsBatchDryRun,
+} from "./drafts-delete";
