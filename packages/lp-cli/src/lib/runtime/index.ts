@@ -20,7 +20,14 @@ export {
   saveConfig,
 } from "./config";
 
-export { getJsonOutput, getQuietOutput, setJsonOutput, setQuietOutput } from "./output-mode";
+export {
+  getColorEnabled,
+  getJsonOutput,
+  getQuietOutput,
+  setColorEnabled,
+  setJsonOutput,
+  setQuietOutput,
+} from "./output-mode";
 
 export { parseFieldValue, parseSetFlags } from "./set-flags";
 

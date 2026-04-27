@@ -1,8 +1,6 @@
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout, stderr } from "node:process";
 
-import { formatUserCodeForDisplay } from "@localpulse/api-contracts";
-
 import { EXIT } from "../docs/flags";
 import {
   hasOption,
@@ -15,7 +13,6 @@ import {
   AuthFormatError,
   authLoginNextAction,
   emitError,
-  type FailureEnvelope,
   type SuccessEnvelope,
 } from "../lib/emit";
 import {
@@ -29,6 +26,17 @@ import {
   resolveToken,
 } from "../lib/auth";
 import { verifyCliToken } from "../lib/wire";
+import {
+  formatAuthAnonymousLocal,
+  formatAuthDevicePrompt,
+  formatAuthLoggedOut,
+  formatAuthLoginSuccess,
+  formatAuthStatusFailure,
+  formatAuthStatusOk,
+  formatAuthStatusUnauthenticated,
+  formatHumanPairingStatusBlock,
+  currentStyles,
+} from "../lib/render";
 import { authHelp, authLoginHelp } from "../help";
 
 // Every auth failure flows through the shared classifier or through
@@ -87,7 +95,7 @@ async function runAuthLogin(parsed: ReturnType<typeof parseArgv>, env: ResolvedE
     };
     stdout.write(`${JSON.stringify(envelope)}\n`);
   } else {
-    stdout.write(`Authenticated. Credentials saved to ${result.credentials_path}\n`);
+    stdout.write(formatAuthLoginSuccess(result.credentials_path, currentStyles()));
   }
 }
 
@@ -117,13 +125,7 @@ async function runAuthLoginDevice(apiUrl: string, jsonOutput: boolean): Promise<
         );
         return;
       }
-      stdout.write("\n");
-      stdout.write("🔑  Authorize this CLI:\n");
-      stdout.write(`     Open ${info.verification_uri_complete}\n`);
-      stdout.write(
-        `     (the URL already carries code ${formatUserCodeForDisplay(info.user_code)} — verify it matches before approving)\n`,
-      );
-      stdout.write("Waiting for approval...\n");
+      stdout.write(formatAuthDevicePrompt(info, currentStyles()));
     },
   });
   if (jsonOutput) {
@@ -136,7 +138,7 @@ async function runAuthLoginDevice(apiUrl: string, jsonOutput: boolean): Promise<
     };
     stdout.write(`${JSON.stringify(envelope)}\n`);
   } else {
-    stdout.write(`✓ Authenticated. Credentials saved to ${result.credentials_path}\n`);
+    stdout.write(formatAuthLoginSuccess(result.credentials_path, currentStyles()));
   }
 }
 
@@ -156,10 +158,8 @@ async function runAuthLogout(parsed: ReturnType<typeof parseArgv>): Promise<void
       pending_cleared: pendingCleared,
     };
     stdout.write(`${JSON.stringify(envelope)}\n`);
-  } else if (deleted) {
-    stdout.write("Logged out. Credentials removed.\n");
   } else {
-    stdout.write("No credentials found.\n");
+    stdout.write(formatAuthLoggedOut(deleted, currentStyles()));
   }
 }
 
@@ -171,6 +171,7 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: Resolved
   const credentialsPath = getCredentialsPath();
   const source = process.env.LP_TOKEN?.trim() ? "LP_TOKEN" : credentialsPath;
 
+  const styles = currentStyles();
   if (!token) {
     if (env.auth_optional) {
       if (jsonOutput) {
@@ -183,7 +184,7 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: Resolved
         };
         stdout.write(`${JSON.stringify(envelope)}\n`);
       } else {
-        stdout.write(`Auth not required (local server at ${apiUrl}).\n`);
+        stdout.write(formatAuthAnonymousLocal(apiUrl, styles));
       }
       return;
     }
@@ -199,8 +200,8 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: Resolved
       jsonOutput,
       humanText:
         envelope.code === "auth_device_pairing_required"
-          ? formatHumanPairingStatusBlock(envelope, apiUrl)
-          : `Not authenticated. Run \`localpulse auth login --device\`.\n  API: ${apiUrl}\n`,
+          ? formatHumanPairingStatusBlock(envelope, apiUrl, styles)
+          : formatAuthStatusUnauthenticated(apiUrl, styles),
     });
     return;
   }
@@ -218,13 +219,11 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: Resolved
       };
       stdout.write(`${JSON.stringify(envelope)}\n`);
     } else {
-      stdout.write(`Authenticated as ${result.email}\n`);
-      stdout.write(`  API:         ${apiUrl}\n`);
-      stdout.write(`  Credentials: ${source}\n`);
+      stdout.write(formatAuthStatusOk({ email: result.email, apiUrl, source }, styles));
     }
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Token verification failed";
-    const humanText = `Authentication failed: ${detail}\n  API:         ${apiUrl}\n  Credentials: ${source}\n  Run \`localpulse auth login --device\`.\n`;
+    const humanText = formatAuthStatusFailure({ detail, apiUrl, source, styles });
     emitError(
       {
         status: "failure",
@@ -240,33 +239,6 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: Resolved
       { jsonOutput, humanText },
     );
   }
-}
-
-function formatHumanPairingStatusBlock(
-  envelope: FailureEnvelope,
-  apiUrl: string,
-): string {
-  const userCode = typeof envelope.user_code === "string" ? envelope.user_code : "";
-  const uri = typeof envelope.verification_uri_complete === "string"
-    ? envelope.verification_uri_complete
-    : typeof envelope.verification_uri === "string"
-      ? envelope.verification_uri
-      : "";
-  // Intentional empty strings are paragraph separators — can't use
-  // `.filter(Boolean)` here (it would flatten them) and can't drop the
-  // optional user-code line via a falsy slot (same reason). Spread the
-  // conditional line instead so present/absent swap cleanly.
-  return [
-    "",
-    "Local Pulse CLI has a pending pairing that the human still needs to approve.",
-    "",
-    `  Open ${uri}`,
-    ...(userCode ? [`  (the URL already carries code ${userCode})`] : []),
-    "",
-    "Rerun the original command once approval happens. The CLI resumes from the pending pairing automatically.",
-    `  API: ${apiUrl}`,
-    "",
-  ].join("\n");
 }
 
 async function resolveLoginToken(explicitToken?: string): Promise<string> {

@@ -1,13 +1,15 @@
 import { stdout } from "node:process";
 
-import { hasOption, validateFlags, type ResolvedEnv, type parseArgv } from "../../lib/runtime";
-import { toFrontendBaseUrl } from "../../lib/wire";
-import { draftsCreateHelp } from "../../help";
 import {
-  buildSummaryCard,
-  computeEmbedCoverage,
-  formatSummaryCard,
-} from "../../lib/audit";
+  hasOption,
+  validateFlags,
+  type ResolvedEnv,
+  type parseArgv,
+} from "../../lib/runtime";
+import { draftEditUrl, toFrontendBaseUrl } from "../../lib/wire";
+import { draftsCreateHelp } from "../../help";
+import { buildSummaryCard, computeEmbedCoverage } from "../../lib/audit";
+import { currentStyles, formatDraftCreated, formatSummaryCard } from "../../lib/render";
 import {
   buildAuditSummary,
   runCreateAndUpload,
@@ -37,7 +39,7 @@ export function buildDraftsCreateSuccessEnvelope(args: {
     created_new: createdNew,
     draft_id: result.draftId,
     draft_status: "ready",
-    edit_url: `${baseUrl}/publish/edit/${result.draftId}`,
+    edit_url: draftEditUrl(baseUrl, result.draftId),
     audit: auditSummary,
     publishable:
       auditSummary.pass && result.posterFindings.length === 0,
@@ -85,12 +87,9 @@ export async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env:
     stdout.write(`${result.draftId}\n`);
     return;
   }
+  const styles = currentStyles();
   stdout.write(
-    result.collided
-      ? `Draft reused: ${result.draftId} (existing match by poster hash)\n`
-      : `Draft created: ${result.draftId}\n`,
+    formatDraftCreated({ draftId: result.draftId, collided: result.collided, baseUrl, styles }),
   );
-  stdout.write(`Status: ready (not published)\n`);
-  stdout.write(`Edit:   ${baseUrl}/publish/edit/${result.draftId}\n`);
   stdout.write(formatSummaryCard(summary));
 }

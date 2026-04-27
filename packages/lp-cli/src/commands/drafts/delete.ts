@@ -24,6 +24,14 @@ import {
   fetchDrafts,
   type DraftStatus,
 } from "../../lib/wire";
+import {
+  formatDraftAlreadyAbsent,
+  formatDraftDeleted,
+  formatDraftSingleDryRun,
+  formatDraftsBatchDeleted,
+  formatDraftsBatchDryRun,
+  currentStyles,
+} from "../../lib/render";
 import { draftsDeleteHelp } from "../../help";
 import { VALID_DRAFT_STATUSES } from "./_shared";
 
@@ -148,7 +156,7 @@ async function runDraftsSingleDelete(
     } else if (quietOutput) {
       stdout.write(`${draftId}\n`);
     } else {
-      stdout.write(`Dry run — would delete draft ${draftId}.\n`);
+      stdout.write(formatDraftSingleDryRun(draftId, currentStyles()));
     }
     return;
   }
@@ -178,7 +186,7 @@ async function runDraftsSingleDelete(
   } else if (quietOutput) {
     stdout.write(`${draftId}\n`);
   } else {
-    stdout.write(`Deleted draft ${draftId}.\n`);
+    stdout.write(formatDraftDeleted(draftId, currentStyles()));
   }
 }
 
@@ -220,11 +228,8 @@ async function runDraftsBatchDelete(
       for (const t of targets) stdout.write(`${t.id}\n`);
     } else {
       stdout.write(
-        `Dry run — would delete ${targets.length} draft${targets.length === 1 ? "" : "s"} matching status=${status}${olderThanRaw ? `, older-than=${olderThanRaw}` : ""}.\n`,
+        formatDraftsBatchDryRun(status, olderThanRaw, targets, currentStyles()),
       );
-      for (const t of targets) {
-        stdout.write(`  ${t.id}  ${t.updated_at}  ${t.title ? `"${t.title}"` : ""}\n`);
-      }
     }
     return;
   }
@@ -292,11 +297,14 @@ async function runDraftsBatchDelete(
     return;
   }
   stdout.write(
-    `Deleted ${deleted.length} draft${deleted.length === 1 ? "" : "s"} matching status=${status}${olderThanRaw ? `, older-than=${olderThanRaw}` : ""}.\n`,
+    formatDraftsBatchDeleted(
+      status,
+      olderThanRaw,
+      deleted.length,
+      skipped.length,
+      currentStyles(),
+    ),
   );
-  if (skipped.length > 0) {
-    stdout.write(`Skipped ${skipped.length} (already absent).\n`);
-  }
 }
 
 function emitDraftAlreadyAbsent(
@@ -319,7 +327,7 @@ function emitDraftAlreadyAbsent(
     stdout.write(`${draftId}\n`);
     return;
   }
-  stdout.write(`Draft ${draftId} already absent (no-op).\n`);
+  stdout.write(formatDraftAlreadyAbsent(draftId, currentStyles()));
 }
 
 /**

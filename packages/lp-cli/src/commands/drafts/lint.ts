@@ -1,7 +1,12 @@
 import { stdout } from "node:process";
 
 import { EXIT } from "../../docs/flags";
-import { hasOption, readStringOption, validateFlags, type parseArgv } from "../../lib/runtime";
+import {
+  hasOption,
+  readStringOption,
+  validateFlags,
+  type parseArgv,
+} from "../../lib/runtime";
 import {
   emitError,
   emitSchemaInvalid,
@@ -14,13 +19,12 @@ import {
   buildSummaryCard,
   computeEmbedCoverage,
   computeEventHash,
-  formatAuditFindings,
-  formatSummaryCard,
   readRecentPosterHashes,
   resolvePosterFile,
   type PosterAuditFinding,
   type PosterAuditReason,
 } from "../../lib/audit";
+import { currentStyles, formatLintOutput } from "../../lib/render";
 import { validateEventDraftData } from "@localpulse/api-contracts";
 import {
   readEventInputFile,
@@ -213,24 +217,19 @@ export async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promi
     return;
   }
 
-  stdout.write(`Lint: ${path}\n`);
-  stdout.write(`Schema: valid\n`);
-  stdout.write(formatSummaryCard(card));
-  if (posterFindings.length > 0) {
-    stdout.write(`Poster content findings (lint blocking):\n`);
-    for (const f of posterFindings) {
-      stdout.write(`  [${f.vector}] ${f.file}: ${f.message}\n`);
-      stdout.write(`    -> ${f.action}\n`);
-    }
+  stdout.write(
+    formatLintOutput({
+      path,
+      card,
+      posterFindings,
+      allFindings,
+      pass,
+      styles: currentStyles(),
+    }),
+  );
+  if (!pass) {
+    // Non-zero exit on findings so the human-text path matches the JSON
+    // path (and matches every other linter on the planet).
+    process.exitCode = EXIT.general;
   }
-  if (pass) {
-    stdout.write(`Audit: clean (liveness probes passed)\n`);
-    return;
-  }
-  if (allFindings.length > 0) {
-    stdout.write(formatAuditFindings(allFindings));
-  }
-  // Non-zero exit on findings so the human-text path matches the JSON
-  // path (and matches every other linter on the planet).
-  process.exitCode = EXIT.general;
 }

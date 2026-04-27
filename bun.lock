@@ -22,13 +22,14 @@
     },
     "packages/lp-cli": {
       "name": "@localpulse/cli",
-      "version": "0.12.0",
+      "version": "0.14.0",
       "bin": {
         "localpulse": "./src/index.ts",
       },
       "dependencies": {
         "@localpulse/api-contracts": "workspace:*",
         "franc-min": "^6.2.0",
+        "picocolors": "^1.1.1",
       },
       "devDependencies": {
         "@types/node": "^24.5.2",

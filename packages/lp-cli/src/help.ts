@@ -1,39 +1,37 @@
 import { renderHelpById } from "./docs/render-help";
+import { colorizeHelp, currentStyles } from "./lib/render";
 
-/**
- * CLI help strings are rendered from structured metadata in `src/docs/`. This
- * file is a thin pass-through — do not edit help text here. To change what a
- * command prints, edit `src/docs/commands.ts` (`helpText` field on the matching
- * COMMANDS entry). The render-help snapshot test (`src/docs/render-help.test.ts`)
- * locks output byte-for-byte.
- */
+// Pass-through renderer. Help text lives in src/docs/commands.ts;
+// snapshot tests run non-TTY so `colorizeHelp` is the identity there.
+const help = (id: string): string =>
+  colorizeHelp(renderHelpById(id), currentStyles());
 
-export const rootHelp = (): string => renderHelpById("root");
+export const rootHelp = (): string => help("root");
 
-export const configHelp = (): string => renderHelpById("config");
+export const configHelp = (): string => help("config");
 
-export const authHelp = (): string => renderHelpById("auth");
+export const authHelp = (): string => help("auth");
 
-export const authLoginHelp = (): string => renderHelpById("auth.login");
+export const authLoginHelp = (): string => help("auth.login");
 
-export const eventsHelp = (): string => renderHelpById("events");
+export const eventsHelp = (): string => help("events");
 
-export const publishHelp = (): string => renderHelpById("events.publish");
+export const publishHelp = (): string => help("events.publish");
 
-export const searchHelp = (): string => renderHelpById("events.search");
+export const searchHelp = (): string => help("events.search");
 
-export const editHelp = (): string => renderHelpById("events.edit");
+export const editHelp = (): string => help("events.edit");
 
-export const draftsHelp = (): string => renderHelpById("drafts");
+export const draftsHelp = (): string => help("drafts");
 
-export const draftsListHelp = (): string => renderHelpById("drafts.list");
+export const draftsListHelp = (): string => help("drafts.list");
 
-export const draftsCreateHelp = (): string => renderHelpById("drafts.create");
+export const draftsCreateHelp = (): string => help("drafts.create");
 
-export const draftsEditHelp = (): string => renderHelpById("drafts.edit");
+export const draftsEditHelp = (): string => help("drafts.edit");
 
-export const draftsGuideHelp = (): string => renderHelpById("drafts.guide");
+export const draftsGuideHelp = (): string => help("drafts.guide");
 
-export const draftsLintHelp = (): string => renderHelpById("drafts.lint");
+export const draftsLintHelp = (): string => help("drafts.lint");
 
-export const draftsDeleteHelp = (): string => renderHelpById("drafts.delete");
+export const draftsDeleteHelp = (): string => help("drafts.delete");

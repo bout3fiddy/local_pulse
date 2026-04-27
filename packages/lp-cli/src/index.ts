@@ -1,10 +1,12 @@
 #!/usr/bin/env bun
 import { stdout } from "node:process";
 
+import pc from "picocolors";
+
 import { hasOption, parseArgv } from "./lib/runtime";
 import { resolveEnvContext } from "./lib/runtime";
 import { classifyError, emitError, emitWarning } from "./lib/emit";
-import { setJsonOutput, setQuietOutput } from "./lib/runtime";
+import { setColorEnabled, setJsonOutput, setQuietOutput } from "./lib/runtime";
 import { rootHelp } from "./help";
 import { runAuth } from "./commands/auth";
 import { runConfig } from "./commands/config";
@@ -27,6 +29,10 @@ const RENAMED_ROOT_VERBS: ReadonlyMap<string, string> = new Map([
 void main(process.argv.slice(2));
 
 async function main(argv: string[]): Promise<void> {
+  // Set color before --help / --version short-circuit; the full gate
+  // (json / quiet suppression) re-runs after parseArgv below.
+  setColorEnabled(pc.isColorSupported);
+
   if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") {
     stdout.write(rootHelp());
     return;
@@ -50,17 +56,12 @@ async function main(argv: string[]): Promise<void> {
 
   const [command, ...rest] = argv;
   const parsed = parseArgv(rest);
-  // Propagate global output flags to module-level helpers that run
-  // before a specific command handler is reached (config / credentials /
-  // pending-device loaders) so their stderr warnings emit in the right
-  // shape — JSONL when the caller asked for JSON, plain text otherwise.
-  // `--quiet` collapses success stdout to bare values; JSON wins on
-  // conflict and we surface that as a warning event so the override is
-  // never silent.
   const jsonOutput = hasOption(parsed, "json");
   const quietOutput = hasOption(parsed, "quiet");
   setJsonOutput(jsonOutput);
   setQuietOutput(quietOutput);
+  // Suppress ANSI under --json / --quiet; otherwise defer to picocolors.
+  setColorEnabled(!jsonOutput && !quietOutput && pc.isColorSupported);
   if (jsonOutput && quietOutput) {
     emitWarning(
       "flag_conflict",
