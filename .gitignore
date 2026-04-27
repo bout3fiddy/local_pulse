@@ -197,6 +197,10 @@ fonts/
 # Gitignore matches the LAST pattern — the about/* negation above only
 # covers extensions not excluded here. Re-allow PNG for that directory.
 !services/public-runtime/public/images/about/*.png
+!services/public-runtime/public/apple-touch-icon.png
+!services/public-runtime/public/icon-192.png
+!services/public-runtime/public/icon-512.png
+!services/public-runtime/public/icon-maskable.png
 
 # =============================================================================
 # Archives, bundles, patches

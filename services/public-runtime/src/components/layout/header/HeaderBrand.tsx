@@ -1,5 +1,6 @@
 import { Show } from 'solid-js';
 import { A } from '@solidjs/router';
+import { LogoMark } from '@/design-system';
 
 interface HeaderBrandProps {
   readonly onLogoClick?: () => void;
@@ -10,9 +11,13 @@ interface HeaderBrandProps {
 function HeaderBrand(props: HeaderBrandProps) {
   return (
     <div class="header-brand">
-      <A href="/" class="header-logo" onClick={() => props.onLogoClick?.()}>
-        <span class="header-logo-primary">local</span>
-        <span class="header-logo-accent">Pulse</span>
+      <A
+        href="/"
+        class="header-logo"
+        aria-label="Local Pulse"
+        onClick={() => props.onLogoClick?.()}
+      >
+        <LogoMark size={32} class="header-logo-mark" />
       </A>
       <Show when={props.backLabel}>
         <button

@@ -6,7 +6,9 @@
  * branch now advertises a rel="alternate" markdown URL.
  */
 
-import { dirname, resolve } from "node:path";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -183,5 +185,67 @@ describe("Vary: Accept scoping across SPA routes", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type") ?? "").toContain("text/html");
     expect(res.headers.get("Vary")).toBeNull();
+  });
+});
+
+describe("SPA static-file headers for PWA install assets", () => {
+  let dist: string;
+
+  beforeEach(() => {
+    dist = mkdtempSync(join(tmpdir(), "lp-spa-mime-"));
+    writeFileSync(
+      join(dist, "manifest.webmanifest"),
+      JSON.stringify({ name: "Local Pulse" }),
+    );
+    // 1x1 PNG header is enough; we only assert headers, not pixels.
+    const pngStub = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+    writeFileSync(join(dist, "apple-touch-icon.png"), pngStub);
+    writeFileSync(join(dist, "icon-192.png"), pngStub);
+    writeFileSync(join(dist, "icon-512.png"), pngStub);
+    writeFileSync(join(dist, "icon-maskable.png"), pngStub);
+    writeFileSync(join(dist, "favicon.svg"), "<svg/>");
+    // A non-PWA asset to prove the static cache is unchanged for files
+    // that aren't in the unversioned PWA-asset allowlist.
+    writeFileSync(join(dist, "icon-fingerprinted-abc123.png"), pngStub);
+    setEnv({ FRONTEND_DIST_DIR: dist });
+  });
+
+  afterEach(() => {
+    rmSync(dist, { recursive: true, force: true });
+  });
+
+  test("GET /manifest.webmanifest serves application/manifest+json", async () => {
+    const app = new Hono<AppEnv>();
+    registerSpaRoutes(app);
+    const res = await app.request("/manifest.webmanifest");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type") ?? "").toContain(
+      "application/manifest+json",
+    );
+  });
+
+  test.each([
+    "/manifest.webmanifest",
+    "/apple-touch-icon.png",
+    "/icon-192.png",
+    "/icon-512.png",
+    "/icon-maskable.png",
+    "/favicon.svg",
+  ])("GET %s forces revalidation, not immutable", async (url) => {
+    const app = new Hono<AppEnv>();
+    registerSpaRoutes(app);
+    const res = await app.request(url);
+    expect(res.status).toBe(200);
+    const cc = res.headers.get("Cache-Control") ?? "";
+    expect(cc).not.toContain("immutable");
+    expect(cc).toContain("no-cache");
+  });
+
+  test("GET unversioned non-PWA asset still gets immutable static cache", async () => {
+    const app = new Hono<AppEnv>();
+    registerSpaRoutes(app);
+    const res = await app.request("/icon-fingerprinted-abc123.png");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control") ?? "").toContain("immutable");
   });
 });

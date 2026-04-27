@@ -18,6 +18,7 @@ import type { Hono } from "hono";
 import type { AppEnv } from "../../app/createApp";
 import {
   HTML_CACHE_CONTROL,
+  PWA_ASSET_CACHE_CONTROL,
   STATIC_CACHE_CONTROL,
 } from "../../config/constants";
 import { getSettings } from "../../config/env";
@@ -43,6 +44,21 @@ import {
 const NOINDEX_HEAD_SNIPPET = '<meta name="robots" content="noindex, nofollow" />';
 
 const RESERVED_SPA_ROOTS = new Set(["api", "ingestion", "mcp"]);
+
+// Unversioned PWA install assets at the dist root — manifest + apple-touch /
+// android icons referenced by name from <link rel="manifest"> /
+// <link rel="apple-touch-icon"> / manifest.icons, plus favicon.svg which the
+// manifest also lists as its first icon. Served with PWA_ASSET_CACHE_CONTROL
+// so deploys can update them without waiting for a year-long immutable cache
+// to expire on installed PWAs / browser tabs.
+const PWA_ROOT_ASSETS = new Set([
+  "manifest.webmanifest",
+  "apple-touch-icon.png",
+  "icon-192.png",
+  "icon-512.png",
+  "icon-maskable.png",
+  "favicon.svg",
+]);
 
 // RFC 8288 Link header advertised on GET /. Relative URLs keep the
 // header correct across dev/staging/prod. The `agent-manifest` rel is the
@@ -73,6 +89,8 @@ function contentTypeFor(filename: string): string {
     return "text/javascript; charset=utf-8";
   if (lower.endsWith(".css")) return "text/css; charset=utf-8";
   if (lower.endsWith(".json")) return "application/json; charset=utf-8";
+  if (lower.endsWith(".webmanifest"))
+    return "application/manifest+json; charset=utf-8";
   if (lower.endsWith(".svg")) return "image/svg+xml";
   if (lower.endsWith(".png")) return "image/png";
   if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
@@ -234,7 +252,11 @@ export function registerSpaRoutes(app: Hono<AppEnv>): void {
       });
     }
     if (existsSync(candidate) && statSync(candidate).isFile()) {
-      return serveStaticFile(candidate, STATIC_CACHE_CONTROL);
+      const filename = candidate.split(sep).pop()?.toLowerCase() ?? "";
+      const cacheControl = PWA_ROOT_ASSETS.has(filename)
+        ? PWA_ASSET_CACHE_CONTROL
+        : STATIC_CACHE_CONTROL;
+      return serveStaticFile(candidate, cacheControl);
     }
 
     const filename = normalize(rawPath).split(sep).pop() ?? "";
