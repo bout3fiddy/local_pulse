@@ -8,6 +8,9 @@ export type SearchRenderOpts = {
   query: string;
   city: string | undefined;
   time_intent: CliTimeIntent | undefined;
+  /** Timezone for date rendering and bucket boundaries. Defaults to the
+   *  frontend's Europe/Amsterdam if the caller did not pass `--tz`. */
+  timezone?: string | undefined;
 };
 
 export type SearchRenderInput = {
@@ -30,13 +33,13 @@ export function formatSearchResults(
   lines.push(styles.hint(`${intent} · ${cityLabel} · ${result.results.length} ${countLabel}`));
   lines.push("");
 
-  const buckets = bucketByDate(result.results, (c) => c.event_datetime ?? null, now);
+  const buckets = bucketByDate(result.results, (c) => c.event_datetime ?? null, now, opts.timezone);
   for (const bucket of buckets) {
     lines.push(formatBucketHeader(bucket.key, styles));
     for (const card of bucket.items) {
       lines.push(`  ${styles.title(card.title ?? "Untitled")}`);
       const dateText = card.event_datetime
-        ? styles.date(formatVenueLocalDateTime(card.event_datetime))
+        ? styles.date(formatVenueLocalDateTime(card.event_datetime, opts.timezone))
         : styles.dim("(undated)");
       const venueText =
         card.venue_name && card.venue_city

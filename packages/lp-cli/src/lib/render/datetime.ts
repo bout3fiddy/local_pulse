@@ -5,6 +5,7 @@ import type { Styles } from "./styles";
 const DEFAULT_TZ = "Europe/Amsterdam";
 
 export type BucketKey =
+  | { kind: "past" }
   | { kind: "today" }
   | { kind: "tomorrow" }
   | { kind: "thisWeek" }
@@ -90,6 +91,10 @@ function dayDelta(now: Date, when: Date, tz: string): number {
 
 export function bucketKeyFor(now: Date, when: Date, tz: string = DEFAULT_TZ): BucketKey {
   const delta = dayDelta(now, when, tz);
+  // Past events (`--all` surfaces these). Group into a single "Earlier"
+  // bucket; per-row dates carry the precise context. Future-tense
+  // labels like "Later this month" / "<Month>" never apply here.
+  if (delta < 0) return { kind: "past" };
   if (delta === 0) return { kind: "today" };
   if (delta === 1) return { kind: "tomorrow" };
   if (delta >= 2 && delta <= 6) return { kind: "thisWeek" };
@@ -102,6 +107,8 @@ export function bucketKeyFor(now: Date, when: Date, tz: string = DEFAULT_TZ): Bu
 
 export function formatBucketHeader(key: BucketKey, styles: Styles): string {
   switch (key.kind) {
+    case "past":
+      return styles.section("Earlier");
     case "today":
       return styles.section("Today");
     case "tomorrow":
@@ -120,6 +127,7 @@ export function formatBucketHeader(key: BucketKey, styles: Styles): string {
 }
 
 const BUCKET_PRIORITY: Record<BucketKey["kind"], number> = {
+  past: -1,
   today: 0,
   tomorrow: 1,
   thisWeek: 2,

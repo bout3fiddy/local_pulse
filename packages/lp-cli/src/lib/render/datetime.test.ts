@@ -73,12 +73,35 @@ describe("bucketKeyFor", () => {
     const out = bucketKeyFor(now, new Date("2027-03-01T18:00:00.000Z"));
     expect(out).toEqual({ kind: "month", label: "March 2027" });
   });
+
+  // Regression: past events with `--all` were falling through to
+  // `laterThisMonth` / `month` (future-tense labels). They now route
+  // to the dedicated `past` bucket so the section header reads "Earlier".
+  it("classifies any past event as past, not laterThisMonth or month", () => {
+    expect(bucketKeyFor(now, new Date("2026-04-25T08:00:00.000Z"))).toEqual({ kind: "past" });
+    expect(bucketKeyFor(now, new Date("2026-03-15T08:00:00.000Z"))).toEqual({ kind: "past" });
+    expect(bucketKeyFor(now, new Date("2025-12-31T08:00:00.000Z"))).toEqual({ kind: "past" });
+  });
+
+  // Regression: `--tz` was passed to the API for filtering but ignored
+  // by the renderer. Day-boundary classification now respects the
+  // caller-supplied tz.
+  it("uses the caller-supplied tz when computing day boundaries", () => {
+    // 2026-04-27 23:30 UTC = 2026-04-27 16:30 in Asia/Tokyo (next day) ...
+    // actually Tokyo is UTC+9, so 2026-04-27 23:30 UTC = 2026-04-28 08:30 Tokyo.
+    // Anchor "now" at 2026-04-27 14:00 Tokyo (= 2026-04-27 05:00 UTC).
+    const tokyoNow = new Date("2026-04-27T05:00:00.000Z");
+    const event = new Date("2026-04-27T23:30:00.000Z"); // = 2026-04-28 08:30 Tokyo
+    expect(bucketKeyFor(tokyoNow, event, "Asia/Tokyo")).toEqual({ kind: "tomorrow" });
+    expect(bucketKeyFor(tokyoNow, event, "UTC")).toEqual({ kind: "today" });
+  });
 });
 
 describe("formatBucketHeader", () => {
   const styles = makeStyles(false);
   it("renders each kind to its label (monochrome)", () => {
     const cases: Array<[BucketKey, string]> = [
+      [{ kind: "past" }, "Earlier"],
       [{ kind: "today" }, "Today"],
       [{ kind: "tomorrow" }, "Tomorrow"],
       [{ kind: "thisWeek" }, "This week"],

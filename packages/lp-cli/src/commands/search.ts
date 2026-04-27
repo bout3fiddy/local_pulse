@@ -32,13 +32,14 @@ export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: Resol
   const dateFilter = readDateFilterOption(parsed);
   const time_intent = allEvents ? undefined : (dateFilter ?? "upcoming");
   const cityFilter = readStringOption(parsed, "city");
+  const timezone = readStringOption(parsed, "tz");
 
   const apiUrl = env.api_url;
   const result = await searchCliEvents(apiUrl, {
     query,
     city: cityFilter,
     time_intent,
-    timezone: readStringOption(parsed, "tz"),
+    timezone,
     limit: readNumberOption(parsed, "limit") ?? 10,
     cursor: readNumberOption(parsed, "cursor") ?? 0,
   });
@@ -60,7 +61,7 @@ export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: Resol
   stdout.write(
     formatSearchResults(
       result,
-      { query, city: cityFilter, time_intent },
+      { query, city: cityFilter, time_intent, timezone },
       currentStyles(),
     ),
   );
