@@ -47,15 +47,17 @@ const RESERVED_SPA_ROOTS = new Set(["api", "ingestion", "mcp"]);
 
 // Unversioned PWA install assets at the dist root — manifest + apple-touch /
 // android icons referenced by name from <link rel="manifest"> /
-// <link rel="apple-touch-icon"> / manifest.icons. Served with
-// PWA_ASSET_CACHE_CONTROL so deploys can update them without waiting for a
-// year-long immutable cache to expire on installed PWAs.
+// <link rel="apple-touch-icon"> / manifest.icons, plus favicon.svg which the
+// manifest also lists as its first icon. Served with PWA_ASSET_CACHE_CONTROL
+// so deploys can update them without waiting for a year-long immutable cache
+// to expire on installed PWAs / browser tabs.
 const PWA_ROOT_ASSETS = new Set([
   "manifest.webmanifest",
   "apple-touch-icon.png",
   "icon-192.png",
   "icon-512.png",
   "icon-maskable.png",
+  "favicon.svg",
 ]);
 
 // RFC 8288 Link header advertised on GET /. Relative URLs keep the

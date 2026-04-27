@@ -203,6 +203,7 @@ describe("SPA static-file headers for PWA install assets", () => {
     writeFileSync(join(dist, "icon-192.png"), pngStub);
     writeFileSync(join(dist, "icon-512.png"), pngStub);
     writeFileSync(join(dist, "icon-maskable.png"), pngStub);
+    writeFileSync(join(dist, "favicon.svg"), "<svg/>");
     // A non-PWA asset to prove the static cache is unchanged for files
     // that aren't in the unversioned PWA-asset allowlist.
     writeFileSync(join(dist, "icon-fingerprinted-abc123.png"), pngStub);
@@ -229,6 +230,7 @@ describe("SPA static-file headers for PWA install assets", () => {
     "/icon-192.png",
     "/icon-512.png",
     "/icon-maskable.png",
+    "/favicon.svg",
   ])("GET %s forces revalidation, not immutable", async (url) => {
     const app = new Hono<AppEnv>();
     registerSpaRoutes(app);
