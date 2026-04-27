@@ -18,6 +18,7 @@ import type { Hono } from "hono";
 import type { AppEnv } from "../../app/createApp";
 import {
   HTML_CACHE_CONTROL,
+  MANIFEST_CACHE_CONTROL,
   STATIC_CACHE_CONTROL,
 } from "../../config/constants";
 import { getSettings } from "../../config/env";
@@ -236,7 +237,14 @@ export function registerSpaRoutes(app: Hono<AppEnv>): void {
       });
     }
     if (existsSync(candidate) && statSync(candidate).isFile()) {
-      return serveStaticFile(candidate, STATIC_CACHE_CONTROL);
+      // The PWA manifest URL is unversioned (referenced by name from
+      // <link rel="manifest">), so a long immutable max-age would mask
+      // icon/theme updates from installed PWAs across deploys. Force
+      // revalidation, matching how /sw.js is served.
+      const cacheControl = candidate.toLowerCase().endsWith(".webmanifest")
+        ? MANIFEST_CACHE_CONTROL
+        : STATIC_CACHE_CONTROL;
+      return serveStaticFile(candidate, cacheControl);
     }
 
     const filename = normalize(rawPath).split(sep).pop() ?? "";

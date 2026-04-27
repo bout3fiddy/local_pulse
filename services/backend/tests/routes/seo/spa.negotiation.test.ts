@@ -213,4 +213,14 @@ describe("SPA static-file Content-Type for PWA manifest", () => {
       "application/manifest+json",
     );
   });
+
+  test("GET /manifest.webmanifest forces revalidation, not immutable", async () => {
+    const app = new Hono<AppEnv>();
+    registerSpaRoutes(app);
+    const res = await app.request("/manifest.webmanifest");
+    expect(res.status).toBe(200);
+    const cc = res.headers.get("Cache-Control") ?? "";
+    expect(cc).not.toContain("immutable");
+    expect(cc).toContain("no-cache");
+  });
 });
