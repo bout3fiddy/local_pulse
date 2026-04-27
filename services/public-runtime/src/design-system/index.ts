@@ -5,6 +5,7 @@
 export { default as DateBadge } from './primitives/DateBadge';
 export { default as ErrorMessage } from './primitives/ErrorMessage';
 export { FilterChipButton, FilterChipLink } from './primitives/FilterChip';
+export { default as LogoMark } from './primitives/LogoMark';
 export { default as Skeleton } from './primitives/Skeleton';
 export { default as Spinner } from './primitives/Spinner';
 export { default as TodayBadge } from './primitives/TodayBadge';

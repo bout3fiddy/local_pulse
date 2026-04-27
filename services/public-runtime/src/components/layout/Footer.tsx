@@ -1,13 +1,18 @@
-import { For } from 'solid-js';
-import { A } from '@solidjs/router';
+import { For } from "solid-js";
+import { A } from "@solidjs/router";
+import { LogoMark } from "@/design-system";
 
 const FOOTER_LINKS = [
-  { label: 'About', href: '/about' },
-  { label: 'Privacy', href: '/privacy' },
-  { label: 'Terms', href: '/terms' },
-  { label: 'Developers', href: '/dev' },
-  { label: 'Instagram', href: 'https://www.instagram.com/nanda.swadhin/', external: true },
-  { label: 'X', href: 'https://x.com/fiddyresearch', external: true },
+  { label: "About", href: "/about" },
+  { label: "Privacy", href: "/privacy" },
+  { label: "Terms", href: "/terms" },
+  { label: "Developers", href: "/dev" },
+  {
+    label: "Instagram",
+    href: "https://www.instagram.com/nanda.swadhin/",
+    external: true,
+  },
+  { label: "X", href: "https://x.com/fiddyresearch", external: true },
 ] as const;
 
 interface FooterProps {
@@ -28,21 +33,27 @@ function Footer(props: FooterProps = {}) {
     <footer
       class="site-footer"
       classList={{
-        'site-footer--paginating': props.paginating,
-        'site-footer--sticky': props.sticky,
+        "site-footer--paginating": props.paginating,
+        "site-footer--sticky": props.sticky,
       }}
     >
       <div class="site-footer-inner">
         <div class="site-footer-brand">
-          <A href="/" class="site-footer-logo">
-            <span class="site-footer-logo-primary">local</span>
-            <span class="site-footer-logo-accent">Pulse</span>
+          <A href="/" class="site-footer-logo" aria-label="Local Pulse">
+            <LogoMark size={28} class="site-footer-logo-mark" />
+            <span class="site-footer-logo-wordmark" aria-hidden="true">
+              <span class="site-footer-logo-wordmark-primary">local</span>
+              <span class="site-footer-logo-wordmark-accent">Pulse</span>
+            </span>
           </A>
         </div>
         <div class="site-footer-links">
           <For each={FOOTER_LINKS}>
             {(link) => (
-              <FooterLink href={link.href} external={'external' in link && link.external}>
+              <FooterLink
+                href={link.href}
+                external={"external" in link && link.external}
+              >
                 {link.label}
               </FooterLink>
             )}
@@ -53,7 +64,11 @@ function Footer(props: FooterProps = {}) {
   );
 }
 
-function FooterLink(props: { href: string; children: string; external?: boolean }) {
+function FooterLink(props: {
+  href: string;
+  children: string;
+  external?: boolean;
+}) {
   if (props.external) {
     return (
       <a
@@ -67,10 +82,7 @@ function FooterLink(props: { href: string; children: string; external?: boolean 
     );
   }
   return (
-    <A
-      href={props.href}
-      class="site-footer-link"
-    >
+    <A href={props.href} class="site-footer-link">
       {props.children}
     </A>
   );

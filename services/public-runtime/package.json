@@ -23,7 +23,8 @@
     "stylelint": "stylelint",
     "stylelint:all": "stylelint \"src/**/*.css\"",
     "stylelint:fix": "stylelint --fix",
-    "fallow": "fallow dead-code --unused-files"
+    "fallow": "fallow dead-code --unused-files",
+    "icons:generate": "bun run scripts/generate-icons.ts"
   },
   "dependencies": {
     "@kobalte/core": "^0.13.11",
@@ -49,6 +50,7 @@
     "jsdom": "^25.0.1",
     "oxlint": "^0.16.6",
     "prettier": "3.3.3",
+    "sharp": "^0.34.0",
     "stylelint": "^17.5.0",
     "tailwindcss": "^4.0.0",
     "typescript": "5.7.2",
