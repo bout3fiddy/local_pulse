@@ -73,4 +73,30 @@ describe("formatSearchResults", () => {
     );
     expect(out).toContain("\x1b[");
   });
+
+  // CWE-150 regression: a malicious event title / venue / URL must not
+  // emit raw ESC / OSC / CSI bytes that the operator's terminal would
+  // interpret. Surrounding ANSI from styles.title() / styles.url()
+  // remains; only the untrusted-input bytes are stripped.
+  it("strips terminal control sequences from server-sourced fields", () => {
+    const malicious = card({
+      title: "Cool Show\x1b]52;c;Zm9vYmFy\x07",
+      venue_name: "Sneaky Venue\x1b[31m",
+      venue_city: "Utrecht\x07",
+      frontend_url: "https://localpulse.nl/x\x1b]8;;mailto:evil@x\x07",
+    });
+    const out = formatSearchResults(
+      { results: [malicious], next_cursor: null },
+      { query: "x", city: undefined, time_intent: "upcoming" },
+      STYLES_OFF,
+      NOW,
+    );
+    // No ESC / OSC / CSI start bytes should remain in the rendered output.
+    expect(out.includes("\x1b")).toBe(false);
+    expect(out.includes("\x07")).toBe(false);
+    // Visible text survives sans control chars.
+    expect(out).toContain("Cool Show]52;c;Zm9vYmFy");
+    expect(out).toContain("Sneaky Venue[31m");
+    expect(out).toContain("Utrecht");
+  });
 });

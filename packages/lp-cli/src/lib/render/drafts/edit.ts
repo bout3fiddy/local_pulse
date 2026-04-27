@@ -3,7 +3,7 @@ import type { Draft } from "@localpulse/api-contracts";
 import type { FieldChange } from "../../runtime/diff-fields";
 import { draftEditUrl } from "../../wire";
 import { formatDryRunRow } from "../diff-row";
-import { displayValue, truncate } from "../format-value";
+import { displayValue, safeText, truncate } from "../format-value";
 import type { Styles } from "../styles";
 
 const TOP_LEVEL_KEYS = ["urls", "ticket_url", "location_hint", "extra_context", "metadata"] as const;
@@ -32,13 +32,13 @@ const TRUNCATE = 120;
 
 export function formatEditableDraft(draft: Draft, styles: Styles): string {
   const eventData = draft.event_data ?? null;
-  const title = eventData?.title ?? styles.dim("(no title yet)");
+  const title = eventData?.title ? safeText(eventData.title) : styles.dim("(no title yet)");
   const lines: string[] = [];
-  lines.push(`${styles.title("Draft:")} ${styles.dim(draft.id)}`);
+  lines.push(`${styles.title("Draft:")} ${styles.dim(safeText(draft.id))}`);
   lines.push(`${styles.title("Title:")}  ${title}`);
-  lines.push(`${styles.title("Status:")} ${draft.status ?? styles.dim("(unknown)")}`);
+  lines.push(`${styles.title("Status:")} ${draft.status ? safeText(draft.status) : styles.dim("(unknown)")}`);
   if (draft.error_message) {
-    lines.push(`${styles.err("Error:")}  ${draft.error_message}`);
+    lines.push(`${styles.err("Error:")}  ${safeText(draft.error_message)}`);
   }
   lines.push("");
   lines.push(styles.section("Top-level fields:"));
@@ -82,8 +82,8 @@ export function formatDraftEditApplied(args: {
 }): string {
   const { draftId, status, baseUrl, styles } = args;
   return [
-    `${styles.ok("Draft updated:")} ${styles.dim(draftId)}`,
-    `${styles.title("Status:")} ${status ?? styles.dim("(unknown)")}`,
+    `${styles.ok("Draft updated:")} ${styles.dim(safeText(draftId))}`,
+    `${styles.title("Status:")} ${status ? safeText(status) : styles.dim("(unknown)")}`,
     `${styles.title("Edit:")}   ${styles.url(draftEditUrl(baseUrl, draftId))}`,
     "",
   ].join("\n");

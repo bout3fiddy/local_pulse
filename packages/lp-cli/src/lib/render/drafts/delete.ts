@@ -1,5 +1,5 @@
 import { formatVenueLocalDateTime } from "../datetime";
-import { pluralize } from "../format-value";
+import { pluralize, safeText } from "../format-value";
 import type { Styles } from "../styles";
 
 export type BatchDeleteTarget = {
@@ -10,15 +10,15 @@ export type BatchDeleteTarget = {
 };
 
 export function formatDraftDeleted(draftId: string, styles: Styles): string {
-  return `${styles.ok("Deleted")} draft ${styles.dim(draftId)}.\n`;
+  return `${styles.ok("Deleted")} draft ${styles.dim(safeText(draftId))}.\n`;
 }
 
 export function formatDraftAlreadyAbsent(draftId: string, styles: Styles): string {
-  return `Draft ${styles.dim(draftId)} ${styles.warn("already absent")} (no-op).\n`;
+  return `Draft ${styles.dim(safeText(draftId))} ${styles.warn("already absent")} (no-op).\n`;
 }
 
 export function formatDraftSingleDryRun(draftId: string, styles: Styles): string {
-  return `${styles.hint("Dry run — would delete draft")} ${styles.dim(draftId)}.\n`;
+  return `${styles.hint("Dry run — would delete draft")} ${styles.dim(safeText(draftId))}.\n`;
 }
 
 function selectorSuffix(status: string, olderThan: string | undefined): string {
@@ -38,9 +38,9 @@ export function formatDraftsBatchDryRun(
     ),
   );
   for (const t of targets) {
-    const titlePart = t.title ? `  ${styles.title(`"${t.title}"`)}` : "";
+    const titlePart = t.title ? `  ${styles.title(`"${safeText(t.title)}"`)}` : "";
     lines.push(
-      `  ${styles.dim(t.id)}  ${styles.date(formatVenueLocalDateTime(t.updated_at))}${titlePart}`,
+      `  ${styles.dim(safeText(t.id))}  ${styles.date(formatVenueLocalDateTime(t.updated_at))}${titlePart}`,
     );
   }
   return `${lines.join("\n")}\n`;

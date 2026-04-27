@@ -1,10 +1,11 @@
 import { EXIT } from "../../docs/flags";
+import { safeText } from "./format-value";
 import type { Styles } from "./styles";
 
 export function formatHumanDraftNotFoundBlock(draftId: string, styles: Styles): string {
   return [
     "",
-    `${styles.err("Local Pulse:")} draft ${styles.dim(draftId)} ${styles.err("does not exist.")}`,
+    `${styles.err("Local Pulse:")} draft ${styles.dim(safeText(draftId))} ${styles.err("does not exist.")}`,
     "",
     `${styles.warn("DO NOT")} substitute a different draft ID. The user asked for this`,
     "specific UUID. `localpulse drafts list` may show other drafts —",
@@ -25,7 +26,7 @@ export function formatHumanDraftNotFoundBlock(draftId: string, styles: Styles): 
 export function formatHumanEventNotFoundBlock(posterId: string, styles: Styles): string {
   return [
     "",
-    `${styles.err("Local Pulse:")} event ${styles.dim(posterId)} ${styles.err("does not exist.")}`,
+    `${styles.err("Local Pulse:")} event ${styles.dim(safeText(posterId))} ${styles.err("does not exist.")}`,
     "",
     `Confirm the poster UUID with \`${styles.code("localpulse events search <query> --json")}\``,
     "or ask the user. Do not substitute a different event.",

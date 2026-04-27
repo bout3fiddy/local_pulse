@@ -2,6 +2,7 @@ import type { CliTimeIntent } from "@localpulse/api-contracts";
 
 import type { SearchEventCard } from "../wire";
 import { bucketByDate, formatBucketHeader, formatVenueLocalDateTime } from "./datetime";
+import { safeText } from "./format-value";
 import type { Styles } from "./styles";
 
 export type SearchRenderOpts = {
@@ -37,18 +38,22 @@ export function formatSearchResults(
   for (const bucket of buckets) {
     lines.push(formatBucketHeader(bucket.key, styles));
     for (const card of bucket.items) {
-      lines.push(`  ${styles.title(card.title ?? "Untitled")}`);
+      const title = card.title ? safeText(card.title) : "Untitled";
+      const venueName = card.venue_name ? safeText(card.venue_name) : null;
+      const venueCity = card.venue_city ? safeText(card.venue_city) : null;
+      const url = safeText(card.frontend_url);
+      lines.push(`  ${styles.title(title)}`);
       const dateText = card.event_datetime
         ? styles.date(formatVenueLocalDateTime(card.event_datetime, opts.timezone))
         : styles.dim("(undated)");
       const venueText =
-        card.venue_name && card.venue_city
-          ? `${dateText}  ${styles.sep("·")}  ${card.venue_name}, ${styles.dim(card.venue_city)}`
-          : card.venue_name
-            ? `${dateText}  ${styles.sep("·")}  ${card.venue_name}`
+        venueName && venueCity
+          ? `${dateText}  ${styles.sep("·")}  ${venueName}, ${styles.dim(venueCity)}`
+          : venueName
+            ? `${dateText}  ${styles.sep("·")}  ${venueName}`
             : dateText;
       lines.push(`  ${venueText}`);
-      lines.push(`  ${styles.url(card.frontend_url)}`);
+      lines.push(`  ${styles.url(url)}`);
       lines.push("");
     }
   }

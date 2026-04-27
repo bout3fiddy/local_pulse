@@ -1,6 +1,7 @@
 import { formatUserCodeForDisplay } from "@localpulse/api-contracts";
 
 import type { FailureEnvelope } from "../emit";
+import { safeText } from "./format-value";
 import type { Styles } from "./styles";
 
 export type AuthAuthenticated = {
@@ -20,14 +21,14 @@ export type DeviceCodeInfo = {
 };
 
 export function formatAuthLoginSuccess(credentialsPath: string, styles: Styles): string {
-  return `${styles.icon("✓")} ${styles.ok("Authenticated.")} Credentials saved to ${styles.dim(credentialsPath)}\n`;
+  return `${styles.icon("✓")} ${styles.ok("Authenticated.")} Credentials saved to ${styles.dim(safeText(credentialsPath))}\n`;
 }
 
 export function formatAuthDevicePrompt(info: DeviceCodeInfo, styles: Styles): string {
   return [
     "",
     `${styles.icon("🔑")}  ${styles.title("Authorize this CLI:")}`,
-    `     Open ${styles.url(info.verification_uri_complete)}`,
+    `     Open ${styles.url(safeText(info.verification_uri_complete))}`,
     `     ${styles.dim(`(the URL already carries code ${formatUserCodeForDisplay(info.user_code)} — verify it matches before approving)`)}`,
     `${styles.hint("Waiting for approval...")}`,
     "",
@@ -35,20 +36,20 @@ export function formatAuthDevicePrompt(info: DeviceCodeInfo, styles: Styles): st
 }
 
 export function formatAuthAnonymousLocal(apiUrl: string, styles: Styles): string {
-  return `${styles.dim("Auth not required")} (local server at ${styles.url(apiUrl)}).\n`;
+  return `${styles.dim("Auth not required")} (local server at ${styles.url(safeText(apiUrl))}).\n`;
 }
 
 export function formatAuthStatusOk(state: AuthAuthenticated, styles: Styles): string {
   return [
-    `${styles.icon("✓")} ${styles.ok("Authenticated as")} ${styles.title(state.email)}`,
-    `  API:         ${styles.url(state.apiUrl)}`,
-    `  Credentials: ${styles.dim(state.source)}`,
+    `${styles.icon("✓")} ${styles.ok("Authenticated as")} ${styles.title(safeText(state.email))}`,
+    `  API:         ${styles.url(safeText(state.apiUrl))}`,
+    `  Credentials: ${styles.dim(safeText(state.source))}`,
     "",
   ].join("\n");
 }
 
 export function formatAuthStatusUnauthenticated(apiUrl: string, styles: Styles): string {
-  return `${styles.err("Not authenticated.")} Run \`${styles.code("localpulse auth login --device")}\`.\n  API: ${styles.url(apiUrl)}\n`;
+  return `${styles.err("Not authenticated.")} Run \`${styles.code("localpulse auth login --device")}\`.\n  API: ${styles.url(safeText(apiUrl))}\n`;
 }
 
 export function formatAuthStatusFailure(args: {
@@ -59,9 +60,9 @@ export function formatAuthStatusFailure(args: {
 }): string {
   const { detail, apiUrl, source, styles } = args;
   return [
-    `${styles.err("Authentication failed:")} ${detail}`,
-    `  API:         ${styles.url(apiUrl)}`,
-    `  Credentials: ${styles.dim(source)}`,
+    `${styles.err("Authentication failed:")} ${safeText(detail)}`,
+    `  API:         ${styles.url(safeText(apiUrl))}`,
+    `  Credentials: ${styles.dim(safeText(source))}`,
     `  Run \`${styles.code("localpulse auth login --device")}\`.`,
     "",
   ].join("\n");
@@ -90,11 +91,11 @@ export function formatHumanPairingStatusBlock(
     "",
     `${styles.warn("Local Pulse CLI has a pending pairing")} that the human still needs to approve.`,
     "",
-    `  Open ${styles.url(uri)}`,
-    ...(userCode ? [`  ${styles.dim(`(the URL already carries code ${userCode})`)}`] : []),
+    `  Open ${styles.url(safeText(uri))}`,
+    ...(userCode ? [`  ${styles.dim(`(the URL already carries code ${safeText(userCode)})`)}`] : []),
     "",
     `${styles.hint("Rerun the original command once approval happens.")} The CLI resumes from the pending pairing automatically.`,
-    `  API: ${styles.url(apiUrl)}`,
+    `  API: ${styles.url(safeText(apiUrl))}`,
     "",
   ].join("\n");
 }

@@ -1,7 +1,7 @@
 import type { FieldChange } from "../../runtime/diff-fields";
 import type { EditableResult, ReplaceEntitiesResult } from "../../wire";
 import { formatDryRunRow } from "../diff-row";
-import { displayValue, truncate } from "../format-value";
+import { displayValue, safeText, truncate } from "../format-value";
 import type { Styles } from "../styles";
 
 const FIELD_ORDER = [
@@ -28,8 +28,8 @@ const TRUNCATE_DESC = 80;
 export function formatEditableEvent(editable: EditableResult, styles: Styles): string {
   const { event, media } = editable;
   const lines: string[] = [];
-  lines.push(`${styles.title("Event:")} ${event.title ?? styles.dim("(no title)")}`);
-  lines.push(`${styles.title("Poster:")} ${styles.dim(editable.poster_id)}`);
+  lines.push(`${styles.title("Event:")} ${event.title ? safeText(event.title) : styles.dim("(no title)")}`);
+  lines.push(`${styles.title("Poster:")} ${styles.dim(safeText(editable.poster_id))}`);
   lines.push("");
 
   lines.push(styles.section("Event fields:"));
@@ -43,12 +43,12 @@ export function formatEditableEvent(editable: EditableResult, styles: Styles): s
     lines.push("");
     lines.push(styles.section("Entities:"));
     for (const ent of event.entities) {
-      const role = ent.event_role ? styles.dim(` (${ent.event_role})`) : "";
+      const role = ent.event_role ? styles.dim(` (${safeText(ent.event_role)})`) : "";
       lines.push(
-        `  ${styles.dim(`[${ent.entity_id}]`)} ${styles.title(ent.name)} ${styles.sep("—")} ${ent.entity_type}${role}`,
+        `  ${styles.dim(`[${ent.entity_id}]`)} ${styles.title(safeText(ent.name))} ${styles.sep("—")} ${safeText(ent.entity_type)}${role}`,
       );
       if (ent.description) {
-        lines.push(`       ${styles.dim(truncate(ent.description, TRUNCATE_DESC))}`);
+        lines.push(`       ${styles.dim(truncate(safeText(ent.description), TRUNCATE_DESC))}`);
       }
     }
   }
@@ -58,7 +58,7 @@ export function formatEditableEvent(editable: EditableResult, styles: Styles): s
     lines.push(styles.section("Media:"));
     for (const item of media) {
       const primary = item.is_primary ? styles.ok(" [primary]") : "";
-      lines.push(`  ${styles.dim(item.id)}  ${item.media_type}${primary}`);
+      lines.push(`  ${styles.dim(safeText(item.id))}  ${safeText(item.media_type)}${primary}`);
     }
   }
 
@@ -98,7 +98,7 @@ export function formatDryRunEventEdit(args: {
 }): string {
   const { posterId, changes, styles } = args;
   const lines: string[] = [];
-  lines.push(`${styles.hint("Dry run — would update event")} ${styles.dim(posterId)}.`);
+  lines.push(`${styles.hint("Dry run — would update event")} ${styles.dim(safeText(posterId))}.`);
   for (const change of changes) {
     lines.push(formatDryRunRow(change, styles));
   }

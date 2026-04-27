@@ -10,6 +10,7 @@ export { formatSearchResults } from "./search";
 export { formatSummaryCard } from "./summary-card";
 export { formatNextActionProse } from "./next-action";
 export { colorizeHelp } from "./help";
+export { displayValue, pluralize, safeText, truncate } from "./format-value";
 
 export type { AuthAuthenticated, AuthAnonymous, DeviceCodeInfo } from "./auth";
 export {
