@@ -147,6 +147,7 @@ describe("localpulse", () => {
     expect(exitCode).toBe(0);
     expect(stdout).toContain("events publish");
     expect(stdout).toContain("events search");
+    expect(stdout).toContain("events show");
     expect(stdout).toContain("events edit");
     expect(stdout).toContain("drafts list");
     expect(stdout).toContain("drafts create");
@@ -609,12 +610,17 @@ describe("localpulse", () => {
     expect(stderr).toContain("Usage: localpulse drafts edit <draft_id>");
   });
 
-  // Regression: `events edit <id> --dry-run` without `--set` used to
-  // silently fall through to the read path and perform a real
-  // `fetchEditable` call, leaving the agent to assume nothing was
-  // committed when in fact a request was made. The flag models the
-  // update path; reject the combination as a usage error.
-  it("events edit --dry-run without --set is a usage error", () => {
+  // `events edit` is mutate-only; the bare-edit error must name
+  // `events show` so an agent on stale help doesn't get auth-prompted
+  // just to read.
+  it("events edit without --set errors and points at events show", () => {
+    const { exitCode, stderr } = runCli("events", "edit", "some-poster-id");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("--set");
+    expect(stderr).toContain("events show");
+  });
+
+  it("events edit --dry-run without --set is a usage error pointing at events show", () => {
     const { exitCode, stderr } = runCli(
       "events",
       "edit",
@@ -622,7 +628,33 @@ describe("localpulse", () => {
       "--dry-run",
     );
     expect(exitCode).toBe(1);
-    expect(stderr).toContain("--dry-run");
+    expect(stderr).toContain("--set");
+    expect(stderr).toContain("events show");
+  });
+
+  it("events show --help renders the new command's help text", () => {
+    const { exitCode, stdout } = runCli("events", "show", "--help");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("Usage: localpulse events show <poster_id>");
+    expect(stdout).toContain("--json");
+    expect(stdout).toContain("event_show");
+  });
+
+  it("events show with no poster_id errors with usage", () => {
+    const { exitCode, stderr } = runCli("events", "show");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Usage: localpulse events show <poster_id>");
+  });
+
+  it("events show rejects --set (mutate flag belongs on events edit)", () => {
+    const { exitCode, stderr } = runCli(
+      "events",
+      "show",
+      "abc-123",
+      "--set",
+      "title=X",
+    );
+    expect(exitCode).toBe(1);
     expect(stderr).toContain("--set");
   });
 

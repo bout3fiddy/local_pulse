@@ -26,11 +26,13 @@ import { buildDryRunEnvelope } from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/auth";
 import {
   formatDryRunEventEdit,
-  formatEditableEvent,
   formatEventEditApplied,
   currentStyles,
 } from "../lib/render";
 import { editHelp } from "../help";
+
+const REQUIRES_SET_HINT =
+  "`events edit` requires at least one `--set key=value`. To view event details, run `localpulse events show <poster_id>`.";
 
 // Derived from the Zod schema so the allowlist can't drift. `entities` is
 // not on `EventPatchSchema` — it routes to `PUT /api/events/{id}/entities`.
@@ -95,7 +97,9 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
   const subcommand = parsed.positionals[0];
 
   if (!subcommand) {
-    throw new Error("Usage: localpulse events edit <poster_id> [options]. Run `localpulse events edit --help` for details.");
+    throw new Error(
+      "Usage: localpulse events edit <poster_id> --set key=value [--set key=value ...]. Run `localpulse events edit --help` for details, or `localpulse events show <poster_id>` to view current fields.",
+    );
   }
 
   const jsonOutput = hasOption(parsed, "json");
@@ -103,65 +107,44 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
   const apiUrl = env.api_url;
   const posterId = subcommand;
 
-  // If --set is present, this is an update; otherwise show editable fields
   const setValues = readStringArrayOption(parsed, "set");
-
-  // `--dry-run` only models the update path. Without `--set` the
-  // command is a read, and silently honoring/ignoring the flag invites
-  // the agent to assume nothing was committed when in fact a real
-  // `fetchEditable` ran. Reject the combination as a usage error.
-  if (dryRun && (!setValues || setValues.length === 0)) {
-    throw new Error(
-      "`--dry-run` requires `--set <field=value>` (it models the update path; without `--set` there is nothing to dry-run). Run `localpulse events edit <poster_id>` for a read.",
-    );
+  if (!setValues || setValues.length === 0) {
+    throw new Error(REQUIRES_SET_HINT);
   }
 
   const token = await ensureAuthenticatedToken(env, parsed);
 
   try {
-    if (setValues && setValues.length > 0) {
-      const fields = parseSetFlags(setValues);
-      const { flat, entities } = splitEditSetFields(fields);
+    const fields = parseSetFlags(setValues);
+    const { flat, entities } = splitEditSetFields(fields);
 
-      if (dryRun) {
-        const editable = await fetchEditable(apiUrl, token, posterId);
-        reportDryRunEventEdit({ editable, flat, entities, jsonOutput });
-        return;
-      }
-
-      // Flat PATCH first so a bad title fails before an entities payload
-      // ever reaches the DB.
-      let eventResult: unknown = undefined;
-      if (Object.keys(flat).length > 0) {
-        eventResult = await patchEvent(apiUrl, token, posterId, flat);
-      }
-      let replaced: ReplaceEntitiesResult | null = null;
-      if (entities) {
-        replaced = await replaceEventEntities(apiUrl, token, posterId, entities);
-      }
-
-      if (jsonOutput) {
-        const shaped = formatEditJsonOutput(eventResult, replaced);
-        if (shaped !== undefined) {
-          stdout.write(`${JSON.stringify(shaped, null, 2)}\n`);
-        }
-      } else {
-        stdout.write(
-          formatEventEditApplied({ eventResult, replaced, styles: currentStyles() }),
-        );
-      }
+    if (dryRun) {
+      const editable = await fetchEditable(apiUrl, token, posterId);
+      reportDryRunEventEdit({ editable, flat, entities, jsonOutput });
       return;
     }
 
-    // Default: show editable fields
-    const editable = await fetchEditable(apiUrl, token, posterId);
+    // Flat PATCH first so a bad title fails before an entities payload
+    // ever reaches the DB.
+    let eventResult: unknown = undefined;
+    if (Object.keys(flat).length > 0) {
+      eventResult = await patchEvent(apiUrl, token, posterId, flat);
+    }
+    let replaced: ReplaceEntitiesResult | null = null;
+    if (entities) {
+      replaced = await replaceEventEntities(apiUrl, token, posterId, entities);
+    }
+
     if (jsonOutput) {
+      const shaped = formatEditJsonOutput(eventResult, replaced);
+      if (shaped !== undefined) {
+        stdout.write(`${JSON.stringify(shaped, null, 2)}\n`);
+      }
+    } else {
       stdout.write(
-        `${JSON.stringify({ status: "success", code: "edit_read", ...editable }, null, 2)}\n`,
+        formatEventEditApplied({ eventResult, replaced, styles: currentStyles() }),
       );
-      return;
     }
-    stdout.write(formatEditableEvent(editable, currentStyles()));
   } catch (err) {
     if (err instanceof CliApiError && err.httpStatus === 404) {
       reportEventNotFound(posterId, { jsonOutput });

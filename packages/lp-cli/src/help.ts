@@ -20,6 +20,8 @@ export const publishHelp = (): string => help("events.publish");
 
 export const searchHelp = (): string => help("events.search");
 
+export const showHelp = (): string => help("events.show");
+
 export const editHelp = (): string => help("events.edit");
 
 export const draftsHelp = (): string => help("drafts");

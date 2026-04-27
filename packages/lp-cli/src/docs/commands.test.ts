@@ -124,11 +124,11 @@ describe("onboarding order", () => {
     const lines = rootHelp.split("\n");
     const commandsBlockStart = lines.findIndex((l) => l.startsWith("Commands:"));
     expect(commandsBlockStart).toBeGreaterThan(-1);
-    const commandLines = lines.slice(commandsBlockStart + 1, commandsBlockStart + 12);
+    const commandLines = lines.slice(commandsBlockStart + 1, commandsBlockStart + 13);
     const firstWord = commandLines
       .map((l) => l.trim().split(/\s+/)[0])
       .filter((w) => w && w.length > 0);
-    // Onboarding order: auth → drafts list/create/edit/guide/lint/delete → events publish/search/edit → config
+    // Onboarding order: auth → drafts list/create/edit/guide/lint/delete → events publish/search/show/edit → config
     expect(firstWord).toEqual([
       "auth",
       "drafts",
@@ -137,6 +137,7 @@ describe("onboarding order", () => {
       "drafts",
       "drafts",
       "drafts",
+      "events",
       "events",
       "events",
       "events",
@@ -206,6 +207,7 @@ describe("JSON output coverage", () => {
     // via their subcommands, and ROOT which lists it as a global).
     expect(ids.has("events.publish")).toBe(true);
     expect(ids.has("events.search")).toBe(true);
+    expect(ids.has("events.show")).toBe(true);
     expect(ids.has("events.edit")).toBe(true);
     expect(ids.has("drafts.list")).toBe(true);
     expect(ids.has("drafts.create")).toBe(true);
@@ -235,10 +237,11 @@ describe("key command shape", () => {
     expect(DRAFTS_CREATE_COMMAND.auditBlocks).toBe(true);
   });
 
-  test("EVENTS_PARENT_COMMAND.subcommands covers publish/search/edit", () => {
+  test("EVENTS_PARENT_COMMAND.subcommands covers publish/search/show/edit", () => {
     expect(EVENTS_PARENT_COMMAND.subcommands).toEqual([
       "events.publish",
       "events.search",
+      "events.show",
       "events.edit",
     ]);
   });

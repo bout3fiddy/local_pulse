@@ -34,6 +34,7 @@ import {
   EVENTS_PARENT_COMMAND,
   EVENTS_PUBLISH_COMMAND,
   EVENTS_SEARCH_COMMAND,
+  EVENTS_SHOW_COMMAND,
 } from "../../docs/commands";
 import type { Command, Flag } from "../../docs/types";
 import { assertNoUnknownFlags, type ParsedArgv } from "./argv";
@@ -50,6 +51,7 @@ export type CommandKey =
   | "events"
   | "events/publish"
   | "events/search"
+  | "events/show"
   | "events/edit"
   | "drafts"
   | "drafts/list"
@@ -128,6 +130,7 @@ export const KNOWN_FLAGS: ReadonlyMap<CommandKey, ReadonlySet<string>> = new Map
   ["events", flagNamesFor(EVENTS_PARENT_COMMAND)],
   ["events/publish", flagNamesFor(EVENTS_PUBLISH_COMMAND)],
   ["events/search", flagNamesFor(EVENTS_SEARCH_COMMAND)],
+  ["events/show", flagNamesFor(EVENTS_SHOW_COMMAND)],
   ["events/edit", flagNamesFor(EVENTS_EDIT_COMMAND)],
   ["drafts", flagNamesFor(DRAFTS_PARENT_COMMAND)],
   ["drafts/list", flagNamesFor(DRAFTS_LIST_COMMAND)],
