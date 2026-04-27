@@ -188,7 +188,7 @@ describe("Vary: Accept scoping across SPA routes", () => {
   });
 });
 
-describe("SPA static-file Content-Type for PWA manifest", () => {
+describe("SPA static-file headers for PWA install assets", () => {
   let dist: string;
 
   beforeEach(() => {
@@ -197,6 +197,15 @@ describe("SPA static-file Content-Type for PWA manifest", () => {
       join(dist, "manifest.webmanifest"),
       JSON.stringify({ name: "Local Pulse" }),
     );
+    // 1x1 PNG header is enough; we only assert headers, not pixels.
+    const pngStub = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+    writeFileSync(join(dist, "apple-touch-icon.png"), pngStub);
+    writeFileSync(join(dist, "icon-192.png"), pngStub);
+    writeFileSync(join(dist, "icon-512.png"), pngStub);
+    writeFileSync(join(dist, "icon-maskable.png"), pngStub);
+    // A non-PWA asset to prove the static cache is unchanged for files
+    // that aren't in the unversioned PWA-asset allowlist.
+    writeFileSync(join(dist, "icon-fingerprinted-abc123.png"), pngStub);
     setEnv({ FRONTEND_DIST_DIR: dist });
   });
 
@@ -214,13 +223,27 @@ describe("SPA static-file Content-Type for PWA manifest", () => {
     );
   });
 
-  test("GET /manifest.webmanifest forces revalidation, not immutable", async () => {
+  test.each([
+    "/manifest.webmanifest",
+    "/apple-touch-icon.png",
+    "/icon-192.png",
+    "/icon-512.png",
+    "/icon-maskable.png",
+  ])("GET %s forces revalidation, not immutable", async (url) => {
     const app = new Hono<AppEnv>();
     registerSpaRoutes(app);
-    const res = await app.request("/manifest.webmanifest");
+    const res = await app.request(url);
     expect(res.status).toBe(200);
     const cc = res.headers.get("Cache-Control") ?? "";
     expect(cc).not.toContain("immutable");
     expect(cc).toContain("no-cache");
+  });
+
+  test("GET unversioned non-PWA asset still gets immutable static cache", async () => {
+    const app = new Hono<AppEnv>();
+    registerSpaRoutes(app);
+    const res = await app.request("/icon-fingerprinted-abc123.png");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control") ?? "").toContain("immutable");
   });
 });
