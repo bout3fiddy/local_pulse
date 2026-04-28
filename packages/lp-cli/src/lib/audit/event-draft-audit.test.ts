@@ -2765,6 +2765,23 @@ describe("auditMusicEvidenceConsistency", () => {
     ).toBe(false);
   });
 
+  it("does not flag `?` inside a URL query string", () => {
+    // Codex review on PR #153 caught this false-positive: a shared
+    // Spotify / ticket link with `?si=…` or `?event=…` would trip the
+    // rhetorical-question gate before URL stripping was added.
+    const result = auditEventDraftData(payloadWith({
+      description:
+        "Souleyman returns to Amsterdam — listen to the touring set at https://open.spotify.com/artist/0wbV?si=abc12345.",
+      description_paragraphs: [
+        "Tickets via https://example.com/event?id=42 cover the full live band. The pacing is built for sweat, not contemplation.",
+        FULL_PAYLOAD.description_paragraphs[1]!,
+      ],
+    }));
+    expect(
+      result.findings.filter((f) => f.rule_id === "voice.rhetorical_question"),
+    ).toHaveLength(0);
+  });
+
   // Item 5 — pricing in prose
   it("flags pricing tokens in description.intro", () => {
     const result = auditEventDraftData(payloadWith({

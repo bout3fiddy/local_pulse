@@ -699,17 +699,20 @@ const BANNED_CONSTRUCTIONS_REGEX =
 const VENUE_BOILERPLATE_REGEX =
   /\b(discount card|discount-card|favourites? toast|favorites? toast|membership programmes?|sign in|sign up|reservation terms|login)\b/i;
 
+// The lazy `\S*?` + lookahead stops the URL match before a sentence
+// terminator followed by whitespace / end-of-string, so a URL-adjacent
+// period or `?` survives and still counts. Used by sentence counting
+// (so `https://venue/events.html` doesn't inflate the count) and by
+// `auditRhetoricalQuestions` (so `?` inside a query string like
+// `https://venue/event?id=42` doesn't trip the question gate).
+const URL_REGEX = /\b(?:https?:\/\/|www\.)\S*?(?=[.!?]?(?:\s|$))/gi;
+
+function stripUrls(text: string): string {
+  return text.replace(URL_REGEX, "");
+}
+
 export function countTerminalPunctuation(paragraph: string): number {
-  // Strip URLs before counting so dots inside links like
-  // `https://venue.example/events.html` don't inflate the sentence count.
-  // The lazy `\S*?` + lookahead stops the URL match before a sentence
-  // terminator followed by whitespace / end-of-string, so a URL-adjacent
-  // period survives and still counts as a real sentence boundary.
-  const withoutUrls = paragraph.replace(
-    /\b(?:https?:\/\/|www\.)\S*?(?=[.!?]?(?:\s|$))/gi,
-    "",
-  );
-  const matches = withoutUrls.match(/[.!?]+/g);
+  const matches = stripUrls(paragraph).match(/[.!?]+/g);
   return matches ? matches.length : 0;
 }
 
@@ -998,14 +1001,20 @@ function auditBannedConstructions(data: EventDraftData): AuditFinding[] {
 }
 
 // Body-slot rhetorical questions (`Ready for something special?`) read
-// as marketing. Charter exempts quoted song / album titles, which the
-// title-strip preprocessor handles via `*…*` / `_…_` / `"…"`. The
-// cheap `includes("?")` guard skips the `stripQuotedTitles` allocation
-// for the ~90% of drafts that have no question mark anywhere.
+// as marketing. Charter exempts quoted song / album titles (handled by
+// `stripQuotedTitles`). URL query strings (`?id=42`) are also stripped
+// so a shared Spotify / ticket link doesn't trip the gate. The cheap
+// `includes("?")` guard skips both allocations for the ~90% of drafts
+// with no question mark anywhere.
+function hasRhetoricalQuestion(text: string): boolean {
+  if (!text.includes("?")) return false;
+  return stripUrls(stripQuotedTitles(text)).includes("?");
+}
+
 function auditRhetoricalQuestions(data: EventDraftData): AuditFinding[] {
   const findings: AuditFinding[] = [];
   const desc = data.description?.trim();
-  if (desc && desc.includes("?") && stripQuotedTitles(desc).includes("?")) {
+  if (desc && hasRhetoricalQuestion(desc)) {
     findings.push(
       finding(
         "voice.rhetorical_question",
@@ -1017,8 +1026,8 @@ function auditRhetoricalQuestions(data: EventDraftData): AuditFinding[] {
   }
   for (const [index, paragraph] of (data.description_paragraphs ?? []).entries()) {
     const trimmed = paragraph.trim();
-    if (!trimmed || !trimmed.includes("?")) continue;
-    if (stripQuotedTitles(trimmed).includes("?")) {
+    if (!trimmed) continue;
+    if (hasRhetoricalQuestion(trimmed)) {
       findings.push(
         finding(
           "voice.rhetorical_question",
