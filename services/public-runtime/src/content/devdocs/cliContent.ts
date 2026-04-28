@@ -244,7 +244,7 @@ export type AgentStepDef = {
 export const CLI_AGENT_TUTORIAL_STEPS: AgentStepDef[] = [
   {
     command: "bunx @localpulse/cli --help",
-    outcome: "The full subcommand list: `auth`, `events publish|search|edit`, `drafts list|create|edit|guide|lint|delete`, `config`. Plus a Quick start block and a Behavior note: non-interactive invocations without credentials auto-initiate a device-code pairing on first call and exit 4 — no `auth login` step required up front.",
+    outcome: "The full subcommand list: `auth`, `events publish|search|show|edit`, `drafts list|create|edit|schema|lint|delete`, `config`. Plus a Quick start block and a Behavior note: non-interactive invocations without credentials auto-initiate a device-code pairing on first call and exit 4 — no `auth login` step required up front.",
     why: "`--help` is the top of the discovery tree. The agent learns the command surface and the auth contract from the same place — no out-of-band briefing required.",
   },
   {
