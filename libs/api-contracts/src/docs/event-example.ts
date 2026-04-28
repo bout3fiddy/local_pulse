@@ -72,7 +72,8 @@ export function buildEventExample(now: Date = new Date()) {
         "Acoustic kora and vocals lead against a small rhythm section. The room is programmed for attentive listening, not a club crowd. Tivoli's Grote zaal fills early on weeknights, so plan for the queue.",
     },
     performers: ["Sona Jobarteh"],
-    lineup_text: "Solo headline set, ~90 minutes, no opener.",
+    lineup_text:
+      "Solo headline set running approximately ninety minutes, with no opening act.",
     tags: ["utrecht", "concert", "kora", "west-african"],
     pricing: { free: false, amount: 32, currency: "EUR" },
     ticketing_url: "https://www.tivolivredenburg.nl/agenda/sona-jobarteh/",

@@ -4,6 +4,8 @@ import {
   auditEmbedUrlLiveness,
   auditEventDraftData,
   countTerminalPunctuation,
+  finding,
+  formatAuditFindings,
 } from "./event-draft-audit";
 import type { EventDraftData } from "@localpulse/api-contracts";
 
@@ -677,13 +679,22 @@ describe("auditEventDraftData", () => {
         "Doors 19:30, start 20:30, end 22:15, room Club Nine, no support act.",
       ],
     }));
-    expect(
-      result.findings.some(
-        (f) =>
-          f.field === "description_paragraphs[0]" &&
-          /tokens with `lineup_text`/.test(f.message),
-      ),
-    ).toBe(true);
+    const finding = result.findings.find(
+      (f) =>
+        f.field === "description_paragraphs[0]" &&
+        f.rule_id === "paragraphs.duplicates_lineup",
+    );
+    expect(finding).toBeDefined();
+    expect(/tokens with `lineup_text`/.test(finding!.message)).toBe(true);
+    // Item 2 enrichment: overlap intersection + ratio attached as
+    // structured data so agents don't have to guess which tokens
+    // overlapped.
+    const tokens = finding!.data?.overlap_tokens;
+    expect(Array.isArray(tokens)).toBe(true);
+    expect(tokens as string[]).toEqual(
+      expect.arrayContaining(["doors", "start", "room", "club", "nine"]),
+    );
+    expect(typeof finding!.data?.overlap_ratio).toBe("number");
   });
 
   it("does not flag paragraph unrelated to lineup_text", () => {
@@ -976,13 +987,24 @@ describe("auditEventDraftData", () => {
         "Second distinct paragraph about programme shape.",
       ],
     }));
+    const finding = result.findings.find(
+      (f) =>
+        f.field === "description_paragraphs[0]" &&
+        f.rule_id === "description.paragraph_overlaps_intro",
+    );
+    expect(finding).toBeDefined();
     expect(
-      result.findings.some(
-        (f) =>
-          f.field === "description_paragraphs[0]" &&
-          /shares .* of its content tokens with `description`/.test(f.message),
+      /shares .* of its content tokens with `description`/.test(
+        finding!.message,
       ),
     ).toBe(true);
+    // Item 2 enrichment.
+    const tokens = finding!.data?.overlap_tokens;
+    expect(Array.isArray(tokens)).toBe(true);
+    expect(tokens as string[]).toEqual(
+      expect.arrayContaining(["ordinary", "elephant", "duo", "album"]),
+    );
+    expect(typeof finding!.data?.overlap_ratio).toBe("number");
   });
 
   it("does not flag paragraph that expands on a distinct angle", () => {
@@ -1482,6 +1504,62 @@ describe("auditLanguage", () => {
     expect(langFinding?.charter_anchor).toBe("translation");
     expect(langFinding?.rule_id).toBe("translation.description_not_english");
     expect(langFinding?.action).toContain("proper names");
+  });
+
+  // Item 3 — `lineup_text` joins the description slots in requiring English.
+  it("flags Dutch lineup_text", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        lineup_text:
+          "Wodan Boys, gevolgd door Fellatio. Aanvang 21:30, deuren open vanaf 20:30.",
+      }),
+    );
+    const f = result.findings.find(
+      (x) => x.rule_id === "translation.lineup_not_english",
+    );
+    expect(f?.field).toBe("lineup_text");
+  });
+
+  it("does not flag English lineup_text quoting a Dutch album title", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        lineup_text:
+          "She closes the night with songs from her new album *Iemand Die Op Sarah Lijkt*.",
+      }),
+    );
+    expect(
+      result.findings.some(
+        (x) => x.rule_id === "translation.lineup_not_english",
+      ),
+    ).toBe(false);
+  });
+
+  it("does not flag short English lineup_text below the franc threshold", () => {
+    // detectNonEnglish returns "skip" below MIN_LEN (24 chars) — short
+    // running orders should never falsely flag.
+    const result = auditEventDraftData(payloadWith({ lineup_text: "DJ Sets" }));
+    expect(
+      result.findings.some(
+        (x) => x.rule_id === "translation.lineup_not_english",
+      ),
+    ).toBe(false);
+  });
+
+  it("does not flag English lineup_text with a Dutch director's name", () => {
+    // Most likely false-positive vector for legitimately English copy
+    // referencing Dutch venues / directors / titles. franc handles this
+    // for body slots; same protection must extend to lineup_text.
+    const result = auditEventDraftData(
+      payloadWith({
+        lineup_text:
+          "Eline Arbo's ITA Ensemble closes the night with a 70-minute set drawn from the company's 2025 repertoire.",
+      }),
+    );
+    expect(
+      result.findings.some(
+        (x) => x.rule_id === "translation.lineup_not_english",
+      ),
+    ).toBe(false);
   });
 });
 
@@ -2110,6 +2188,33 @@ describe("contradiction detection", () => {
         (f) => f.field === "lineup_text" && /ISO timestamp/.test(f.message),
       ),
     ).toBe(true);
+  });
+
+  // Regression: the Dutch preposition "door" ("by"/"through") is a standalone
+  // word with word boundaries and used to collide with the singular branch of
+  // `\b(doors?|start|end)\b/i`. The plural-only regex must let it through.
+  it("does not flag Dutch 'door' (preposition) in lineup_text", () => {
+    const result = auditEventDraftData(
+      payloadWith({ lineup_text: "Gepresenteerd door EKKO." }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /logistics tokens/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("does not flag Dutch 'gevolgd door' phrasing in lineup_text", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        lineup_text: "Wodan Boys, gevolgd door Fellatio.",
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /logistics tokens/.test(f.message),
+      ),
+    ).toBe(false);
   });
 
   // Regression: FULL_PAYLOAD must continue to pass clean.
@@ -2915,5 +3020,60 @@ describe("auditMusicEvidenceConsistency", () => {
         (f) => f.rule_id === "entities.underlinked" && /no links and no description/.test(f.message),
       ),
     ).toBe(true);
+  });
+});
+
+describe("formatAuditFindings — overlap rendering", () => {
+  // Item 2: token-overlap findings ship a `data.overlap_tokens` set so
+  // workers don't have to guess which tokens overlapped. The formatter
+  // filters obvious English stop-words (display-only — JSON keeps the
+  // full set) and caps the rendered list at 10 with `+N more`.
+
+  it("renders the overlap line with stop-words filtered and the ratio shown", () => {
+    const f = finding(
+      "paragraphs.duplicates_lineup",
+      "description_paragraphs[0]",
+      "Paragraph shares 60% of its tokens with `lineup_text`.",
+      "Move logistics to lineup_text.",
+      {
+        overlap_tokens: ["the", "doors", "and", "start", "room", "club"],
+        overlap_ratio: 0.6,
+      },
+    );
+    const out = formatAuditFindings([f]);
+    expect(out).toMatch(/overlap \(60%\): club, doors, room, start/);
+    // Stop-words must not appear on the overlap line.
+    expect(out).not.toMatch(/overlap \([^)]+\):.*\bthe\b/);
+    expect(out).not.toMatch(/overlap \([^)]+\):.*\band\b/);
+  });
+
+  it("caps the rendered overlap list at 10 tokens with a `+N more` tail", () => {
+    const tokens = [
+      "alpha", "beta", "gamma", "delta", "epsilon",
+      "zeta", "eta", "theta", "iota", "kappa",
+      "lambda", "mu", "nu",
+    ];
+    const f = finding(
+      "paragraphs.duplicates_lineup",
+      "description_paragraphs[0]",
+      "Paragraph shares 90% of its tokens with `lineup_text`.",
+      "Move logistics to lineup_text.",
+      { overlap_tokens: tokens, overlap_ratio: 0.9 },
+    );
+    const out = formatAuditFindings([f]);
+    expect(out).toMatch(/\(\+3 more\)/);
+    expect(out).not.toMatch(/\bnu\b/);
+    expect(out).toMatch(/\balpha\b/);
+  });
+
+  it("omits the overlap line when no overlap_tokens are present", () => {
+    const f = finding(
+      "lineup.echoes_title",
+      "lineup_text",
+      "`lineup_text` echoes the title.",
+      "Replace with a running order.",
+    );
+    const out = formatAuditFindings([f]);
+    expect(out).not.toMatch(/^\s*overlap/m);
   });
 });
