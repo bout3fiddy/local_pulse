@@ -322,6 +322,47 @@ describe('deployRecovery', () => {
     });
   });
 
+  it('dedupes duplicate browser signals from one incident: error + unhandledrejection consume only one retry', () => {
+    const listeners = new Map<string, { listener: EventListener; capture?: boolean }>();
+    const reload = vi.fn();
+    const fakeWindow = {
+      location: { pathname: '/events/e/show', search: '', hash: '', reload },
+      sessionStorage: storage,
+      addEventListener: (type: string, listener: EventListener, capture?: boolean) => {
+        listeners.set(type, { listener, capture });
+      },
+      removeEventListener: (type: string) => {
+        listeners.delete(type);
+      },
+    } as unknown as Window;
+
+    installDeployRecoveryHandlers('build-a', { window: fakeWindow });
+
+    // A single chunk-load can fire both `error` (script tag) and
+    // `unhandledrejection` (dynamic-import promise). Build a rejection reason
+    // that ALSO clears `isRecoverableDeployFailure` (hashed-asset signal in
+    // the message) so we'd otherwise count it as a second retry.
+    const hashedSourceUrl = 'https://localpulse.nl/assets/route.abcdef12.js';
+    const rejection = new TypeError(
+      `Failed to fetch dynamically imported module: ${hashedSourceUrl}`,
+    );
+
+    listeners.get('error')?.listener(
+      new ErrorEvent('error', {
+        error: new TypeError('Failed to fetch dynamically imported module'),
+        filename: hashedSourceUrl,
+      }),
+    );
+    listeners.get('unhandledrejection')?.listener({
+      reason: rejection,
+    } as PromiseRejectionEvent);
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(storage.getItem('localpulse.deploy-recovery-url')).toBe(
+      '{"build-a:/events/e/show":1}',
+    );
+  });
+
   it('ignores generic module fetch errors without deploy-specific asset evidence', () => {
     const listeners = new Map<string, { listener: EventListener; capture?: boolean }>();
     const reload = vi.fn();

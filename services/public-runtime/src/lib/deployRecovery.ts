@@ -201,13 +201,20 @@ export function installDeployRecoveryHandlers(
     onRecoveryEvent: options.onRecoveryEvent,
     resetServiceWorker: options.resetServiceWorker,
   };
+  // One chunk-load incident can fire both `error` (from the script tag) and
+  // `unhandledrejection` (from the dynamic-import promise). Dedup at the
+  // listener layer so a single failure consumes one retry, not two. The flag
+  // is per-page-load: a real second incident after reload starts a fresh
+  // context with `recoveryFired = false`.
+  let recoveryFired = false;
   const reloadOnce = (error: unknown, source?: string | null) => {
+    if (recoveryFired) return;
     if (!isRecoverableDeployFailure(error, { source })) {
       return;
     }
 
     const currentUrl = `${win.location.pathname}${win.location.search}`;
-    attemptDeployRecovery(
+    const fired = attemptDeployRecovery(
       buildId,
       currentUrl,
       win.sessionStorage,
@@ -215,6 +222,7 @@ export function installDeployRecoveryHandlers(
       hooks,
       { source: source ?? null, message: getErrorMessage(error) || null },
     );
+    if (fired) recoveryFired = true;
   };
 
   const onError = (event: ErrorEvent) => {
