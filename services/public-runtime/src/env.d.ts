@@ -5,6 +5,8 @@ export {};
 
 declare global {
   const __LP_BUILD_ID__: string;
+  const __LP_SENTRY_DSN__: string;
+  const __LP_SENTRY_ENVIRONMENT__: string;
 }
 
 // Hanko web component JSX declarations for SolidJS

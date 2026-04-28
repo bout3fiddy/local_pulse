@@ -76,9 +76,17 @@ const FRONTEND_BUILD_ID =
   process.env.GITHUB_SHA ??
   new Date().toISOString();
 
+// Sentry browser DSN is public by design (per Sentry docs). Embedding it at
+// build time mirrors the existing __LP_BUILD_ID__ pattern; the same env var
+// (`SENTRY_DSN`) powers both backend (runtime) and frontend (build time).
+const FRONTEND_SENTRY_DSN = process.env.SENTRY_DSN ?? '';
+const FRONTEND_SENTRY_ENVIRONMENT = process.env.ENVIRONMENT ?? 'development';
+
 export default defineConfig({
   define: {
     __LP_BUILD_ID__: JSON.stringify(FRONTEND_BUILD_ID),
+    __LP_SENTRY_DSN__: JSON.stringify(FRONTEND_SENTRY_DSN),
+    __LP_SENTRY_ENVIRONMENT__: JSON.stringify(FRONTEND_SENTRY_ENVIRONMENT),
   },
   plugins: [
     solidPlugin(),

@@ -46,6 +46,8 @@ function buildCsp(): string {
     "blob:",
     "https://*.googleapis.com",
     "https://apis.google.com",
+    // Sentry browser SDK posts events to <org-key>.ingest.sentry.io.
+    "https://*.ingest.sentry.io",
   ];
   if (authConnect) connectSrcParts.push(authConnect);
   let connectSrc = connectSrcParts.join(" ");

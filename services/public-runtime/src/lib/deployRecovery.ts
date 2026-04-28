@@ -11,6 +11,8 @@ const GENERIC_DYNAMIC_IMPORT_FAILURE_PATTERNS = [
 ];
 const HASHED_ASSET_PATH_PATTERN = /\/assets\/[^"')\s]+[.-][a-z0-9_-]{6,}\.(?:js|css)(?:[?#][^"')\s]*)?/iu;
 
+const MAX_RELOAD_ATTEMPTS = 2;
+
 interface StorageLike {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
@@ -19,9 +21,29 @@ interface StorageLike {
 
 interface DeployFailureContext {
   source?: string | null;
+  message?: string | null;
 }
 
-type RecoveryKeyStore = Record<string, true>;
+export type RecoveryEventKind = 'attempted' | 'hard-reset' | 'gave-up';
+
+export interface RecoveryEvent {
+  readonly kind: RecoveryEventKind;
+  readonly buildId: string;
+  readonly currentUrl: string;
+  readonly attempt: number;
+  readonly source?: string | null;
+  readonly message?: string | null;
+}
+
+export interface DeployRecoveryHooks {
+  /** Telemetry sink for recovery state transitions. */
+  readonly onRecoveryEvent?: (event: RecoveryEvent) => void;
+  /**
+   * Best-effort PWA shell reset called before the second-attempt reload.
+   * Defaults to a no-op when omitted; index.tsx wires this to `hardResetPwaShell`.
+   */
+  readonly resetServiceWorker?: () => Promise<void>;
+}
 
 function getErrorMessage(error: unknown): string {
   if (typeof error === 'string') {
@@ -62,7 +84,7 @@ function buildRecoveryKey(buildId: string, currentUrl: string): string {
   return `${buildId}:${currentUrl}`;
 }
 
-function readRecoveryKeyStore(storage: StorageLike): RecoveryKeyStore {
+function readRecoveryAttempts(storage: StorageLike): Record<string, number> {
   const rawValue = storage.getItem(DEPLOY_RECOVERY_STORAGE_KEY);
   if (!rawValue) {
     return {};
@@ -74,13 +96,19 @@ function readRecoveryKeyStore(storage: StorageLike): RecoveryKeyStore {
       return {};
     }
 
-    return Object.fromEntries(
-      Object.entries(parsed).filter(
-        ([key, value]) => typeof key === 'string' && value === true,
-      ),
-    );
+    const out: Record<string, number> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof key !== 'string') continue;
+      // Migrate legacy `true` values (pre-counter format) to a single attempt.
+      if (value === true) {
+        out[key] = 1;
+      } else if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+        out[key] = Math.floor(value);
+      }
+    }
+    return out;
   } catch {
-    return { [rawValue]: true };
+    return {};
   }
 }
 
@@ -108,30 +136,77 @@ export function attemptDeployRecovery(
   currentUrl: string,
   storage: StorageLike,
   reload: () => void,
+  hooks: DeployRecoveryHooks = {},
+  context: DeployFailureContext = {},
 ): boolean {
   const recoveryKey = buildRecoveryKey(buildId, currentUrl);
-  const recoveryKeys = readRecoveryKeyStore(storage);
-  if (recoveryKeys[recoveryKey]) {
+  const attempts = readRecoveryAttempts(storage);
+  const previousCount = attempts[recoveryKey] ?? 0;
+  const nextAttempt = previousCount + 1;
+
+  const emit = (kind: RecoveryEventKind) => {
+    hooks.onRecoveryEvent?.({
+      kind,
+      buildId,
+      currentUrl,
+      attempt: nextAttempt,
+      source: context.source ?? null,
+      message: context.message ?? null,
+    });
+  };
+
+  if (nextAttempt > MAX_RELOAD_ATTEMPTS) {
+    emit('gave-up');
     return false;
   }
 
-  recoveryKeys[recoveryKey] = true;
-  storage.setItem(DEPLOY_RECOVERY_STORAGE_KEY, JSON.stringify(recoveryKeys));
-  reload();
+  attempts[recoveryKey] = nextAttempt;
+  storage.setItem(DEPLOY_RECOVERY_STORAGE_KEY, JSON.stringify(attempts));
+
+  if (nextAttempt === 1) {
+    emit('attempted');
+    reload();
+    return true;
+  }
+
+  // Second attempt: wipe the PWA shell (SW + caches) before reloading so a
+  // mobile browser stuck on an old bundle gets a clean slate.
+  emit('hard-reset');
+  const reset = hooks.resetServiceWorker ?? (() => Promise.resolve());
+  void reset().finally(() => {
+    reload();
+  });
   return true;
+}
+
+export interface InstallDeployRecoveryOptions extends DeployRecoveryHooks {
+  /** Override for tests; defaults to the global `window`. */
+  readonly window?: Window;
 }
 
 export function installDeployRecoveryHandlers(
   buildId: string,
-  win: Window = window,
+  options: InstallDeployRecoveryOptions = {},
 ): () => void {
+  const win = options.window ?? window;
+  const hooks: DeployRecoveryHooks = {
+    onRecoveryEvent: options.onRecoveryEvent,
+    resetServiceWorker: options.resetServiceWorker,
+  };
   const reloadOnce = (error: unknown, source?: string | null) => {
     if (!isRecoverableDeployFailure(error, { source })) {
       return;
     }
 
     const currentUrl = `${win.location.pathname}${win.location.search}`;
-    attemptDeployRecovery(buildId, currentUrl, win.sessionStorage, () => win.location.reload());
+    attemptDeployRecovery(
+      buildId,
+      currentUrl,
+      win.sessionStorage,
+      () => win.location.reload(),
+      hooks,
+      { source: source ?? null, message: getErrorMessage(error) || null },
+    );
   };
 
   const onError = (event: ErrorEvent) => {
