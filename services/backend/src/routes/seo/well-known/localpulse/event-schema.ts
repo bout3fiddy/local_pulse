@@ -8,8 +8,10 @@
  * example can validate it against this schema without manual
  * migration.
  *
- * Generated via `toToolJsonSchema()` (the same Zod → JSON-Schema projection
- * MCP `tools/list` uses) and then augmented with the editorial-audit surface:
+ * Generated via `eventInputJsonSchema()` (the shared Zod → JSON-Schema
+ * projection in `@localpulse/api-contracts/schema`, also used by the
+ * CLI's `localpulse drafts schema` and the MCP `tools/list` projection)
+ * and then augmented with the editorial-audit surface:
  *
  *   - top-level `x-localpulse-audit`: summary of the audit gate + absolute
  *     URLs to `audit-checks.json` and `charter.md` so a naive agent that
@@ -23,7 +25,7 @@
 
 import type { Hono } from "hono";
 
-import { EventInputObjectSchema } from "@localpulse/api-contracts";
+import { eventInputJsonSchema } from "@localpulse/api-contracts";
 import {
   annotatePropertiesWithAudit,
   buildAuditAnnotationSummary,
@@ -32,7 +34,6 @@ import {
 import type { AppEnv } from "../../../../app/createApp";
 import { SEO_CACHE_CONTROL } from "../../../../config/constants";
 import { getSettings } from "../../../../config/env";
-import { toToolJsonSchema } from "../../../../services/mcp/schema-export";
 import { toAbsoluteUrl } from "../../../../services/seo/url";
 
 // Wire-only fields filtered from both the schema's `properties` (via
@@ -47,7 +48,7 @@ const bodyBySiteUrl = new Map<string, string>();
 export function buildEventSchemaBody(siteUrl: string): string {
   const cached = bodyBySiteUrl.get(siteUrl);
   if (cached) return cached;
-  const base = toToolJsonSchema(EventInputObjectSchema);
+  const base = eventInputJsonSchema();
   const properties =
     typeof base.properties === "object" && base.properties !== null
       ? (base.properties as Record<string, unknown>)

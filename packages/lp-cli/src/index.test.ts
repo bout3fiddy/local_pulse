@@ -693,24 +693,10 @@ describe("localpulse", () => {
     expect(stdout).toContain("audit-blocking");
   });
 
-  it("drafts guide exposes the new architecture section", () => {
-    const { exitCode, stdout } = runCli("drafts", "guide", "--section", "architecture");
-    expect(exitCode).toBe(0);
-    expect(stdout).toContain("## architecture");
-    expect(stdout).toContain("about the event, not the performer");
-  });
-
-  it("drafts guide exposes the new specificity section", () => {
-    const { exitCode, stdout } = runCli("drafts", "guide", "--section", "specificity");
-    expect(exitCode).toBe(0);
-    expect(stdout).toContain("## specificity");
-    expect(stdout).toContain("Specificity Test");
-  });
-
-  it("bare drafts (no subcommand) errors with usage hint", () => {
+  it("bare drafts (no subcommand) errors with usage hint listing the new schema verb", () => {
     const { exitCode, stderr } = runCli("drafts");
     expect(exitCode).toBe(1);
-    expect(stderr).toContain("localpulse drafts <list|create|edit|guide|lint|delete>");
+    expect(stderr).toContain("localpulse drafts <list|create|edit|schema|lint|delete>");
   });
 
   it("drafts create dry-run validates and shows audit warnings", async () => {
@@ -732,37 +718,58 @@ describe("localpulse", () => {
   });
 
   // ---------------------------------------------------------------------------
-  // drafts guide
+  // drafts schema
   // ---------------------------------------------------------------------------
 
-  it("drafts guide prints the charter", () => {
-    const { exitCode, stdout } = runCli("drafts", "guide");
+  it("drafts schema prints the JSON Schema for the event-input payload", () => {
+    const { exitCode, stdout } = runCli("drafts", "schema");
     expect(exitCode).toBe(0);
-    expect(stdout).toContain("# Local Pulse draft quality charter");
-    expect(stdout).toContain("## entities");
-    expect(stdout).toContain("## voice");
+    const schema = JSON.parse(stdout);
+    expect(schema.type).toBe("object");
+    expect(schema.properties).toBeDefined();
+    expect(schema.properties.embed_urls).toBeDefined();
+    expect(schema.properties.entities).toBeDefined();
+    expect(schema.properties.event_datetime_ranges).toBeDefined();
+    // No `$schema` declaration in the output (stripped on the wire side too).
+    expect(schema.$schema).toBeUndefined();
   });
 
-  it("drafts guide --section entities prints only one section", () => {
-    const { exitCode, stdout } = runCli("drafts", "guide", "--section", "entities");
+  it("drafts schema --field returns the fragment for a top-level property", () => {
+    const { exitCode, stdout } = runCli(
+      "drafts",
+      "schema",
+      "--field",
+      "pricing",
+    );
     expect(exitCode).toBe(0);
-    expect(stdout).toContain("## entities");
-    expect(stdout).not.toContain("## voice");
-    expect(stdout).not.toContain("## pricing");
+    const fragment = JSON.parse(stdout);
+    expect(fragment).toBeDefined();
   });
 
-  it("drafts guide --section <unknown> errors with hint", () => {
-    const { exitCode, stderr } = runCli("drafts", "guide", "--section", "bogus");
+  it("drafts schema --field walks array items via empty bracket", () => {
+    const { exitCode, stdout } = runCli(
+      "drafts",
+      "schema",
+      "--field",
+      "entities[].links[].type",
+    );
+    expect(exitCode).toBe(0);
+    const fragment = JSON.parse(stdout);
+    // The link-type field is a string in the entity-link sub-schema.
+    expect(typeof fragment).toBe("object");
+    expect(fragment.type === "string" || fragment.oneOf || fragment.anyOf).toBeTruthy();
+  });
+
+  it("drafts schema --field on an unknown path errors with the nearest valid prefix", () => {
+    const { exitCode, stderr } = runCli(
+      "drafts",
+      "schema",
+      "--field",
+      "entities[].nonexistent_field",
+    );
     expect(exitCode).toBe(1);
-    expect(stderr).toContain("Unknown guide section");
-  });
-
-  it("drafts guide --section poster-media exposes the poster-media charter section", () => {
-    const { exitCode, stdout } = runCli("drafts", "guide", "--section", "poster-media");
-    expect(exitCode).toBe(0);
-    expect(stdout).toContain("## poster-media");
-    expect(stdout).toContain("≥ 20 KB");
-    expect(stdout).toContain("placeholder-hash blocklist");
+    expect(stderr).toContain("Unknown field path");
+    expect(stderr).toContain("entities[]");
   });
 
   // ---------------------------------------------------------------------------
@@ -1257,43 +1264,24 @@ describe("localpulse", () => {
     expect(validation.findings.some((f) => f.field === "entities[0].urls")).toBe(true);
   });
 
-  // The universal `--json` flag is documented as supported by every command.
-  // `drafts guide` used to print charter markdown regardless, breaking that
-  // contract for any agent piping its output through `jq`. Pin both modes.
-  describe("drafts guide --json", () => {
-    it("emits a structured charter envelope with every section body", () => {
-      const { exitCode, stdout } = runCli("drafts", "guide", "--json");
-      expect(exitCode).toBe(0);
-      const parsed = JSON.parse(stdout);
-      expect(parsed.status).toBe("success");
-      expect(parsed.code).toBe("guide_emitted");
-      expect(parsed.format).toBe("markdown");
-      expect(Array.isArray(parsed.sections)).toBe(true);
-      expect(parsed.sections.length).toBeGreaterThan(0);
-      const paragraphs = parsed.sections.find((s: { id: string }) => s.id === "paragraphs");
-      expect(paragraphs).toBeDefined();
-      expect(typeof paragraphs.body).toBe("string");
-      expect(paragraphs.body.length).toBeGreaterThan(0);
+  // `drafts schema` always emits JSON (the schema is the payload). The
+  // universal `--json` flag is a no-op here — these tests pin that contract
+  // so a regression in `commands.ts` flag declarations is caught.
+  describe("drafts schema --json", () => {
+    it("output is byte-identical with or without --json", () => {
+      const a = runCli("drafts", "schema");
+      const b = runCli("drafts", "schema", "--json");
+      expect(a.exitCode).toBe(0);
+      expect(b.exitCode).toBe(0);
+      expect(a.stdout).toBe(b.stdout);
     });
 
-    it("emits a single-section envelope with --section <name>", () => {
-      const { exitCode, stdout } = runCli("drafts", "guide", "--section", "paragraphs", "--json");
-      expect(exitCode).toBe(0);
-      const parsed = JSON.parse(stdout);
-      expect(parsed.status).toBe("success");
-      expect(parsed.code).toBe("guide_emitted");
-      expect(parsed.section.id).toBe("paragraphs");
-      expect(typeof parsed.section.body).toBe("string");
-      expect(parsed.section.body.length).toBeGreaterThan(0);
-      expect(parsed.sections).toBeUndefined();
-    });
-
-    it("still prints raw markdown when --json is not passed", () => {
-      const { exitCode, stdout } = runCli("drafts", "guide", "--section", "paragraphs");
-      expect(exitCode).toBe(0);
-      // Markdown — not JSON. Confirm by attempting to parse and expecting failure.
-      expect(() => JSON.parse(stdout)).toThrow();
-      expect(stdout).toContain("paragraphs");
+    it("--field returns parseable JSON in both modes", () => {
+      const a = runCli("drafts", "schema", "--field", "embed_urls");
+      const b = runCli("drafts", "schema", "--field", "embed_urls", "--json");
+      expect(a.exitCode).toBe(0);
+      expect(b.exitCode).toBe(0);
+      expect(JSON.parse(a.stdout)).toEqual(JSON.parse(b.stdout));
     });
   });
 });

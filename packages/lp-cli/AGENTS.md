@@ -2,23 +2,23 @@
 
 ## Teaching agents via the CLI
 
-The CLI is the primary surface through which agents create event drafts on Local Pulse. All editorial discipline is communicated through the CLI itself — help text, the audit output, the `drafts guide` surface, and the `drafts lint` iteration loop. North star:
+The CLI is the primary surface through which agents create event drafts on Local Pulse. All editorial discipline is communicated through the CLI itself — help text, the input JSON Schema (`drafts schema`), the audit output (each finding ships `inline_rule` + `charter_anchor`), and the `drafts lint` iteration loop. North star:
 
-> A Haiku agent invoked with a two-sentence task ("ingest this URL as a draft on Local Pulse") and no briefing about the product, schema, or charter should produce an editorially clean, structurally rich draft using **only** the CLI's own output (`--help`, `drafts guide`, `drafts lint` findings). The user is a human in a rush; the CLI is the tutor.
+> A Haiku agent invoked with a two-sentence task ("ingest this URL as a draft on Local Pulse") and no briefing about the product, schema, or charter should produce an editorially clean, structurally rich draft using **only** the CLI's own output (`--help`, `drafts schema`, `drafts lint` findings carrying inline rule text). The user is a human in a rush; the CLI is the tutor.
 
 Guardrails:
 - **Do not reintroduce the copywriter agent or enrichment pipeline.**
-- Minimal user prompt, CLI as the source of directives. If an agent needs extra context to produce a good draft, the gap is in the CLI (guide section, help string, audit action line), not in the prompt. Never patch around a teaching gap by lengthening the agent brief — tighten the CLI instead.
+- Minimal user prompt, CLI as the source of directives. If an agent needs extra context to produce a good draft, the gap is in the CLI (audit `inline_rule`, help string, charter prose, schema), not in the prompt. Never patch around a teaching gap by lengthening the agent brief — tighten the CLI instead.
 - Default agent model for ingest runs is **Haiku**, not Opus. If a Haiku run fails to hit quality, the CLI is under-teaching — fix the CLI surface, don't escalate the model.
 - Keep validation **structural** (field shape, length caps, counts, regex on prose). Entity vocabulary stays free-form (see root AGENTS.md guardrail) — never pattern-match on `entity_type`, `event_role`, or tag values.
-- Treat audit findings as the primary teaching surface: if an agent did something the charter prohibits, the audit should say so concretely, with a pointer like `see \`localpulse drafts guide --section <name>\``.
-- **Every audit-running surface blocks** (since v0.13.0): `events publish`, `drafts create`, `drafts edit --set`, `drafts lint` all exit non-zero with `audit_blocking` (or `poster_slop`) on any finding. Read-only surfaces (`drafts list`, `drafts edit <id>` without `--set`, `drafts guide`) do not run the audit. There is no `--allow-warnings` / `--force` / `--dismiss-*` opt-out — the only declarative escape is `is_music_event: false` in the JSON for non-music events.
+- Treat audit findings as the primary teaching surface: every emitted finding carries `rule_id`, `inline_rule` (the violated rule's text), and `charter_anchor` (the deep-link section in `draft-quality.md`).
+- **Every audit-running surface blocks** (since v0.13.0): `events publish`, `drafts create`, `drafts edit --set`, `drafts lint` all exit non-zero with `audit_blocking` (or `poster_slop`) on any finding. Read-only surfaces (`drafts list`, `drafts edit <id>` without `--set`, `drafts schema`) do not run the audit. There is no `--allow-warnings` / `--force` / `--dismiss-*` opt-out — the only declarative escape is `is_music_event: false` in the JSON for non-music events.
 
 ## Where the charter lives
 
-- Canonical charter: `libs/api-contracts/src/docs/draft-quality.md`. **Single source of truth.** Do not duplicate its content into AGENTS.md or help strings — Bun consumers (CLI, backend) load it via `import … with { type: "text" }` from `@localpulse/api-contracts/docs/charter-text`; the SPA loads it via Vite's `?raw` from `@localpulse/api-contracts/docs/draft-quality.md?raw`; the backend serves it at `/.well-known/localpulse/charter.md`. `drafts guide` prints it verbatim.
-- Agents read it via `localpulse drafts guide` (full) or `localpulse drafts guide --section <name>` (one section). Section names live in the header of the charter itself and are re-listed in `draftsGuideHelp()`.
-- When tightening a rule, edit the charter + (if structural) add a matching rule in `src/lib/audit/event-draft-audit.ts`. Keep the audit action line pointing back at the right section via `--section`.
+- Canonical charter: `libs/api-contracts/src/docs/draft-quality.md`. **Single source of truth.** Do not duplicate its content into AGENTS.md or help strings — Bun consumers (CLI, backend) load it via `import … with { type: "text" }` from `@localpulse/api-contracts/docs/charter-text`; the SPA loads it via Vite's `?raw` from `@localpulse/api-contracts/docs/draft-quality.md?raw`; the backend serves it at `/.well-known/localpulse/charter.md`. The `/dev` Charter tab renders it verbatim.
+- Agents read editorial rules via the audit findings the CLI emits — each carries `rule_id`, `inline_rule`, and `charter_anchor` (a section id in `draft-quality.md`). The full prose is on `/dev` and at `/.well-known/localpulse/charter.md`.
+- When tightening a rule: edit the charter + (if structural) add a matching `auditX` function in `src/lib/audit/event-draft-audit.ts` + register the rule in `libs/api-contracts/src/audit/rules.ts`. Drift tests guard the alignment.
 
 ## Single source of truth for docs
 
@@ -28,7 +28,7 @@ The CLI's shipping surface has four rendered outputs now: `localpulse <cmd> --he
 2. `cd packages/lp-cli && bun test` — shape tests (`src/docs/commands.test.ts`) + render-help snapshot tests (`src/docs/render-help.test.ts`) must pass. The snapshot locks `renderHelp` output byte-for-byte against each command's `helpText`.
 3. If you changed user-visible behavior, bump `packages/lp-cli/package.json#version` in the same commit. `/dev` reads that version via `@localpulse/cli/docs#CLI_VERSION` and displays it in the Install section. The backend's `/.well-known/localpulse/index.json` manifest also surfaces this version, so agents see consistent versioning across surfaces.
 4. Start the frontend dev server and load `/dev`. Confirm the new section/flag renders and `CLI_VERSION` matches the new value.
-5. Charter section headings (`## <name>` in `draft-quality.md`) are the contract with `drafts guide --section`, the `/dev` Charter sub-nav (`CHARTER_SECTIONS`), and the backend's served charter. Renaming one is a cross-surface change — update the shape tests.
+5. Charter section headings (`## <name>` in `draft-quality.md`) are the contract with `AUDIT_RULES[*].charter_anchor` (the per-finding deep link), the `/dev` Charter sub-nav (`CHARTER_SECTIONS`), and the backend's served charter. Renaming one is a cross-surface change — update the shape tests.
 
 Frontend imports CLI command metadata via the workspace path alias (`@localpulse/cli/*`) configured in `services/public-runtime/{tsconfig.json,vite.config.ts,vitest.config.ts}`; cross-runtime docs (audit, schema, charter) flow through `@localpulse/api-contracts/docs`. Keep `packages/lp-cli/src/docs/` free of Bun-only syntax — the only Bun-specific file is `libs/api-contracts/src/docs/charter-text.ts`, and the SPA's tsconfig avoids it because the api-contracts barrel does not re-export it (Vite consumers use the markdown subpath instead).
 
@@ -40,9 +40,9 @@ Frontend imports CLI command metadata via the workspace path alias (`@localpulse
 | `localpulse events publish` | Create + publish. Audit **blocks** on any finding. Prints a post-publish counts card. |
 | `localpulse drafts edit --set` | Update a draft's fields in place. Audit runs on the merged event_data and **blocks** the edit on any finding (no PATCH if blocked). |
 | `localpulse drafts lint <file>` | Offline schema validate + audit. **Blocks** (exit non-zero) on any finding. No network, no poster required. Drives the agent iteration loop. |
-| `localpulse drafts guide [--section <name>]` | Prints the bundled charter. Read-only — no audit. |
+| `localpulse drafts schema [--field <path>]` | Prints the JSON Schema for the event-input payload. Read-only — no audit. `--field` returns a fragment via dotted-bracket paths matching audit `field` paths. |
 | `localpulse drafts delete <id>` | Delete a draft. Used for local iteration rollback. |
-| `drafts create --help` / `publish --help` | Each carries a compact Quality checklist block and directs at `drafts guide`. |
+| `drafts create --help` / `publish --help` | Each carries a compact Quality checklist block and points at the `/dev` charter for the prose. |
 
 The post-create/post-publish summary card (paragraph count, entity / link ratio, embed count, top-3 audit nudges) lives in `src/lib/audit/summary-card.ts`. `buildSummaryCard(data, findings?)` takes precomputed findings to avoid double-auditing — callers that already have the findings should pass them.
 
@@ -73,7 +73,7 @@ The shipped audit now catches every category above. Round 4's minimal-prompt val
 - No semantic allowlists for `entity_type`, `event_role`, `tags`, or `event_type` values. Validation stays structural (length, count, regex on prose) — the charter teaches.
 - No reintroduction of the copywriter / enrichment pipeline, or any async worker that edits drafts after creation.
 - Every audit-running surface (publish / create / edit --set / lint) blocks on any editorial finding. The only declarative suppressor for music-specific gates is `is_music_event: false` in the event JSON.
-- No `drafts template` subcommand (considered but skipped — `drafts lint` + `drafts guide` together cover the same teaching surface).
+- No `drafts template` subcommand (considered but skipped — `drafts schema` + `drafts lint` (with inline rule text) together cover the same teaching surface).
 
 ---
 
@@ -207,7 +207,7 @@ Any change to envelope shape (new `code`, new success fields, new progress/warni
 
 ### Stale global symlink gotcha
 
-`~/.bun/bin/localpulse` can end up pointing at the npm-published tarball (`~/.bun/install/global/node_modules/@localpulse/cli`) instead of this repo — for example after a stray `bun install -g @localpulse/cli`. When that happens, locally-added commands (`drafts guide`, `drafts lint`, `drafts delete`, newer audit rules, updated help text) silently go missing and `localpulse --help` shows an older surface than `src/index.ts`. Symptoms: agents report "CLI missing command" and fall back to `bun run src/index.ts` or reading `src/guides/draft-quality.md` directly. Fix: `cd packages/lp-cli && bun link` — re-registers the local package into the same global slot so edits to `src/` apply immediately. Re-check with `localpulse --help` (should list `drafts guide | lint | delete`) and `ls -la ~/.bun/bin/localpulse` (should resolve into `~/.bun/install/global/node_modules/@localpulse/cli → packages/lp-cli`). No automation enforces this today; run `bun link` when in doubt.
+`~/.bun/bin/localpulse` can end up pointing at the npm-published tarball (`~/.bun/install/global/node_modules/@localpulse/cli`) instead of this repo — for example after a stray `bun install -g @localpulse/cli`. When that happens, locally-added commands (`drafts schema`, `drafts lint`, `drafts delete`, newer audit rules, updated help text) silently go missing and `localpulse --help` shows an older surface than `src/index.ts`. Symptoms: agents report "CLI missing command" and fall back to `bun run src/index.ts`. Fix: `cd packages/lp-cli && bun link` — re-registers the local package into the same global slot so edits to `src/` apply immediately. Re-check with `localpulse --help` (should list `drafts schema | lint | delete`) and `ls -la ~/.bun/bin/localpulse` (should resolve into `~/.bun/install/global/node_modules/@localpulse/cli → packages/lp-cli`). No automation enforces this today; run `bun link` when in doubt.
 
 ## Auth
 

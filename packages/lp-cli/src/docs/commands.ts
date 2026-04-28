@@ -53,7 +53,7 @@ export const EVENTS_PUBLISH_COMMAND: Command = {
       name: "poster.jpg",
       required: true,
       description:
-        "Primary poster image. JPEG / PNG / WebP / MP4 (video). ≥20 KB, ≥600×600 px, aspect ≤4:1; known-placeholder hashes and intra-session reuse are rejected. See the poster-media section in `localpulse drafts guide`.",
+        "Primary poster image. JPEG / PNG / WebP / MP4 (video). ≥20 KB, ≥600×600 px, aspect ≤4:1; known-placeholder hashes and intra-session reuse are rejected. See the poster-media section of the editorial charter on the `/dev` devdocs page.",
     },
     {
       name: "extra1..2",
@@ -122,12 +122,12 @@ export const DRAFTS_PARENT_COMMAND: Command = {
   id: "drafts",
   label: "Drafts",
   summary: "Create, list, inspect, edit, or delete submission drafts",
-  usage: "localpulse drafts <list|create|edit|guide|lint|delete> [options]",
+  usage: "localpulse drafts <list|create|edit|schema|lint|delete> [options]",
   subcommands: [
     "drafts.list",
     "drafts.create",
     "drafts.edit",
-    "drafts.guide",
+    "drafts.schema",
     "drafts.lint",
     "drafts.delete",
   ],
@@ -135,8 +135,8 @@ export const DRAFTS_PARENT_COMMAND: Command = {
     { command: "localpulse drafts list" },
     { command: "localpulse drafts list --status failed" },
     { command: "localpulse drafts list --quiet" },
-    { command: "localpulse drafts guide" },
-    { command: "localpulse drafts guide --section entities" },
+    { command: "localpulse drafts schema" },
+    { command: "localpulse drafts schema --field 'entities[].links[].type'" },
     { command: "localpulse drafts lint event.json" },
     { command: "localpulse drafts create event.json poster.jpg" },
     { command: 'localpulse drafts edit abc-123 --set title="New Title"' },
@@ -197,7 +197,7 @@ export const DRAFTS_CREATE_COMMAND: Command = {
       name: "poster.jpg",
       required: true,
       description:
-        "Primary poster image. JPEG / PNG / WebP / MP4 (video). ≥20 KB, ≥600×600 px, aspect ≤4:1; known-placeholder hashes and intra-session reuse are rejected. See the poster-media section in `localpulse drafts guide`.",
+        "Primary poster image. JPEG / PNG / WebP / MP4 (video). ≥20 KB, ≥600×600 px, aspect ≤4:1; known-placeholder hashes and intra-session reuse are rejected. See the poster-media section of the editorial charter on the `/dev` devdocs page.",
     },
     {
       name: "extra1..2",
@@ -291,38 +291,36 @@ export const DRAFTS_EDIT_COMMAND: Command = {
   auditRef: true,
 };
 
-export const DRAFTS_GUIDE_COMMAND: Command = {
-  id: "drafts.guide",
+export const DRAFTS_SCHEMA_COMMAND: Command = {
+  id: "drafts.schema",
   parentId: "drafts",
-  label: "Editorial charter",
-  navLabel: "Guide",
-  summary: "Print the editorial quality charter (CLI-driven teaching surface)",
-  usage: "localpulse drafts guide [--section <name>] [--json]",
+  label: "Show input schema",
+  navLabel: "Schema",
+  summary:
+    "Print the JSON Schema for the event-input payload (the contract `drafts lint` / `drafts create` / `events publish` all parse against)",
+  usage: "localpulse drafts schema [--field <path>]",
   flags: [
     {
-      name: "--section",
-      value: "<name>",
+      name: "--field",
+      value: "<path>",
       description:
-        "Print only one section. Names: architecture, venue, specificity, paragraphs, description, rhythm, mining, voice, entities, embeds, performers, lineup, tags, pricing, translation, integrity, poster-media, workflow.",
+        "Print the JSON Schema fragment at this dotted-bracket path (e.g. `entities[].links[].type`, `event_datetime_ranges[].start`). Empty bracket `[]` resolves the array's `items` schema. Unknown paths exit non-zero with the nearest valid prefix.",
     },
     {
       name: "--json",
       description:
-        "Emit a structured charter envelope ({ status, code: 'guide_emitted', sections | section }) instead of raw markdown.",
+        "Universal flag; output is always JSON for this command (the schema is the payload).",
     },
     { name: "--help", description: "Show this help." },
   ],
   examples: [
-    { command: "localpulse drafts guide" },
-    { command: "localpulse drafts guide --section architecture" },
-    { command: "localpulse drafts guide --section specificity" },
-    { command: "localpulse drafts guide --section voice" },
-    { command: "localpulse drafts guide --json | jq '.sections[].id'" },
+    { command: "localpulse drafts schema" },
+    { command: "localpulse drafts schema --field 'embed_urls[]'" },
+    { command: "localpulse drafts schema --field 'entities[].links[].type'" },
+    { command: "localpulse drafts schema --field 'event_datetime_ranges[].start'" },
+    { command: "localpulse drafts schema | jq '.properties.pricing'" },
   ],
-  charterRef: true,
-
-
-
+  schemaRef: true,
 };
 
 export const DRAFTS_LINT_COMMAND: Command = {
@@ -664,7 +662,7 @@ export const ROOT_COMMAND: Command = {
     { command: "localpulse events publish event.json poster.jpg" },
     { command: "localpulse drafts create event.json poster.jpg" },
     { command: "localpulse drafts list" },
-    { command: "localpulse drafts guide" },
+    { command: "localpulse drafts schema" },
     { command: "localpulse drafts lint event.json" },
     { command: "localpulse drafts edit <draft_id>" },
     { command: "localpulse events show <poster_id>" },
@@ -698,7 +696,7 @@ export const COMMANDS: Command[] = [
   DRAFTS_LIST_COMMAND,
   DRAFTS_CREATE_COMMAND,
   DRAFTS_EDIT_COMMAND,
-  DRAFTS_GUIDE_COMMAND,
+  DRAFTS_SCHEMA_COMMAND,
   DRAFTS_LINT_COMMAND,
   DRAFTS_DELETE_COMMAND,
   EVENTS_PARENT_COMMAND,

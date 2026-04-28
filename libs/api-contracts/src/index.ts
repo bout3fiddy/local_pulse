@@ -53,6 +53,14 @@ export * from "./drafts/draft";
 export * from "./drafts/media";
 export * from "./drafts/publish";
 
+// Editorial-audit rule registry (single source of truth for rule_id +
+// charter_anchor + inline_rule shipped with every audit finding).
+export * from "./audit";
+
+// JSON Schema projection of EventInputObjectSchema (used by both the
+// backend's well-known route and the CLI's `drafts schema` command).
+export * from "./schema";
+
 // Entities
 export * from "./entities/entity";
 

@@ -1,7 +1,8 @@
 /**
  * `/.well-known/localpulse/charter.md` — the editorial draft-quality
- * charter, served verbatim. The same text `localpulse drafts guide` prints
- * and the SPA's `/dev` Charter tab renders.
+ * charter, served verbatim. The SPA's `/dev` Charter tab renders the
+ * same markdown, and each audit finding emitted by the CLI ships a
+ * `charter_anchor` matching a section heading here.
  */
 
 import type { Hono } from "hono";

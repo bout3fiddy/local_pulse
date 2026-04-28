@@ -71,7 +71,7 @@ export const AUDIT_CHECKS: AuditCheck[] = [
 ];
 
 export const AUDIT_DESCRIPTION =
-  "Every CLI surface that runs the editorial audit blocks on any finding. `events publish`, `drafts create`, `drafts edit --set`, and `drafts lint` all exit non-zero with `code: \"audit_blocking\"` (or `code: \"poster_slop\"` for poster-content failures) when findings exist. There is no per-invocation override flag — no `--force`, no `--dismiss-*`, no `--allow-warnings`, no `--reuse-poster`. Each finding includes the field path, what's missing, and a concrete action to fix it. Read-only surfaces (`drafts list`, `drafts edit <id>` without `--set`, `drafts guide`) do not run the audit.";
+  "Every CLI surface that runs the editorial audit blocks on any finding. `events publish`, `drafts create`, `drafts edit --set`, and `drafts lint` all exit non-zero with `code: \"audit_blocking\"` (or `code: \"poster_slop\"` for poster-content failures) when findings exist. There is no per-invocation override flag — no `--force`, no `--dismiss-*`, no `--allow-warnings`, no `--reuse-poster`. Each finding includes the field path, what's missing, a concrete action to fix it, and the violated rule's inline text plus a charter-section anchor. Read-only surfaces (`drafts list`, `drafts edit <id>` without `--set`, `drafts schema`) do not run the audit.";
 
 export const AUDIT_EXAMPLE = `  venue_city
     No venue city provided.

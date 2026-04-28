@@ -5,7 +5,9 @@ surfaces warnings against these rules; `drafts lint` runs them
 offline. The structural JSON schema is enforced elsewhere — this
 file is about editorial craft.
 
-Run `localpulse drafts guide --section <name>` to print one section.
+The full charter prose lives on the `/dev` devdocs page (Charter
+tab). Each audit finding emitted by the CLI ships a `charter_anchor`
+that names the relevant section here, plus an `inline_rule` summary.
 Section names: architecture, venue, specificity, paragraphs,
 description, rhythm, mining, voice, entities, embeds, performers,
 lineup, tags, pricing, translation, integrity, poster-media,

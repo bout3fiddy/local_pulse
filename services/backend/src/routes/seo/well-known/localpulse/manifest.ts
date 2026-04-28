@@ -146,7 +146,7 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
         href: abs("/.well-known/localpulse/charter.md"),
         type: "text/markdown; charset=utf-8; variant=GFM",
         description:
-          "Editorial draft-quality charter — the same text `localpulse drafts guide` prints.",
+          "Editorial draft-quality charter — the canonical prose each audit finding's `charter_anchor` points at.",
       },
       {
         rel: "event-example",

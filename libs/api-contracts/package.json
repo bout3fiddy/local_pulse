@@ -11,6 +11,8 @@
     "./docs": "./src/docs/index.ts",
     "./docs/charter-text": "./src/docs/charter-text.ts",
     "./docs/draft-quality.md": "./src/docs/draft-quality.md",
+    "./audit": "./src/audit/index.ts",
+    "./schema": "./src/schema/index.ts",
     "./data/locale_data.v1.json": "./src/data/locale_data.v1.json"
   },
   "scripts": {
@@ -18,7 +20,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
+    "zod-to-json-schema": "^3.23.5"
   },
   "devDependencies": {
     "@types/bun": "^1.3.0",

@@ -32,6 +32,8 @@ import {
   SCHEMA_SECTIONS,
 } from "@localpulse/cli/docs";
 import type { Command, Flag } from "@localpulse/cli/docs";
+import { AUDIT_RULES } from "@localpulse/api-contracts/audit";
+import { eventInputJsonSchema } from "@localpulse/api-contracts/schema";
 import charterMdRaw from "@localpulse/api-contracts/docs/draft-quality.md?raw";
 
 import { TOOL_DOCS } from "./mcpContent";
@@ -176,6 +178,7 @@ export {
   AUDIT_DESCRIPTION,
   AUDIT_EXAMPLE,
   AUDIT_JSON_NOTE,
+  AUDIT_RULES,
   CHARTER_SECTIONS,
   CLI_VERSION,
   COMMANDS,
@@ -195,9 +198,22 @@ export {
 export type { Command };
 
 /**
- * Raw editorial charter markdown. Loaded via Vite's `?raw` query — same file
- * the CLI reads, so `/dev`'s Charter section and `localpulse drafts guide`
- * always display identical copy.
+ * JSON Schema for the event-input payload, computed once at module load.
+ * Used by the `/dev` Schema section to render a browsable view of the
+ * structural contract — the same shape `localpulse drafts schema` emits.
+ */
+export const EVENT_INPUT_JSON_SCHEMA: Record<string, unknown> = eventInputJsonSchema();
+export const EVENT_INPUT_JSON_SCHEMA_PRETTY: string = JSON.stringify(
+  EVENT_INPUT_JSON_SCHEMA,
+  null,
+  2,
+);
+
+/**
+ * Raw editorial charter markdown. Loaded via Vite's `?raw` query — the
+ * same file the CLI's audit-rule registry references via
+ * `charter_anchor`, so `/dev`'s Charter section and the rule pointers
+ * shipped with each audit finding stay in sync.
  */
 export const CHARTER_MD: string = charterMdRaw;
 
@@ -228,23 +244,23 @@ export type AgentStepDef = {
 export const CLI_AGENT_TUTORIAL_STEPS: AgentStepDef[] = [
   {
     command: "bunx @localpulse/cli --help",
-    outcome: "The full subcommand list: `auth`, `events publish|search|edit`, `drafts list|create|edit|guide|lint|delete`, `config`. Plus a Quick start block and a Behavior note: non-interactive invocations without credentials auto-initiate a device-code pairing on first call and exit 4 — no `auth login` step required up front.",
+    outcome: "The full subcommand list: `auth`, `events publish|search|show|edit`, `drafts list|create|edit|schema|lint|delete`, `config`. Plus a Quick start block and a Behavior note: non-interactive invocations without credentials auto-initiate a device-code pairing on first call and exit 4 — no `auth login` step required up front.",
     why: "`--help` is the top of the discovery tree. The agent learns the command surface and the auth contract from the same place — no out-of-band briefing required.",
   },
   {
-    command: "bunx @localpulse/cli drafts guide",
-    outcome: "The full editorial charter — title rules, venue rules, entity rules, tags taxonomy, pricing conventions, voice guidelines. The charter is structured as one `## heading` per rule bucket, with concrete do/don't examples. No auth, no network — the charter is bundled with the CLI.",
-    why: "The `drafts guide` subcommand exists specifically so agents can pull the editorial charter into their own context before they write JSON. It also confirms the CLI is installed and runnable without ever touching the auth path.",
+    command: "bunx @localpulse/cli drafts schema",
+    outcome: "The JSON Schema for the event-input payload — every field, every type, every required key. Pre-empts schema-shape mistakes (e.g. `embed_url` vs `embed_urls`, `entities[].links[].type` shape, `event_datetime_ranges[]` start/stop offsets) that would otherwise burn 2–5 lint rounds to discover. No auth, no network. Pass `--field <path>` for fragments (e.g. `--field 'entities[].links[].type'`).",
+    why: "The CLI is the structural contract; `drafts schema` is the agent's read of that contract. Editorial rules (voice, paragraphs, lineup, integrity) are a separate concern — they ship inline with each audit finding via `inline_rule` + `charter_anchor`, and the prose lives on the Charter tab of `/dev`.",
   },
   {
-    command: "# Agent writes event.json based on the charter",
-    outcome: "A candidate `event.json` with title, description, venue, datetime range, tags, pricing, lineup, etc.",
-    why: "The charter told the agent what \"good\" looks like. The schema sections in `drafts lint` will tell it what's required.",
+    command: "# Agent writes event.json based on the schema + charter prose",
+    outcome: "A candidate `event.json` with title, description (three slots: intro / lineup_focus / experience_focus), venue, datetime range, tags, pricing, lineup_text, embeds, entities, etc.",
+    why: "The schema told the agent the structural contract. The charter prose on `/dev` (and the inline_rule shipped with each audit finding) tells it what \"good\" looks like editorially.",
   },
   {
     command: "bunx @localpulse/cli drafts lint event.json",
-    outcome: "A human-readable audit report: what's missing, what's weak, what's wrong. Each finding cites the charter section it comes from. Still no auth and no network — `drafts lint` runs entirely against the local file.",
-    why: "Lint is offline and deterministic. The agent iterates on `event.json` → re-lints → iterates. No network, no cost, no risk of a bad draft being created.",
+    outcome: "A human-readable audit report: what's missing, what's weak, what's wrong. Each finding ships a `rule_id`, an `inline_rule` (the violated rule's text), and a `charter_anchor` (deep-link into the `/dev` charter). No auth and no network — `drafts lint` runs entirely against the local file.",
+    why: "Lint is offline and deterministic. The agent iterates on `event.json` → re-lints → iterates. The inline rule on each finding is self-teaching at the failure site — no separate doc fetch needed.",
   },
   {
     command: "bunx @localpulse/cli drafts create event.json poster.jpg",
@@ -331,7 +347,7 @@ localpulse auth status`,
     title: "Lint it offline",
     body: "`drafts lint` runs the full quality audit locally. No network, no draft is created. Iterate until the audit is clean.",
     code: "localpulse drafts lint event.json",
-    verify: "Exit code 0 = audit clean. Any findings print as structured output — each one cites the charter section it comes from.",
+    verify: "Exit code 0 = audit clean. Any findings print as structured output — each one carries `rule_id`, `inline_rule`, and `charter_anchor` so the violated rule is self-teaching at the failure site.",
   },
   {
     title: "Create a draft to preview before publishing",
@@ -502,9 +518,9 @@ localpulse drafts edit <draft_id> --set status=ready --set error_message=null`,
 // ---------------------------------------------------------------------------
 
 export const CLI_EXPLAIN_SELF_DESCRIBING = [
-  "The `localpulse` CLI is designed as an agent-native teaching surface. Every command's `--help` output is structured: usage, flags, examples, pointers to the next command. The editorial charter is a subcommand (`drafts guide`). The quality audit is a subcommand (`drafts lint`). Audit findings cite the charter section they come from.",
-  "The practical consequence: an agent can start with a one-line instruction and self-discover the workflow. It runs `--help`, reads the Quick start block, runs `drafts guide` for the rules, writes JSON, runs `drafts lint` to check itself, iterates until the audit is clean, then publishes. No prompt engineering. No pre-loaded reference.",
-  "We still expose a \"Copy Reference\" button on this page — a dense single-string dump of every command, flag, and tool — but it's a fallback for batch pipelines where the agent can't run commands. Most agents don't need it.",
+  "The `localpulse` CLI is designed as an agent-native teaching surface. Every command's `--help` output is structured: usage, flags, examples, pointers to the next command. The structural contract is a subcommand (`drafts schema`, returning JSON Schema). The quality audit is a subcommand (`drafts lint`). Each audit finding ships the violated rule's text inline (`inline_rule`) and a charter section anchor (`charter_anchor`) — the rule is self-teaching at the failure site.",
+  "The practical consequence: an agent can start with a one-line instruction and self-discover the workflow. It runs `--help`, reads the Quick start block, runs `drafts schema` for the shape, writes JSON, runs `drafts lint` to check itself, iterates until the audit is clean, then publishes. No prompt engineering. No pre-loaded reference.",
+  "We still expose a \"Copy Reference\" button on this page — a dense single-string dump of every command, flag, schema field, and audit rule — but it's a fallback for batch pipelines where the agent can't run commands. Most agents don't need it.",
 ] as const;
 
 export const CLI_EXPLAIN_DRAFTS_VS_PUBLISHED = [
@@ -540,7 +556,7 @@ export const CLI_EXPLAIN_AUTH_NON_BLOCKING = [
   "**Exit 2 vs exit 4.** Exit 2 (`auth_required` / `auth_token_invalid`) means there is no live pairing and no valid token — the next step is to mint or paste one. Exit 4 (`auth_device_pairing_required`) means a pairing is in flight and the agent should forward the URL and rerun. Two different signals, two different `next_action` payloads in `--json` mode (`fix_auth` vs `pair_device`).",
   "**Why non-blocking.** Agents are non-TTY. They communicate with the operator via stderr and exit codes, not via interactive prompts. They cannot hold a poll across user-approval round-trips because their own loop is one CLI invocation per turn. Splitting the device-code flow across two invocations — issue + persist + exit on the first, poll + complete on the rerun — is the only shape that fits an agent's runtime.",
   "**TTY users still get the blocking UX.** When `localpulse auth login --device` is invoked at a real terminal (`stdin.isTTY`), the CLI keeps its in-process polling loop (`Waiting for approval...`) and never exits 4. The split-across-invocations behavior is gated on non-TTY only.",
-  "**Commands that never trigger pairing.** `drafts guide`, `drafts lint`, `events search`, `config`, and `auth status` do not call into the auth bootstrap and work fully offline (or against the public search endpoint). The bootstrap kicks in only on the first call to an authed command (`drafts list/create/edit/delete`, `events publish`, `events edit`).",
+  "**Commands that never trigger pairing.** `drafts schema`, `drafts lint`, `events search`, `config`, and `auth status` do not call into the auth bootstrap and work fully offline (or against the public search endpoint). The bootstrap kicks in only on the first call to an authed command (`drafts list/create/edit/delete`, `events publish`, `events edit`).",
 ] as const;
 
 // ---------------------------------------------------------------------------
@@ -608,12 +624,28 @@ Draft created:
 
 Exit code: 1 (non-zero on any finding)`,
   "drafts.delete": `Draft 9c55138b-67bd-4e8c-b1a0-2f8c3e4a5d62 deleted.`,
-  "drafts.guide": `# Charter section: Paragraphs
-Event paragraphs are about the event, not the performer biography.
-- At least 2 paragraphs, each 4–5 sentences.
-- No inline separators (·, |, –, —, •, /). Use sentences or newlines.
-...
-(full charter, 18 sections — pass --section <name> for one)`,
+  "drafts.schema": `{
+  "type": "object",
+  "properties": {
+    "title": { "type": "string" },
+    "venue_name": { "type": "string" },
+    "venue_city": { "type": "string" },
+    "event_datetime_ranges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "start": { "type": "string" },
+          "stop": { "type": "string" }
+        },
+        "required": ["start"]
+      }
+    },
+    "embed_urls": { "type": "array", "items": { "type": "object", "properties": { "platform": { "type": "string" }, "url": { "type": "string" } } } },
+    "entities": { "type": "array", "items": { ... } },
+    ...
+  }
+}`,
   config: `API URL: https://localpulse.nl
 Stored at: ~/.config/localpulse/config.json`,
   "config.set": `API URL set: https://localpulse.nl

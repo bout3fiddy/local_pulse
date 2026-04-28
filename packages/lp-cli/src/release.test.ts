@@ -36,7 +36,10 @@ describe("prepare-release", () => {
     const bundlePath = join(STAGING_DIR, "localpulse.js");
     const bundle = await readFile(bundlePath, "utf-8");
     expect(bundle).not.toContain('from "@localpulse/api-contracts"');
-    expect(bundle).toContain("Local Pulse draft quality charter");
+    // Audit-rule registry id — every build inlines `AUDIT_RULES`, which
+    // ships rule text with each emitted finding via `inline_rule` +
+    // `charter_anchor`.
+    expect(bundle).toContain("voice.banned_phrase_paragraph");
     expect(bundle.startsWith("#!/usr/bin/env bun\n")).toBe(true);
 
     const result = Bun.spawnSync({

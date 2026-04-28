@@ -32,7 +32,7 @@ export const draftsCreateHelp = (): string => help("drafts.create");
 
 export const draftsEditHelp = (): string => help("drafts.edit");
 
-export const draftsGuideHelp = (): string => help("drafts.guide");
+export const draftsSchemaHelp = (): string => help("drafts.schema");
 
 export const draftsLintHelp = (): string => help("drafts.lint");
 

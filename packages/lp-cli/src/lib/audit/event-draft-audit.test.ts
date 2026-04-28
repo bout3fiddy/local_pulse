@@ -1476,10 +1476,11 @@ describe("auditLanguage", () => {
     expect(langFindings[0]!.field).toBe("description_paragraphs[1]");
   });
 
-  it("emits findings whose `action` references the translation charter section", () => {
+  it("emits findings whose `charter_anchor` resolves to the translation section", () => {
     const result = auditEventDraftData(payloadWith({ description: DUTCH_DESCRIPTION }));
     const langFinding = result.findings.find((f) => /non-English/.test(f.message));
-    expect(langFinding?.action).toContain("--section translation");
+    expect(langFinding?.charter_anchor).toBe("translation");
+    expect(langFinding?.rule_id).toBe("translation.description_not_english");
     expect(langFinding?.action).toContain("proper names");
   });
 });

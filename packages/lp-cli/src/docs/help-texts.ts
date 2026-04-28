@@ -18,7 +18,7 @@ Commands:
   drafts list    List your submission drafts
   drafts create  Create a draft without publishing
   drafts edit    View or patch a draft's fields in place
-  drafts guide   Print the editorial charter agents should write to
+  drafts schema  Print the JSON Schema for the event-input payload
   drafts lint    Schema + quality audit on a local JSON (no network)
   drafts delete  Delete a draft (single ID, or batch by --status / --older-than)
   events publish Publish an event (audit-blocking; run \`drafts lint\` first)
@@ -82,7 +82,7 @@ Quick start:
   localpulse events publish event.json poster.jpg
   localpulse drafts create event.json poster.jpg
   localpulse drafts list
-  localpulse drafts guide
+  localpulse drafts schema
   localpulse drafts lint event.json
   localpulse drafts edit <draft_id>
   localpulse events show <poster_id>
@@ -149,13 +149,13 @@ Examples:
   LP_TOKEN=lp_cli_... localpulse auth login
   localpulse auth login --device
 `,
-  drafts: `Usage: localpulse drafts <list|create|edit|guide|lint|delete> [options]
+  drafts: `Usage: localpulse drafts <list|create|edit|schema|lint|delete> [options]
 
 Subcommands:
   list     List your event submission drafts
   create   Create a draft without publishing
   edit     View or patch a draft's fields in place
-  guide    Print the editorial quality charter (see \`--section\` for subset)
+  schema   Print the JSON Schema for the event-input payload (use --field for fragments)
   lint     Schema validate + quality audit on a local JSON (no network)
   delete   Delete a draft (single ID, or batch by --status / --older-than)
 
@@ -180,8 +180,8 @@ Examples:
   localpulse drafts list
   localpulse drafts list --status failed
   localpulse drafts list --quiet
-  localpulse drafts guide
-  localpulse drafts guide --section entities
+  localpulse drafts schema
+  localpulse drafts schema --field 'entities[].links[].type'
   localpulse drafts lint event.json
   localpulse drafts create event.json poster.jpg
   localpulse drafts edit abc-123 --set title="New Title"
@@ -237,7 +237,8 @@ Arguments:
   poster.jpg    Primary poster image. JPEG / PNG / WebP / MP4 (video).
                 Must be ≥20 KB, ≥600×600 px, aspect ≤4:1; known-placeholder
                 hashes and intra-session reuse hard-block the draft.
-                See the poster-media section in \`localpulse drafts guide\`.
+                See the poster-media section of the editorial charter on
+                the \`/dev\` devdocs page.
   extra1..2     Up to 2 additional media files (image or video).
 
 Options:
@@ -248,7 +249,7 @@ Options:
                                           Short form -q.
   --help                                  Show this help.
 
-Quality checklist (see \`localpulse drafts guide\` for the full charter):
+Quality checklist (audit findings carry the violated rule's text inline plus a charter anchor; the full prose lives on the \`/dev\` devdocs page):
   - description.intro: 1–2 sentences, ≥60 chars, ≥10 words. The hook.
     Names the headliner, the venue space, and one concrete fact. No
     title echo.
@@ -340,37 +341,41 @@ Examples:
   localpulse drafts edit abc-123 --set status=failed --set error_message="manual"
   localpulse drafts edit abc-123 --json
 `,
-  "drafts.guide": `Usage: localpulse drafts guide [--section <name>] [--json]
+  "drafts.schema": `Usage: localpulse drafts schema [--field <path>]
 
-Print the editorial quality charter — the rules great event drafts
-follow. The CLI audit and \`drafts lint\` warn against these rules.
+Print the JSON Schema describing the event-input payload that
+\`localpulse drafts lint\`, \`localpulse drafts create\`, and
+\`localpulse events publish\` all parse against. Read this once and you
+have the structural contract — pre-empts schema-shape mistakes that
+would otherwise burn audit/lint rounds.
 
 Options:
-  --section <name>   Print only one section. Names:
-                     architecture, venue, specificity, paragraphs,
-                     description, rhythm, mining, voice, entities, embeds,
-                     performers, lineup, tags, pricing, translation,
-                     integrity, poster-media, workflow.
-  --json             Emit a structured charter envelope
-                     ({ status, code: "guide_emitted", sections | section })
-                     instead of raw markdown. Use this when piping into
-                     \`jq\` or feeding the charter to another tool.
+  --field <path>     Print the JSON Schema fragment at this dotted-bracket
+                     path. Path syntax matches the field paths in audit
+                     findings: \`description.intro\`, \`pricing.amount\`,
+                     \`entities[].links[].type\`, \`event_datetime_ranges[].start\`.
+                     Empty bracket \`[]\` resolves the array's \`items\`
+                     schema. Unknown paths exit non-zero with the nearest
+                     valid prefix.
+  --json             Universal flag; output is always JSON for this command
+                     (the schema is the payload).
   --help             Show this help.
 
-Start with \`architecture\` — it's the single most important rule
-(event description is about the event, not the performer).
+The editorial charter (voice, paragraphs, lineup, integrity, …) is a
+separate concern and lives on the \`/dev\` devdocs page. Audit findings
+emitted by \`drafts lint\` and \`drafts create\` carry the violated rule's
+text inline plus a charter anchor — read them at the failure site.
 
 Exit codes:
-  0  charter printed
-  1  unknown --section value
+  0  schema printed
+  1  unknown --field path (the error names the nearest valid prefix)
 
 Examples:
-  localpulse drafts guide
-  localpulse drafts guide --section architecture
-  localpulse drafts guide --section specificity
-  localpulse drafts guide --section voice
-  localpulse drafts guide --json | jq '.sections[].id'
-  localpulse drafts guide --section paragraphs --json | jq -r '.section.body'
+  localpulse drafts schema
+  localpulse drafts schema --field 'embed_urls[]'
+  localpulse drafts schema --field 'entities[].links[].type'
+  localpulse drafts schema --field 'event_datetime_ranges[].start'
+  localpulse drafts schema | jq '.properties.pricing'
 `,
   "drafts.lint": `Usage: localpulse drafts lint <event.json> [--poster <path>]
 
@@ -540,7 +545,7 @@ Options:
                                           Short form -q.
   --help                                  Show this help.
 
-Quality checklist (see \`localpulse drafts guide\` for the full charter):
+Quality checklist (audit findings carry the violated rule's text inline plus a charter anchor; the full prose lives on the \`/dev\` devdocs page):
   - description.intro: 1–2 sentences, ≥60 chars, ≥10 words. The hook —
     headliner + venue space + one concrete fact. No title echo.
   - description.lineup_focus: 1–4 sentences. Who is playing and why this

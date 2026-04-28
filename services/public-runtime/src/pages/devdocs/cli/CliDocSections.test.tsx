@@ -72,7 +72,7 @@ describe("CliDocSections", () => {
   it("renders every annotated agent step", () => {
     const { container } = renderForSection("cli-tutorial-agent");
     const steps = container.querySelectorAll(".mcp-agent-step");
-    // Must cover the full flow: --help → drafts guide → write json →
+    // Must cover the full flow: --help → drafts schema → write json →
     // drafts lint → drafts create → publish.
     expect(steps.length).toBeGreaterThanOrEqual(6);
   });
@@ -173,7 +173,7 @@ describe("buildAgentReference", () => {
     expect(ref).toContain("localpulse events edit");
     expect(ref).toContain("localpulse drafts list");
     expect(ref).toContain("localpulse drafts create");
-    expect(ref).toContain("localpulse drafts guide");
+    expect(ref).toContain("localpulse drafts schema");
     expect(ref).toContain("localpulse drafts lint");
     expect(ref).toContain("localpulse drafts delete");
     expect(ref).toContain("localpulse auth login");
@@ -192,7 +192,7 @@ describe("buildAgentReference", () => {
 describe("COMMANDS re-export", () => {
   it("provides access to the CLI docs registry from the frontend", () => {
     const ids = new Set(COMMANDS.map((c) => c.id));
-    expect(ids.has("drafts.guide")).toBe(true);
+    expect(ids.has("drafts.schema")).toBe(true);
     expect(ids.has("drafts.lint")).toBe(true);
     expect(ids.has("drafts.delete")).toBe(true);
     expect(ids.has("config")).toBe(true);

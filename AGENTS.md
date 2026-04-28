@@ -2,7 +2,7 @@
 
 ## CLI teaches editorial discipline
 
-- The `localpulse` CLI is the single surface where editorial discipline lives now that the copywriter/enrichment pipeline is removed. It exposes a bundled charter (`localpulse drafts guide`), an offline schema + audit linter (`localpulse drafts lint`), a stricter audit that runs before every draft write, and a post-create / post-publish summary card. Publish audit blocks; drafts create warns.
+- The `localpulse` CLI is the single surface where editorial discipline lives now that the copywriter/enrichment pipeline is removed. It exposes a JSON Schema for the input contract (`localpulse drafts schema`), an offline schema + audit linter (`localpulse drafts lint`), a stricter audit that runs before every draft write, and a post-create / post-publish summary card. Each audit finding ships an `inline_rule` and `charter_anchor` so the violated rule is self-teaching at the failure site; the canonical charter prose lives on the `/dev` devdocs page. Publish audit blocks; drafts create warns.
 - Do **not** reintroduce the deleted copywriter agent or any model-driven enrichment pipeline.
 - The charter, audit rules, and draft-authoring workflow live in `packages/lp-cli/AGENTS.md`. Route any CLI-ergonomics, copy-quality, audit, or draft-template task there.
 - Time rendering is venue-local (`Europe/Amsterdam`) across the frontend; embed rendering is shared between live event view and draft edit view. Route any time-format or embed-rendering task to `services/public-runtime/AGENTS.md`.

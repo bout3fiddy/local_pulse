@@ -69,9 +69,9 @@ Same upload pipeline as `events publish`, but leaves the draft at `ready` status
 
 Offline schema + editorial audit — no network. Useful before running `events publish`.
 
-### `drafts list`, `drafts delete <id>`, `drafts guide`
+### `drafts list`, `drafts delete <id>`, `drafts schema`
 
-Manage drafts and print the editorial charter.
+Manage drafts and print the JSON Schema for the event-input payload (`drafts schema`; pass `--field <path>` for a single fragment).
 
 ### `events search <query>`
 
