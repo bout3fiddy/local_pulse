@@ -536,6 +536,13 @@ Formatting:
 - Do not repeat `lineup_text` content verbatim in
   `description_paragraphs`.
 
+**Language.** `lineup_text` must be in English, the same rule that
+governs `description` and `description_paragraphs`. Translate Dutch
+logistics terms (aanvang, deuren, einde) and connectors (door,
+gevolgd door) before submitting. Proper names, song and album
+titles, opus numbers, and short quoted phrases (wrapped in `*…*`,
+`_…_`, or `"…"`) are exempt — the language detector skips them.
+
 ## tags
 
 Tags drive discovery. Keep them clean.
@@ -575,10 +582,10 @@ Tags drive discovery. Keep them clean.
 
 ## translation
 
-**Body copy must be in English.** The audit runs over `description`
-and `description_paragraphs[i]` and blocks `publish` when either
-reads as non-English. `drafts create` surfaces the finding as a
-warning.
+**Body copy must be in English.** The audit runs over `description`,
+each `description_paragraphs[i]`, and `lineup_text`, and blocks every
+audit-running surface (`publish`, `drafts create`, `drafts edit
+--set`, `drafts lint`) when any of them reads as non-English.
 
 - Preserve proper names, album and song titles, opus numbers, book
   titles, and short quoted phrases verbatim. Wrap them in `*…*`,

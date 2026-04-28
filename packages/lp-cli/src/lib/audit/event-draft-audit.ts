@@ -736,21 +736,24 @@ function tokenize(text: string): string[] {
 
 const MIN_OVERLAP_TOKENS = 3;
 
-function tokenOverlap(a: string, b: string): number {
+type TokenOverlap = { ratio: number; tokens: string[] };
+
+function tokenOverlap(a: string, b: string): TokenOverlap {
   const aTokens = new Set(tokenize(a));
   const bTokens = new Set(tokenize(b));
-  if (aTokens.size === 0 || bTokens.size === 0) return 0;
+  if (aTokens.size === 0 || bTokens.size === 0) return { ratio: 0, tokens: [] };
   // Min-denominator overlap is unreliable when either side has only a
   // handful of significant tokens: a `lineup_text` of "DJ Sets" tokenizes
   // to `["sets"]` and reports 100% overlap with any paragraph containing
   // that word. Require at least MIN_OVERLAP_TOKENS on both sides before
   // trusting the signal.
   if (aTokens.size < MIN_OVERLAP_TOKENS || bTokens.size < MIN_OVERLAP_TOKENS) {
-    return 0;
+    return { ratio: 0, tokens: [] };
   }
-  let intersection = 0;
-  for (const token of aTokens) if (bTokens.has(token)) intersection += 1;
-  return intersection / Math.min(aTokens.size, bTokens.size);
+  const intersection: string[] = [];
+  for (const token of aTokens) if (bTokens.has(token)) intersection.push(token);
+  const ratio = intersection.length / Math.min(aTokens.size, bTokens.size);
+  return { ratio, tokens: intersection.sort() };
 }
 
 function characterOverlap(a: string, b: string): number {
@@ -858,6 +861,16 @@ function auditLanguage(data: EventDraftData): AuditFinding[] {
       );
     }
   }
+  if (data.lineup_text && detectNonEnglish(data.lineup_text) === "not-en") {
+    findings.push(
+      finding(
+        "translation.lineup_not_english",
+        "lineup_text",
+        "`lineup_text` reads as non-English. The charter requires English programme copy.",
+        "Translate Dutch logistics terms (aanvang, deuren, einde) and connectors (door, gevolgd door) into English. Proper names, song/album titles, and short quoted phrases are exempt.",
+      ),
+    );
+  }
   return findings;
 }
 
@@ -958,14 +971,15 @@ function auditLogisticsDuplication(data: EventDraftData): AuditFinding[] {
   const paragraphs = data.description_paragraphs ?? [];
   const findings: AuditFinding[] = [];
   for (const [index, paragraph] of paragraphs.entries()) {
-    const overlap = tokenOverlap(paragraph, lineup);
-    if (overlap >= LOGISTICS_OVERLAP_THRESHOLD) {
+    const { ratio, tokens } = tokenOverlap(paragraph, lineup);
+    if (ratio >= LOGISTICS_OVERLAP_THRESHOLD) {
       findings.push(
         finding(
           "paragraphs.duplicates_lineup",
           `description_paragraphs[${index}]`,
-          `Paragraph shares ${(overlap * 100).toFixed(0)}% of its tokens with \`lineup_text\`.`,
+          `Paragraph shares ${(ratio * 100).toFixed(0)}% of its tokens with \`lineup_text\`.`,
           "Logistics (doors / start / end / room) belong in `lineup_text` and `event_datetime_ranges`, not in body paragraphs. Move or drop.",
+          { overlap_tokens: tokens, overlap_ratio: ratio },
         ),
       );
     }
@@ -1407,14 +1421,15 @@ function auditDescriptionParagraphSemanticOverlap(data: EventDraftData): AuditFi
   if (!description || paragraphs.length === 0) return [];
   const findings: AuditFinding[] = [];
   for (const [index, paragraph] of paragraphs.entries()) {
-    const overlap = tokenOverlap(description, paragraph);
-    if (overlap >= DESCRIPTION_PARAGRAPH_SEMANTIC_OVERLAP_THRESHOLD) {
+    const { ratio, tokens } = tokenOverlap(description, paragraph);
+    if (ratio >= DESCRIPTION_PARAGRAPH_SEMANTIC_OVERLAP_THRESHOLD) {
       findings.push(
         finding(
           "description.paragraph_overlaps_intro",
           `description_paragraphs[${index}]`,
-          `Paragraph shares ${(overlap * 100).toFixed(0)}% of its content tokens with \`description\`.`,
+          `Paragraph shares ${(ratio * 100).toFixed(0)}% of its content tokens with \`description\`.`,
           "Paragraphs must add information the hook doesn't already carry. Rewrite around a new angle (programme, lineage, room, experience) or delete the paragraph.",
+          { overlap_tokens: tokens, overlap_ratio: ratio },
         ),
       );
     }
@@ -1524,13 +1539,13 @@ function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
 
   const title = data.title?.trim() ?? "";
   if (title) {
-    const overlap = tokenOverlap(description, title);
-    if (overlap >= 0.8 && words < 15) {
+    const { ratio } = tokenOverlap(description, title);
+    if (ratio >= 0.8 && words < 15) {
       findings.push(
         finding(
           "description.intro_echoes_title",
           "description",
-          `\`description.intro\` echoes the title ("${title}") at ${(overlap * 100).toFixed(0)}% overlap with only ${words} words.`,
+          `\`description.intro\` echoes the title ("${title}") at ${(ratio * 100).toFixed(0)}% overlap with only ${words} words.`,
           "The hook must add information beyond the title. Describe what happens, not the title again.",
         ),
       );
@@ -1574,7 +1589,7 @@ function auditLineupPlaceholders(data: EventDraftData): AuditFinding[] {
           `Banned placeholders (${BANNED_LINEUP_PLACEHOLDERS.join(", ")}) are not a programme. Either fill the running order or omit the field entirely until you have one.`,
         ),
       );
-    } else if (data.title?.trim() && tokenOverlap(lineup, data.title) >= 0.9) {
+    } else if (data.title?.trim() && tokenOverlap(lineup, data.title).ratio >= 0.9) {
       findings.push(
         finding(
           "lineup.echoes_title",
@@ -1859,7 +1874,7 @@ function auditMusicEvidenceConsistency(data: EventDraftData): AuditFinding[] {
 // (`event_type`, `entity_type`, `event_role`, tag values); see AGENTS.md.
 // ---------------------------------------------------------------------------
 
-const LINEUP_LOGISTICS_REGEX = /\b(doors?|start|end)\b/i;
+const LINEUP_LOGISTICS_REGEX = /\b(doors|start|end)\b/i;
 const RECURRING_SERIES_MIN_RANGES = 3;
 const RECURRING_SERIES_MAX_GAP_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -2183,6 +2198,40 @@ function auditContradictions(data: EventDraftData): AuditFinding[] {
 // Formatter
 // ---------------------------------------------------------------------------
 
+// Display-only filter for token-overlap findings. The shared `tokenize()`
+// drops length-≤2 tokens but keeps every word past that, so common English
+// stop-words leak into the intersection set and bury the actually-shared
+// content tokens. Filter at the formatter — keeps `ratio` arithmetic stable
+// and the JSON `data.overlap_tokens` complete for machine consumers.
+const OVERLAP_DISPLAY_STOPWORDS = new Set([
+  "the", "and", "for", "with", "are", "from", "this", "that", "than",
+  "into", "out", "but", "not", "you", "your", "all", "any", "one",
+  "our", "their", "they", "have", "has", "had", "was", "were", "will",
+]);
+const OVERLAP_DISPLAY_LIMIT = 10;
+
+function formatOverlapLine(data: AuditFinding["data"]): string | null {
+  const raw = data?.overlap_tokens;
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const filtered = raw
+    .filter(
+      (t): t is string =>
+        typeof t === "string" && !OVERLAP_DISPLAY_STOPWORDS.has(t),
+    )
+    .sort();
+  if (filtered.length === 0) return null;
+  const shown = filtered.slice(0, OVERLAP_DISPLAY_LIMIT);
+  const tail =
+    filtered.length > OVERLAP_DISPLAY_LIMIT
+      ? ` (+${filtered.length - OVERLAP_DISPLAY_LIMIT} more)`
+      : "";
+  const ratio =
+    typeof data?.overlap_ratio === "number"
+      ? ` (${(data.overlap_ratio * 100).toFixed(0)}%)`
+      : "";
+  return `    overlap${ratio}: ${shown.join(", ")}${tail}`;
+}
+
 export function formatAuditFindings(findings: AuditFinding[]): string {
   const count = findings.length;
   const lines: string[] = [
@@ -2193,6 +2242,8 @@ export function formatAuditFindings(findings: AuditFinding[]): string {
     lines.push(`  ${f.field}`);
     lines.push(`    ${f.message}`);
     lines.push(`    -> ${f.action}`);
+    const overlapLine = formatOverlapLine(f.data);
+    if (overlapLine) lines.push(overlapLine);
     lines.push(`    rule: ${f.inline_rule} (charter: ${f.charter_anchor})\n`);
   }
 

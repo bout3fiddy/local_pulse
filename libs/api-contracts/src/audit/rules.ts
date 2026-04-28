@@ -433,6 +433,11 @@ export const AUDIT_RULES: readonly AuditRule[] = [
     "translation",
     "Each paragraph must be in English. Proper names, song/album titles, opus numbers, and short quoted phrases are exempt.",
   ),
+  block(
+    "translation.lineup_not_english",
+    "translation",
+    "`lineup_text` must be in English. Proper names, song/album titles, opus numbers, and short quoted phrases are exempt.",
+  ),
 
   // integrity -----------------------------------------------------------
   block(
