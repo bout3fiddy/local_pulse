@@ -156,7 +156,15 @@ export function attemptDeployRecovery(
   };
 
   if (nextAttempt > MAX_RELOAD_ATTEMPTS) {
+    // Emit `gave-up` only on the first transition into the terminal state;
+    // subsequent failures for the same `(buildId, currentUrl)` stay silent
+    // so a stuck tab can't spam Sentry with duplicate events.
+    if (previousCount > MAX_RELOAD_ATTEMPTS) {
+      return false;
+    }
     emit('gave-up');
+    attempts[recoveryKey] = nextAttempt;
+    storage.setItem(DEPLOY_RECOVERY_STORAGE_KEY, JSON.stringify(attempts));
     return false;
   }
 

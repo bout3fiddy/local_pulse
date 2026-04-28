@@ -150,6 +150,34 @@ describe('deployRecovery', () => {
     });
   });
 
+  it('emits gave-up only once per (buildId, currentUrl); subsequent failures stay silent', async () => {
+    const reload = vi.fn();
+    const onRecoveryEvent = vi.fn<(event: RecoveryEvent) => void>();
+    const hooks: DeployRecoveryHooks = {
+      onRecoveryEvent,
+      resetServiceWorker: () => Promise.resolve(),
+    };
+
+    // Drive past the retry limit (1 attempted + 1 hard-reset + 1 gave-up).
+    attemptDeployRecovery('build-a', '/events/e/show', storage, reload, hooks);
+    attemptDeployRecovery('build-a', '/events/e/show', storage, reload, hooks);
+    await flushMicrotasks();
+    await flushMicrotasks();
+    attemptDeployRecovery('build-a', '/events/e/show', storage, reload, hooks);
+    expect(onRecoveryEvent).toHaveBeenCalledTimes(3);
+
+    onRecoveryEvent.mockClear();
+
+    // Two further failures for the same key must not re-emit gave-up.
+    expect(
+      attemptDeployRecovery('build-a', '/events/e/show', storage, reload, hooks),
+    ).toBe(false);
+    expect(
+      attemptDeployRecovery('build-a', '/events/e/show', storage, reload, hooks),
+    ).toBe(false);
+    expect(onRecoveryEvent).not.toHaveBeenCalled();
+  });
+
   it('legacy storage entries written as `true` migrate to a single attempt', async () => {
     storage.setItem(
       'localpulse.deploy-recovery-url',
