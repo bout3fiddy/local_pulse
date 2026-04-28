@@ -2782,6 +2782,23 @@ describe("auditMusicEvidenceConsistency", () => {
     ).toHaveLength(0);
   });
 
+  it("does not flag `?` inside a bare-domain URL (no protocol)", () => {
+    // Codex follow-up review on PR #153: agents often paste plain
+    // domains like `open.spotify.com/artist/...?si=...` without a
+    // protocol prefix. URL_REGEX must catch the bare-domain form too.
+    const result = auditEventDraftData(payloadWith({
+      description:
+        "Souleyman returns to Amsterdam — touring set at open.spotify.com/artist/0wbV?si=abc12345 with new material.",
+      description_paragraphs: [
+        "See example.com/event?id=42 for the full programme. The pacing is built for sweat, not contemplation.",
+        FULL_PAYLOAD.description_paragraphs[1]!,
+      ],
+    }));
+    expect(
+      result.findings.filter((f) => f.rule_id === "voice.rhetorical_question"),
+    ).toHaveLength(0);
+  });
+
   // Item 5 — pricing in prose
   it("flags pricing tokens in description.intro", () => {
     const result = auditEventDraftData(payloadWith({

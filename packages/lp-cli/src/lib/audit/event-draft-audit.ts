@@ -699,13 +699,19 @@ const BANNED_CONSTRUCTIONS_REGEX =
 const VENUE_BOILERPLATE_REGEX =
   /\b(discount card|discount-card|favourites? toast|favorites? toast|membership programmes?|sign in|sign up|reservation terms|login)\b/i;
 
-// The lazy `\S*?` + lookahead stops the URL match before a sentence
-// terminator followed by whitespace / end-of-string, so a URL-adjacent
-// period or `?` survives and still counts. Used by sentence counting
-// (so `https://venue/events.html` doesn't inflate the count) and by
-// `auditRhetoricalQuestions` (so `?` inside a query string like
-// `https://venue/event?id=42` doesn't trip the question gate).
-const URL_REGEX = /\b(?:https?:\/\/|www\.)\S*?(?=[.!?]?(?:\s|$))/gi;
+// URLs in three flavours: `http(s)://…`, `www.…`, and bare-domain
+// `<host>.<tld>/<path>` forms (agents paste `open.spotify.com/artist/abc`
+// without a protocol prefix). Requiring the bare-domain branch to carry a
+// trailing `/<path>` segment keeps regular abbreviations (`S.O.S.`, `2.5
+// hours`) and filenames (`events.html`) from matching. The lazy `\S*?` +
+// lookahead stops the URL match before a sentence terminator followed by
+// whitespace / end-of-string, so a URL-adjacent period or `?` survives and
+// still counts. Used by sentence counting (so `https://venue/events.html`
+// doesn't inflate the count) and by `auditRhetoricalQuestions` (so a `?`
+// inside a query string like `open.spotify.com/artist/abc?si=xyz` doesn't
+// trip the question gate).
+const URL_REGEX =
+  /\b(?:https?:\/\/|www\.|[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*){1,3}\/)\S*?(?=[.!?]?(?:\s|$))/gi;
 
 function stripUrls(text: string): string {
   return text.replace(URL_REGEX, "");
