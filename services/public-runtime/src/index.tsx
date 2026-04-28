@@ -2,7 +2,9 @@
 import { render } from 'solid-js/web';
 import App from './App';
 import { installDeployRecoveryHandlers } from './lib/deployRecovery';
+import { initFrontendSentry, reportRecoveryEvent } from './lib/sentry';
 import { buildServiceWorkerPath } from './lib/serviceWorkerPath';
+import { hardResetPwaShell } from './lib/serviceWorkerReset';
 import './styles/index.css';
 
 // Activate deferred CSS — the full stylesheet ships with media="print" to avoid
@@ -34,7 +36,14 @@ const captureBootstrapHash = () => {
 
 captureBootstrapHash();
 
-const cleanupDeployRecovery = installDeployRecoveryHandlers(__LP_BUILD_ID__);
+// Init Sentry first so its bubble-phase listeners receive every error the
+// capture-phase deploy-recovery handler observes.
+initFrontendSentry({ buildId: __LP_BUILD_ID__ });
+
+const cleanupDeployRecovery = installDeployRecoveryHandlers(__LP_BUILD_ID__, {
+  onRecoveryEvent: reportRecoveryEvent,
+  resetServiceWorker: () => hardResetPwaShell(),
+});
 
 render(() => <App />, root);
 
