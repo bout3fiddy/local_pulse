@@ -106,7 +106,7 @@ function checkDescriptionSentenceWindows(
     if (n < min || n > max) {
       findings.push({
         field: `description.${slot}`,
-        message: `${slot} must be ${min}–${max} sentences (${hint}). Run \`localpulse drafts guide --section description\`.`,
+        message: `${slot} must be ${min}–${max} sentences (${hint}). See the \`description\` section of the editorial charter on the \`/dev\` devdocs page.`,
       });
     }
   }
@@ -138,7 +138,7 @@ export function validateEventInput(value: unknown): EventInputValidation {
           message:
             "v0.13.0 replaced the flat `description` + `description_paragraphs[]` input shape with a nested `description: {intro, lineup_focus, experience_focus}` block. " +
             "Move the existing hook into `description.intro` (1–2 sentences), the first body paragraph into `description.lineup_focus` (≤4 sentences), and the second into `description.experience_focus` (≤4 sentences). " +
-            "Run `localpulse drafts guide --section description` for the slot designations.",
+            "Run `localpulse drafts schema --field description` for the field shape.",
         },
       ],
     };

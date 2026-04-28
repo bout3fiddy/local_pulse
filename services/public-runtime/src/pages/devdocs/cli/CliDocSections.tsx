@@ -24,6 +24,7 @@ import {
   AUDIT_DESCRIPTION,
   AUDIT_EXAMPLE,
   AUDIT_JSON_NOTE,
+  AUDIT_RULES,
   CLI_AGENT_TUTORIAL_AUTH_NOTE,
   CLI_AGENT_TUTORIAL_PROMPT,
   CLI_AGENT_TUTORIAL_STEPS,
@@ -38,6 +39,7 @@ import {
   CLI_MANUAL_TUTORIAL_STEPS,
   CLI_VERSION,
   ENV_VARS,
+  EVENT_INPUT_JSON_SCHEMA_PRETTY,
   EXIT_CODES,
   GLOBAL_FLAGS,
   SCHEMA_SECTIONS,
@@ -425,7 +427,7 @@ localpulse --help`}
         <div class="mcp-section-surface space-y-4">
           <p class="mcp-body text-muted-foreground">
             {inlineCodeFromTicks(
-              "The `event.json` payload matches the `EventDraftData` schema. Whatever you put in the JSON is what shows up on the event page.",
+              "The `event.json` payload matches the `EventInput` schema. Whatever you put in the JSON is what shows up on the event page. Run `localpulse drafts schema` to fetch this contract from the CLI; pass `--field <path>` for a single fragment (e.g. `entities[].links[].type`).",
             )}
           </p>
           <div class="mcp-stack" style="gap: 16px;">
@@ -441,6 +443,18 @@ localpulse --help`}
                 </div>
               )}
             </For>
+          </div>
+          <div class="mcp-stack" style="gap: 8px;">
+            <h3 class="mcp-subsection-title">Full JSON Schema</h3>
+            <p class="mcp-body text-muted-foreground text-sm">
+              Identical to the bytes <code>localpulse drafts schema</code> prints — derived from the same Zod source as the backend's <code>/.well-known/localpulse/event-schema.json</code> route.
+            </p>
+            <CodeSnippet
+              code={EVENT_INPUT_JSON_SCHEMA_PRETTY}
+              label="Event input — JSON Schema"
+              lang="json"
+              runWithoutScrollJump={props.runWithoutScrollJump}
+            />
           </div>
         </div>
       </section>
@@ -523,6 +537,43 @@ localpulse --help`}
                 </For>
               </TableBody>
             </Table>
+          </div>
+          <div class="mcp-stack" style="gap: 8px;">
+            <h3 class="mcp-subsection-title">Audit-rule registry</h3>
+            <p class="mcp-body text-muted-foreground text-sm">
+              Every audit finding the runtime emits ties back to a stable
+              <code> rule_id</code> in this registry. The CLI ships
+              <code> inline_rule</code> and <code>charter_anchor</code>
+              alongside each emitted finding so the violated rule is
+              self-teaching at the failure site — the anchor links into
+              the Charter tab.
+            </p>
+            <div class="mcp-table-wrap">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Rule ID</TableHead>
+                    <TableHead>Charter</TableHead>
+                    <TableHead>Severity</TableHead>
+                    <TableHead>Inline rule</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <For each={AUDIT_RULES}>
+                    {(rule) => (
+                      <TableRow>
+                        <TableCell class="font-mono text-xs">{rule.id}</TableCell>
+                        <TableCell class="font-mono text-xs">{rule.charter_anchor}</TableCell>
+                        <TableCell class="text-muted-foreground">{rule.severity}</TableCell>
+                        <TableCell class="text-muted-foreground">
+                          {inlineCodeFromTicks(rule.inline_rule)}
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </For>
+                </TableBody>
+              </Table>
+            </div>
           </div>
           <div class="mcp-stack" style="gap: 8px;">
             <h3 class="mcp-subsection-title">Example finding</h3>

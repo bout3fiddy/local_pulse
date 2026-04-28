@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { auditEventDraftData } from "../lib/audit/event-draft-audit";
 import {
   BODY_MAX_SENTENCES,
   BODY_MIN_SENTENCES,
@@ -8,6 +9,10 @@ import {
   MIN_TAGS_COUNT,
   REQUIRED_DESCRIPTION_PARAGRAPHS,
 } from "../lib/audit/event-draft-audit";
+import {
+  AUDIT_RULES,
+  isAuditRuleId,
+} from "@localpulse/api-contracts/audit";
 
 import { COMMANDS } from "./commands";
 import { HELP_TEXTS } from "./help-texts";
@@ -154,4 +159,169 @@ describe("docs ↔ runtime drift guards", () => {
       expect(hits.length).toBeGreaterThan(0);
     });
   });
+
+  describe("audit-rule registry ↔ runtime alignment", () => {
+    // Every emitted finding is tagged with a rule_id by the `finding(...)`
+    // factory; the factory throws if the id isn't in `AUDIT_RULES`. These
+    // probes drive the runtime through a payload that triggers a broad
+    // cross-section of audit functions and assert every emitted finding
+    // resolves to a registered rule. Adding a new audit function without a
+    // matching `AUDIT_RULES` entry surfaces here as a thrown error during
+    // the audit run, not a silent gap.
+
+    it("every finding emitted by a fixture sweep carries a registered rule_id", () => {
+      const fixtures = buildFindingFixtures();
+      const seenRuleIds = new Set<string>();
+      for (const fixture of fixtures) {
+        const result = auditEventDraftData(fixture);
+        for (const f of result.findings) {
+          expect(isAuditRuleId(f.rule_id)).toBe(true);
+          expect(typeof f.inline_rule).toBe("string");
+          expect(f.inline_rule.length).toBeGreaterThan(0);
+          expect(typeof f.charter_anchor).toBe("string");
+          expect(f.charter_anchor.length).toBeGreaterThan(0);
+          seenRuleIds.add(f.rule_id);
+        }
+      }
+      // Sanity: the sweep should hit at least a dozen distinct rules.
+      // If this drops, the fixtures aren't exercising enough audit
+      // functions and the alignment guard is too narrow.
+      expect(seenRuleIds.size).toBeGreaterThanOrEqual(12);
+    });
+
+    it("AUDIT_RULES is non-trivial (≥40 entries)", () => {
+      // Sanity floor: the registry should have roughly one entry per
+      // distinct emitted finding (~60). Below 40 is a sign someone
+      // squashed entries inadvertently.
+      expect(AUDIT_RULES.length).toBeGreaterThanOrEqual(40);
+    });
+  });
 });
+
+// Minimal fixture set that exercises a wide cross-section of audit
+// functions. Each entry is a deliberately-broken event draft that
+// triggers one or more audit rules; the registry alignment test above
+// walks every emitted finding and verifies its rule_id is registered.
+function buildFindingFixtures(): Array<Parameters<typeof auditEventDraftData>[0]> {
+  const baseFutureDate = "2099-01-01T20:00+01:00";
+  const baseRange = { start: baseFutureDate, stop: "2099-01-01T22:00+01:00" };
+  return [
+    // Empty / placeholder draft — fires core, discovery, content rules.
+    {
+      title: "tbd",
+      venue_name: "x",
+      venue_city: "",
+      event_type: "",
+      tags: [],
+      event_datetime_ranges: [baseRange],
+      description: "",
+      description_paragraphs: ["", ""],
+      performers: [],
+      entities: [],
+      embed_urls: [],
+      lineup_text: "",
+      pricing: null,
+      ticketing_url: null,
+      is_cancelled: false,
+      is_sold_out: false,
+      is_postponed: false,
+      is_music_event: true,
+    },
+    // Past datetime — fires `core.datetime_in_past`.
+    {
+      title: "Past Event Title Going",
+      venue_name: "Real Venue",
+      venue_city: "Amsterdam",
+      event_type: "concert",
+      tags: ["techno", "club", "live"],
+      event_datetime_ranges: [
+        { start: "2020-01-01T20:00+01:00", stop: "2020-01-01T22:00+01:00" },
+      ],
+      description:
+        "A long enough description hook that clears the substantiveness floor for the audit.",
+      description_paragraphs: [
+        "Body paragraph one with enough words to clear the substantiveness audit floor.",
+        "Body paragraph two with different content from paragraph one and the intro hook.",
+      ],
+      performers: ["Artist Name"],
+      entities: [
+        {
+          name: "Artist Name",
+          entity_type: "performer",
+          event_role: "headliner",
+          description: "A short bio for the artist.",
+          links: [{ type: "spotify", url: "https://open.spotify.com/artist/abcdefghijklmnopqrstuv" }],
+        },
+      ],
+      embed_urls: [
+        { platform: "spotify", url: "https://open.spotify.com/artist/abcdefghijklmnopqrstuv" },
+      ],
+      lineup_text: "Doors 20:00 — Artist Name 21:00",
+      pricing: { free: false, amount: 25, currency: "EUR" },
+      ticketing_url: "https://example.com/tickets",
+      is_cancelled: false,
+      is_sold_out: false,
+      is_postponed: false,
+      is_music_event: true,
+    },
+    // Banned-voice phrase + em-dash + venue echo — voice / paragraphs / integrity.
+    {
+      title: "Some Concert",
+      venue_name: "Melkweg",
+      venue_city: "Amsterdam",
+      event_type: "concert",
+      tags: ["melkweg", "amsterdam", "concert"],
+      event_datetime_ranges: [baseRange],
+      description: "Get ready for an incredible night with Melkweg's iconic lineup featuring real talent.",
+      description_paragraphs: [
+        "Don't miss this magical experience — a celebration of unforgettable music.",
+        "The ultimate experience awaits — prepare to be mesmerised by world-class talent.",
+      ],
+      performers: ["Some Artist"],
+      entities: [],
+      embed_urls: [],
+      lineup_text: "TBA",
+      pricing: { free: true },
+      ticketing_url: "https://example.com/tickets",
+      is_cancelled: false,
+      is_sold_out: false,
+      is_postponed: false,
+      is_music_event: true,
+    },
+    // Music-event flag false but music-platform link in entities + embeds — integrity.
+    {
+      title: "Spoken Word Night Real Title",
+      venue_name: "Some Café",
+      venue_city: "Utrecht",
+      event_type: "talk",
+      tags: ["spoken-word", "literature", "evening"],
+      event_datetime_ranges: [baseRange],
+      description:
+        "A spoken-word evening with three poets sharing new work and a discussion afterwards.",
+      description_paragraphs: [
+        "First paragraph that explains the programme structure of the night.",
+        "Second paragraph naming the room character and audience format you can expect.",
+      ],
+      performers: ["Poet One"],
+      entities: [
+        {
+          name: "Poet One",
+          entity_type: "performer",
+          event_role: "speaker",
+          description: "Bio.",
+          links: [{ type: "spotify", url: "https://open.spotify.com/artist/abcdefghijklmnopqrstuv" }],
+        },
+      ],
+      embed_urls: [
+        { platform: "spotify", url: "https://open.spotify.com/artist/abcdefghijklmnopqrstuv" },
+      ],
+      lineup_text: "Three poets, one host, q&a after",
+      pricing: { free: true },
+      ticketing_url: null,
+      is_cancelled: false,
+      is_sold_out: false,
+      is_postponed: false,
+      is_music_event: false,
+    },
+  ];
+}

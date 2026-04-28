@@ -11,7 +11,7 @@ export {
   DRAFTS_LIST_COMMAND,
   DRAFTS_CREATE_COMMAND,
   DRAFTS_EDIT_COMMAND,
-  DRAFTS_GUIDE_COMMAND,
+  DRAFTS_SCHEMA_COMMAND,
   DRAFTS_LINT_COMMAND,
   DRAFTS_DELETE_COMMAND,
   AUTH_PARENT_COMMAND,
@@ -39,11 +39,14 @@ export { EXIT_CODES, GLOBAL_FLAGS, ENV_VARS } from "./flags";
 
 export { SCHEMA_SECTIONS, EDITABLE_EVENT_FIELDS } from "./schema";
 
+// Charter helpers (used by the devdocs page) live in
+// `@localpulse/api-contracts/docs`. The CLI ships audit findings whose
+// `charter_anchor` references one of `CHARTER_SECTIONS[*].id`.
 export {
   CHARTER_SECTIONS,
   extractCharterSectionFrom,
   parseCharterHeadings,
-} from "./charter";
+} from "@localpulse/api-contracts/docs";
 
 export { CLI_VERSION } from "./version";
 

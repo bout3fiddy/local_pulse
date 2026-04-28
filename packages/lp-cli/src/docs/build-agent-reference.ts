@@ -6,14 +6,15 @@ import {
   CONFIG_PARENT_COMMAND,
   DRAFTS_CREATE_COMMAND,
   DRAFTS_DELETE_COMMAND,
-  DRAFTS_GUIDE_COMMAND,
   DRAFTS_LINT_COMMAND,
   DRAFTS_LIST_COMMAND,
+  DRAFTS_SCHEMA_COMMAND,
   EVENTS_EDIT_COMMAND,
   EVENTS_PUBLISH_COMMAND,
   EVENTS_SEARCH_COMMAND,
   EVENTS_SHOW_COMMAND,
 } from "./commands";
+import { AUDIT_RULES } from "@localpulse/api-contracts/audit";
 import { EXIT_CODES } from "./flags";
 import { EDITABLE_EVENT_FIELDS, SCHEMA_SECTIONS } from "./schema";
 import { CLI_VERSION } from "./version";
@@ -42,7 +43,7 @@ export function buildAgentReference(): string {
     "  Drafts:",
     `    ${DRAFTS_LIST_COMMAND.usage}`,
     `    ${DRAFTS_CREATE_COMMAND.usage}`,
-    `    ${DRAFTS_GUIDE_COMMAND.usage}`,
+    `    ${DRAFTS_SCHEMA_COMMAND.usage}`,
     `    ${DRAFTS_LINT_COMMAND.usage}`,
     `    ${DRAFTS_DELETE_COMMAND.usage}`,
     "",
@@ -66,6 +67,12 @@ export function buildAgentReference(): string {
     ...AUDIT_CHECKS.map(
       (check) =>
         `  ${check.section}: required ${stripBackticks(check.required)} — ${stripBackticks(check.checks)}`,
+    ),
+    "",
+    "Audit rule registry (each finding ships a `rule_id` matching one entry below; `inline_rule` and `charter_anchor` ride along on the finding so the rule is self-teaching at the failure site):",
+    ...AUDIT_RULES.map(
+      (rule) =>
+        `  ${rule.id} [charter:${rule.charter_anchor}, ${rule.severity}] — ${stripBackticks(rule.inline_rule)}`,
     ),
     "",
     "Editable fields (localpulse events edit --set):",

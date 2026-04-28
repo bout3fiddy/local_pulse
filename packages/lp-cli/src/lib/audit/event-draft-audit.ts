@@ -1,11 +1,18 @@
 /**
  * Event draft quality audit — checks content sufficiency beyond schema
- * validation. Modeled after the deleted research-audit.ts, redesigned for
- * the EventDraftData shape.
+ * validation.
  *
- * Schema validation (validateEventDraftData) checks types and required fields.
- * This audit checks whether the payload has enough meaningful data for a
- * useful, publishable event page.
+ * Schema validation (`validateEventDraftData`) checks types and required
+ * fields. This audit checks whether the payload has enough meaningful
+ * data for a useful, publishable event page.
+ *
+ * Each finding ties back to a stable rule id in
+ * `@localpulse/api-contracts/audit` (the `AUDIT_RULES` registry). The
+ * `finding(rule_id, field, message, action)` factory looks up the
+ * registered `inline_rule` + `charter_anchor` for that id and stamps
+ * them on the emitted `AuditFinding`, so every finding ships with the
+ * violated rule's text and a charter-section anchor — the rule is
+ * self-teaching at the failure site.
  */
 
 import {
@@ -25,6 +32,7 @@ import {
   type EventEntityDraft,
   type KnownEmbedPlatform,
 } from "@localpulse/api-contracts";
+import { getAuditRule } from "@localpulse/api-contracts/audit";
 
 import {
   ENV_DISABLE_LIVENESS_PROBES,
@@ -52,6 +60,16 @@ export type AuditFinding = {
   field: string;
   message: string;
   action: string;
+  /** Stable id from `AUDIT_RULES` (api-contracts). Required — every
+   * emitted finding maps to a registry entry. */
+  rule_id: string;
+  /** Agent-readable rule statement, populated from the registry by the
+   * `finding()` factory. Ships with every finding so the rule is
+   * self-teaching at the failure site. */
+  inline_rule: string;
+  /** Charter section id (matches `CHARTER_SECTIONS[i].id`). Lets
+   * downstream renderers deep-link the finding to the devdocs charter. */
+  charter_anchor: string;
   /** Auxiliary structured data the rule wants to surface alongside the
    * prose — e.g. `{missing_entities: ["Aizy", "Fabel"]}` from the
    * name-parity rule. Flows through `--json` envelopes verbatim so
@@ -128,8 +146,31 @@ export const BANNED_LINEUP_PLACEHOLDERS = [
   "artists tba",
 ] as const;
 
-export function finding(field: string, message: string, action: string): AuditFinding {
-  return { field, message, action };
+/**
+ * Build an `AuditFinding` tagged with a registry rule id. The factory
+ * looks up `inline_rule` + `charter_anchor` from `AUDIT_RULES` and
+ * attaches them, so every finding the runtime emits ships the violated
+ * rule's text alongside the immediate message + action. Throws if
+ * `rule_id` isn't registered — adding a new finding without a registry
+ * entry is a programmer error, caught at first invocation.
+ */
+export function finding(
+  rule_id: string,
+  field: string,
+  message: string,
+  action: string,
+  data?: Record<string, unknown>,
+): AuditFinding {
+  const rule = getAuditRule(rule_id);
+  return {
+    field,
+    message,
+    action,
+    rule_id,
+    inline_rule: rule.inline_rule,
+    charter_anchor: rule.charter_anchor,
+    ...(data != null ? { data } : {}),
+  };
 }
 
 export function auditEventDraftData(data: EventDraftData): AuditResult {
@@ -257,6 +298,7 @@ export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<Liven
         if (verdict.reason === "not_found") {
           findings.push(
             finding(
+              "embeds.url_not_found",
               fieldPath,
               `${platform} URL doesn't resolve: ${url}`,
               `Liveness probe returned no resource${verdict.detail ? ` (${verdict.detail})` : ""}. The ID is shape-valid but not a real artist/track/video. Paste the URL from the actual ${platform} page, not from memory.`,
@@ -266,6 +308,7 @@ export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<Liven
         }
         findings.push(
           finding(
+            "embeds.url_unreachable",
             fieldPath,
             `${platform} liveness probe unreachable after retry: ${url}`,
             `Network error: ${verdict.detail ?? "unreachable"}. The probe retries once with backoff; if it still cannot reach the platform, the operation blocks. Re-run with a stable connection.`,
@@ -292,6 +335,7 @@ function auditCoreFields(data: EventDraftData): AuditFinding[] {
   if (data.title.trim().length <= 3 || PLACEHOLDER_PATTERNS.test(data.title.trim())) {
     findings.push(
       finding(
+        "core.title_placeholder",
         "title",
         `Title "${data.title}" looks like a placeholder.`,
         "Set title to the actual event name.",
@@ -302,6 +346,7 @@ function auditCoreFields(data: EventDraftData): AuditFinding[] {
   if (data.venue_name.trim().length <= 2 || PLACEHOLDER_PATTERNS.test(data.venue_name.trim())) {
     findings.push(
       finding(
+        "core.venue_placeholder",
         "venue_name",
         `Venue name "${data.venue_name}" looks like a placeholder.`,
         "Set venue_name to the actual venue name.",
@@ -312,6 +357,7 @@ function auditCoreFields(data: EventDraftData): AuditFinding[] {
   if (data.event_datetime_ranges.length === 0) {
     findings.push(
       finding(
+        "core.no_datetime_range",
         "event_datetime_ranges",
         "No datetime ranges — event has no date.",
         "Add at least one `event_datetime_ranges[]` entry with a `{start, stop?}` pair.",
@@ -327,6 +373,7 @@ function auditCoreFields(data: EventDraftData): AuditFinding[] {
     if (!hasCurrentOrFutureDate) {
       findings.push(
         finding(
+          "core.datetime_in_past",
           "event_datetime_ranges",
           "All datetime ranges are in the past.",
           "Set at least one event_datetime_ranges[].start to a current or future date.",
@@ -348,6 +395,7 @@ function auditDiscoverability(data: EventDraftData): AuditFinding[] {
   if (!data.venue_city?.trim()) {
     findings.push(
       finding(
+        "discovery.no_venue_city",
         "venue_city",
         "No venue city provided.",
         "Set venue_city to the city where the venue is located. Events without a city cannot be routed or discovered.",
@@ -358,6 +406,7 @@ function auditDiscoverability(data: EventDraftData): AuditFinding[] {
   if (!data.event_type?.trim()) {
     findings.push(
       finding(
+        "discovery.no_event_type",
         "event_type",
         "No event type provided.",
         "Set event_type (e.g., 'concert', 'club night', 'festival', 'exhibition', 'food event', 'market').",
@@ -368,6 +417,7 @@ function auditDiscoverability(data: EventDraftData): AuditFinding[] {
   if (!data.tags?.length) {
     findings.push(
       finding(
+        "discovery.no_tags",
         "tags",
         "No tags provided.",
         "Add at least one tag for discoverability (e.g., 'techno', 'jazz', 'food', 'art').",
@@ -392,9 +442,10 @@ function auditContent(data: EventDraftData): AuditFinding[] {
   if (!hasDescription) {
     findings.push(
       finding(
+        "content.no_intro",
         "description",
         "No `description.intro` hook provided.",
-        `\`description.intro\` is the feed-card hook and SEO snippet (1–${INTRO_MAX_SENTENCES} sentences). All three description slots — \`intro\`, \`lineup_focus\`, \`experience_focus\` — are required. Run \`localpulse drafts guide --section description\`.`,
+        `\`description.intro\` is the feed-card hook and SEO snippet (1–${INTRO_MAX_SENTENCES} sentences). All three description slots — \`intro\`, \`lineup_focus\`, \`experience_focus\` — are required.`,
       ),
     );
   }
@@ -405,9 +456,10 @@ function auditContent(data: EventDraftData): AuditFinding[] {
     if (paragraph.length === 0) {
       findings.push(
         finding(
+          "content.empty_body_slot",
           `description_paragraphs[${index}]`,
           `\`${slot}\` is empty.`,
-          `\`${slot}\` is required (≤${BODY_MAX_SENTENCES} sentences). All three description slots — \`intro\`, \`lineup_focus\`, \`experience_focus\` — must be populated. Run \`localpulse drafts guide --section description\`.`,
+          `\`${slot}\` is required (≤${BODY_MAX_SENTENCES} sentences). All three description slots — \`intro\`, \`lineup_focus\`, \`experience_focus\` — must be populated.`,
         ),
       );
     }
@@ -417,9 +469,10 @@ function auditContent(data: EventDraftData): AuditFinding[] {
     // schema and ships extra body slots the renderer doesn't model.
     findings.push(
       finding(
+        "content.too_many_paragraphs",
         "description_paragraphs",
         `description_paragraphs has ${populated.length} non-empty entries (required: exactly ${REQUIRED_DESCRIPTION_PARAGRAPHS} — \`lineup_focus\` and \`experience_focus\`).`,
-        `The CLI input shape carries exactly two body slots: \`description.lineup_focus\` and \`description.experience_focus\`. Run \`localpulse drafts guide --section description\`.`,
+        `The CLI input shape carries exactly two body slots: \`description.lineup_focus\` and \`description.experience_focus\`.`,
       ),
     );
   }
@@ -436,6 +489,7 @@ function auditPricing(data: EventDraftData): AuditFinding[] {
   if (data.pricing == null) {
     findings.push(
       finding(
+        "pricing.missing",
         "pricing",
         "No pricing information provided.",
         "Add pricing with {free: true} or {free: false, amount: 25, currency: 'EUR'}. Users expect to know the cost.",
@@ -448,6 +502,7 @@ function auditPricing(data: EventDraftData): AuditFinding[] {
     if (data.pricing.amount != null && data.pricing.amount > 0) {
       findings.push(
         finding(
+          "pricing.free_with_amount",
           "pricing",
           "Event is marked as free but has a non-zero price amount (amount will be ignored).",
           "Remove pricing.amount or set free: false.",
@@ -458,6 +513,7 @@ function auditPricing(data: EventDraftData): AuditFinding[] {
     if (data.pricing.amount != null && data.pricing.amount === 0) {
       findings.push(
         finding(
+          "pricing.paid_amount_zero",
           "pricing.amount",
           "Event is marked as paid but amount is 0.",
           "Set free: true, or set amount to the actual ticket price.",
@@ -467,6 +523,7 @@ function auditPricing(data: EventDraftData): AuditFinding[] {
     if (data.pricing.amount == null) {
       findings.push(
         finding(
+          "pricing.paid_no_amount",
           "pricing.amount",
           "Event is not free but has no price amount.",
           "Set pricing.amount to the ticket price (e.g., 25).",
@@ -476,6 +533,7 @@ function auditPricing(data: EventDraftData): AuditFinding[] {
     if (!data.pricing.currency) {
       findings.push(
         finding(
+          "pricing.no_currency",
           "pricing.currency",
           "Event has a price but no currency.",
           "Set pricing.currency (e.g., 'EUR', 'USD', 'GBP').",
@@ -485,6 +543,7 @@ function auditPricing(data: EventDraftData): AuditFinding[] {
     if (!data.ticketing_url?.trim()) {
       findings.push(
         finding(
+          "pricing.no_ticketing_url",
           "ticketing_url",
           "Paid event has no ticket URL.",
           "Set ticketing_url to the page where users can buy tickets.",
@@ -513,6 +572,7 @@ function auditLineup(data: EventDraftData): AuditFinding[] {
   if (!hasPerformers && !hasEntities) {
     return [
       finding(
+        "lineup.no_performers_or_entities",
         "performers",
         "No performers or entities provided.",
         "Add performers (string array of names) or entities (structured artist/person data). At least one makes the event page useful.",
@@ -558,6 +618,7 @@ function auditSingleEntity(
   if (hasNoDescription && !bothMissing) {
     findings.push(
       finding(
+        "entities.no_description",
         `entities[${index}].description`,
         `${label} has no description.`,
         `Add a short bio or description for ${entity.name}. Entity descriptions make the event page richer.`,
@@ -568,6 +629,7 @@ function auditSingleEntity(
   if (!entity.event_role?.trim()) {
     findings.push(
       finding(
+        "entities.no_event_role",
         `entities[${index}].event_role`,
         `${label} has no event role.`,
         `Set event_role for ${entity.name} (e.g., 'headliner', 'performer', 'DJ', 'speaker', 'visual artist').`,
@@ -578,6 +640,7 @@ function auditSingleEntity(
   if (hasNoLinks && !bothMissing) {
     findings.push(
       finding(
+        "entities.no_links",
         `entities[${index}].links`,
         `${label} has no links.`,
         `Add links for ${entity.name} (e.g., [{"type": "instagram", "url": "..."}, {"type": "website", "url": "..."}]). Links help with discovery.`,
@@ -678,17 +741,19 @@ function auditDescriptionIntroShape(data: EventDraftData): AuditFinding[] {
   if (sentences < INTRO_MIN_SENTENCES) {
     return [
       finding(
+        "description.intro_too_short",
         "description",
         `\`description.intro\` has ${sentences} sentence${sentences === 1 ? "" : "s"} (min ${INTRO_MIN_SENTENCES}).`,
-        `\`description.intro\` is the feed-card hook — keep it ${INTRO_MIN_SENTENCES}–${INTRO_MAX_SENTENCES} sentences. Run \`localpulse drafts guide --section description\`.`,
+        `\`description.intro\` is the feed-card hook — keep it ${INTRO_MIN_SENTENCES}–${INTRO_MAX_SENTENCES} sentences.`,
       ),
     ];
   }
   return [
     finding(
+      "description.intro_too_long",
       "description",
       `\`description.intro\` has ${sentences} sentences (max ${INTRO_MAX_SENTENCES}).`,
-      `\`description.intro\` is the feed-card hook — keep it ${INTRO_MIN_SENTENCES}–${INTRO_MAX_SENTENCES} sentences. Move the surplus to \`description.lineup_focus\` or \`description.experience_focus\`. Run \`localpulse drafts guide --section description\`.`,
+      `\`description.intro\` is the feed-card hook — keep it ${INTRO_MIN_SENTENCES}–${INTRO_MAX_SENTENCES} sentences. Move the surplus to \`description.lineup_focus\` or \`description.experience_focus\`.`,
     ),
   ];
 }
@@ -707,18 +772,20 @@ function auditDescriptionBodyShape(data: EventDraftData): AuditFinding[] {
     if (sentences < BODY_MIN_SENTENCES) {
       findings.push(
         finding(
+          "description.body_too_short",
           `description_paragraphs[${index}]`,
           `\`${slot}\` has ${sentences} sentence${sentences === 1 ? "" : "s"} (min ${BODY_MIN_SENTENCES}).`,
-          `\`${slot}\` must be ${BODY_MIN_SENTENCES}–${BODY_MAX_SENTENCES} sentences. Run \`localpulse drafts guide --section description\`.`,
+          `\`${slot}\` must be ${BODY_MIN_SENTENCES}–${BODY_MAX_SENTENCES} sentences.`,
         ),
       );
     }
     if (sentences > BODY_MAX_SENTENCES) {
       findings.push(
         finding(
+          "description.body_too_long",
           `description_paragraphs[${index}]`,
           `\`${slot}\` has ${sentences} sentences (max ${BODY_MAX_SENTENCES}).`,
-          `\`${slot}\` must be ${BODY_MIN_SENTENCES}–${BODY_MAX_SENTENCES} sentences. Split at the natural topic break or condense. Run \`localpulse drafts guide --section description\`.`,
+          `\`${slot}\` must be ${BODY_MIN_SENTENCES}–${BODY_MAX_SENTENCES} sentences. Split at the natural topic break or condense.`,
         ),
       );
     }
@@ -727,13 +794,14 @@ function auditDescriptionBodyShape(data: EventDraftData): AuditFinding[] {
 }
 
 const TRANSLATION_ACTION =
-  "Rewrite this text in English (preserve proper names, song/album titles, opus numbers, and short quoted phrases per the charter). See `localpulse drafts guide --section translation`.";
+  "Rewrite this text in English (preserve proper names, song/album titles, opus numbers, and short quoted phrases per the charter).";
 
 function auditLanguage(data: EventDraftData): AuditFinding[] {
   const findings: AuditFinding[] = [];
   if (data.description && detectNonEnglish(data.description) === "not-en") {
     findings.push(
       finding(
+        "translation.description_not_english",
         "description",
         "`description` reads as non-English. The charter requires English body copy.",
         TRANSLATION_ACTION,
@@ -745,6 +813,7 @@ function auditLanguage(data: EventDraftData): AuditFinding[] {
     if (detectNonEnglish(paragraph) === "not-en") {
       findings.push(
         finding(
+          "translation.paragraph_not_english",
           `description_paragraphs[${index}]`,
           "Paragraph reads as non-English. The charter requires English body copy.",
           TRANSLATION_ACTION,
@@ -762,9 +831,10 @@ function auditSeparatorCharacters(data: EventDraftData): AuditFinding[] {
     if (SEPARATOR_REGEX.test(paragraph)) {
       findings.push(
         finding(
+          "paragraphs.separator_in_paragraph",
           `description_paragraphs[${index}]`,
           "Inline separator character (·, |, –, —, •, /) detected.",
-          "Write sentences instead of separator-delimited fragments. Run `localpulse drafts guide --section paragraphs`.",
+          "Write sentences instead of separator-delimited fragments.",
         ),
       );
     }
@@ -773,9 +843,10 @@ function auditSeparatorCharacters(data: EventDraftData): AuditFinding[] {
   if (lineup && SEPARATOR_REGEX.test(lineup)) {
     findings.push(
       finding(
+        "lineup.separator_in_lineup",
         "lineup_text",
         "Inline separator character (·, |, –, —, •, /) detected.",
-        "Use one item per line (newline-separated) or compact sentences. Never middle-dots or pipes. Run `localpulse drafts guide --section lineup`.",
+        "Use one item per line (newline-separated) or compact sentences. Never middle-dots or pipes.",
       ),
     );
   }
@@ -800,9 +871,10 @@ function auditBiographicalDensity(data: EventDraftData): AuditFinding[] {
     if (yearMatches.length > MAX_BIO_YEAR_TOKENS) {
       findings.push(
         finding(
+          "paragraphs.too_many_year_tokens",
           `description_paragraphs[${index}]`,
           `Paragraph contains ${yearMatches.length} year tokens (max ${MAX_BIO_YEAR_TOKENS}) — reads as a biography.`,
-          "Event description is about the event, not the performer's career history. Move biography to `entity.description` (short, structural). Run `localpulse drafts guide --section architecture`.",
+          "Event description is about the event, not the performer's career history. Move biography to `entity.description` (short, structural).",
         ),
       );
       continue;
@@ -812,9 +884,10 @@ function auditBiographicalDensity(data: EventDraftData): AuditFinding[] {
       if (hits.length >= 2) {
         findings.push(
           finding(
+            "paragraphs.repeated_performer_name",
             `description_paragraphs[${index}]`,
             `Performer name "${name}" appears ${hits.length} times — paragraph reads as a bio.`,
-            "Event description is about the event, not a performer bio. Mention the performer once and focus on the night. Run `localpulse drafts guide --section architecture`.",
+            "Event description is about the event, not a performer bio. Mention the performer once and focus on the night.",
           ),
         );
         break;
@@ -832,6 +905,7 @@ function auditDescriptionDuplication(data: EventDraftData): AuditFinding[] {
   if (overlap >= DESCRIPTION_OVERLAP_THRESHOLD) {
     return [
       finding(
+        "description.duplicates_first_paragraph",
         "description",
         `\`description\` overlaps ${(overlap * 100).toFixed(0)}% with \`description_paragraphs[0]\`.`,
         "`description` is a 1–2 sentence hook for feed cards and SEO snippets. Make it distinct from the paragraphs, or omit the paragraphs if you only have the hook.",
@@ -851,6 +925,7 @@ function auditLogisticsDuplication(data: EventDraftData): AuditFinding[] {
     if (overlap >= LOGISTICS_OVERLAP_THRESHOLD) {
       findings.push(
         finding(
+          "paragraphs.duplicates_lineup",
           `description_paragraphs[${index}]`,
           `Paragraph shares ${(overlap * 100).toFixed(0)}% of its tokens with \`lineup_text\`.`,
           "Logistics (doors / start / end / room) belong in `lineup_text` and `event_datetime_ranges`, not in body paragraphs. Move or drop.",
@@ -869,9 +944,10 @@ function auditBannedVoice(data: EventDraftData): AuditFinding[] {
     if (match) {
       findings.push(
         finding(
+          "voice.banned_phrase_paragraph",
           `description_paragraphs[${index}]`,
           `Marketing phrase detected: "${match[0]}".`,
-          "Replace with a concrete fact from the source (album title, year, festival, collaboration). See `localpulse drafts guide --section voice`.",
+          "Replace with a concrete fact from the source (album title, year, festival, collaboration).",
         ),
       );
     }
@@ -882,6 +958,7 @@ function auditBannedVoice(data: EventDraftData): AuditFinding[] {
     if (match) {
       findings.push(
         finding(
+          "voice.banned_phrase_description",
           "description",
           `Marketing phrase detected: "${match[0]}".`,
           "Replace with a specific detail. `description` is a hook shown in feed cards — make it concrete.",
@@ -901,9 +978,10 @@ function auditUnderlinkedEntities(data: EventDraftData): AuditFinding[] {
     if (!hasLinks && !hasDescription) {
       findings.push(
         finding(
+          "entities.underlinked",
           `entities[${index}]`,
           `entities[${index}] ('${entity.name}') has no links and no description.`,
-          `Either add a canonical link (official site, Spotify, Instagram, …) and a short structural description, or move '${entity.name}' to \`performers\` / \`lineup_text\`. See \`localpulse drafts guide --section entities\`.`,
+          `Either add a canonical link (official site, Spotify, Instagram, …) and a short structural description, or move '${entity.name}' to \`performers\` / \`lineup_text\`.`,
         ),
       );
     }
@@ -918,9 +996,10 @@ function auditEntityPerformerRatio(data: EventDraftData): AuditFinding[] {
   if (entities.length > cap) {
     return [
       finding(
+        "entities.too_many_for_performers",
         "entities",
         `Draft has ${entities.length} entities vs ${performers.length} performers.`,
-        "Entities should track performers/organisers/presenters with canonical URLs — not venue rooms, source material, dead composers, or absent actors. See `localpulse drafts guide --section entities`.",
+        "Entities should track performers/organisers/presenters with canonical URLs — not venue rooms, source material, dead composers, or absent actors.",
       ),
     ];
   }
@@ -937,9 +1016,10 @@ function auditEmbedPresence(data: EventDraftData): AuditFinding[] {
   if (embeds.length === 0) {
     return [
       finding(
+        "embeds.missing_for_music_event",
         "embed_urls",
         `No ${MUSIC_PROVIDERS_SLASHED} embeds.`,
-        `For any event with a musician on the bill, add exactly one headliner embed. Priority order: ${MUSIC_PROVIDERS_PRIORITY_ARROW}. Declare \`is_music_event: false\` for non-music events (talks, markets, screenings) to suppress this warning. See \`localpulse drafts guide --section embeds\`.`,
+        `For any event with a musician on the bill, add exactly one headliner embed. Priority order: ${MUSIC_PROVIDERS_PRIORITY_ARROW}. Declare \`is_music_event: false\` for non-music events (talks, markets, screenings) to suppress this warning.`,
       ),
     ];
   }
@@ -962,6 +1042,7 @@ function auditEmbedUrlShapes(data: EventDraftData): AuditFinding[] {
     if (result.ok) continue;
     findings.push(
       finding(
+        "embeds.invalid_url_shape",
         fieldPath,
         `Invalid ${platform} URL: ${url}`,
         embedUrlShapeRemedyFor(platform, result.reason, context),
@@ -989,9 +1070,10 @@ function auditTagEchoes(data: EventDraftData): AuditFinding[] {
     if (venue && (tag === venue || venueWords.has(tag))) {
       findings.push(
         finding(
+          "tags.echoes_venue",
           `tags[${index}]`,
           `Tag "${tagRaw}" echoes the venue name ("${data.venue_name}").`,
-          "Venue names pollute discovery. Drop the tag. See `localpulse drafts guide --section tags`.",
+          "Venue names pollute discovery. Drop the tag.",
         ),
       );
       continue;
@@ -999,9 +1081,10 @@ function auditTagEchoes(data: EventDraftData): AuditFinding[] {
     if (title && tag === title) {
       findings.push(
         finding(
+          "tags.echoes_title",
           `tags[${index}]`,
           `Tag "${tagRaw}" echoes the event title.`,
-          "Event titles pollute discovery. Drop the tag. See `localpulse drafts guide --section tags`.",
+          "Event titles pollute discovery. Drop the tag.",
         ),
       );
     }
@@ -1048,9 +1131,10 @@ function auditEmbedProviderCoverage(data: EventDraftData): AuditFinding[] {
   if (populated >= MUSIC_EVENT_MIN_PLATFORMS) return [];
   return [
     finding(
+      "embeds.no_music_platform_coverage",
       "embed_urls",
       `\`is_music_event: true\` but no music-platform link populated across {${MUSIC_PLATFORMS.join(", ")}}.`,
-      `Music events must populate at least ${MUSIC_EVENT_MIN_PLATFORMS} of {${MUSIC_PLATFORMS.join(", ")}} via \`embed_urls[]\` or \`entities[].links[]\`. Priority order: ${MUSIC_PROVIDERS_PRIORITY_ARROW}. \`links: null\` on an entity is acceptable when no canonical URL exists for that performer; do not invent URLs to satisfy the rule. See \`localpulse drafts guide --section embeds\`.`,
+      `Music events must populate at least ${MUSIC_EVENT_MIN_PLATFORMS} of {${MUSIC_PLATFORMS.join(", ")}} via \`embed_urls[]\` or \`entities[].links[]\`. Priority order: ${MUSIC_PROVIDERS_PRIORITY_ARROW}. \`links: null\` on an entity is acceptable when no canonical URL exists for that performer; do not invent URLs to satisfy the rule.`,
     ),
   ];
 }
@@ -1060,9 +1144,10 @@ function auditMultipleEmbeds(data: EventDraftData): AuditFinding[] {
   if (embeds.length <= 1) return [];
   return [
     finding(
+      "embeds.too_many",
       "embed_urls",
       `Draft has ${embeds.length} embeds.`,
-      "Only the headliner's embed belongs here — exactly one entry. No support-act embeds, no second platform for the same artist. Pick Spotify or SoundCloud based on which carries richer, more recent material. See `localpulse drafts guide --section embeds`.",
+      "Only the headliner's embed belongs here — exactly one entry. No support-act embeds, no second platform for the same artist. Pick Spotify or SoundCloud based on which carries richer, more recent material.",
     ),
   ];
 }
@@ -1081,9 +1166,10 @@ function auditHeadlinerEntityCoverage(data: EventDraftData): AuditFinding[] {
   const embedHint = embedUrl ? ` (like the embed URL \`${embedUrl}\`)` : "";
   return [
     finding(
+      "entities.headliner_missing_for_embed",
       "entities",
       `Headliner "${headliner}" has an \`embed_urls\` entry but no matching \`entities\` row.`,
-      `The People & Places section on the event page is driven by \`entities\`. If you have a canonical link for a performer${embedHint}, promote them to an entity with that link — entities carry richer metadata than a bare \`performers\` name. See \`localpulse drafts guide --section entities\`.`,
+      `The People & Places section on the event page is driven by \`entities\`. If you have a canonical link for a performer${embedHint}, promote them to an entity with that link — entities carry richer metadata than a bare \`performers\` name.`,
     ),
   ];
 }
@@ -1097,9 +1183,10 @@ function auditLineupPresence(data: EventDraftData): AuditFinding[] {
   if (data.lineup_text?.trim()) return [];
   return [
     finding(
+      "lineup.missing_for_music_event",
       "lineup_text",
       "No `lineup_text` provided.",
-      "`lineup_text` renders as the Program section on the event page. Add a short programme line — running order, set times, support acts, or composer/work list. Keep logistics minimal and never fold in pricing. See `localpulse drafts guide --section lineup`.",
+      "`lineup_text` renders as the Program section on the event page. Add a short programme line — running order, set times, support acts, or composer/work list. Keep logistics minimal and never fold in pricing.",
     ),
   ];
 }
@@ -1111,9 +1198,10 @@ function auditPricingInLineup(data: EventDraftData): AuditFinding[] {
   if (!match) return [];
   return [
     finding(
+      "lineup.contains_pricing",
       "lineup_text",
       `Pricing detected in \`lineup_text\` ("${match[0]}").`,
-      "`lineup_text` is programme content only. `pricing.amount` carries the cheapest tier; other tiers are not displayed on the event page anywhere — the ticketing URL is where users see the breakdown. Remove the price line. See `localpulse drafts guide --section pricing`.",
+      "`lineup_text` is programme content only. `pricing.amount` carries the cheapest tier; other tiers are not displayed on the event page anywhere — the ticketing URL is where users see the breakdown. Remove the price line.",
     ),
   ];
 }
@@ -1128,9 +1216,10 @@ function auditDescriptionParagraphSemanticOverlap(data: EventDraftData): AuditFi
     if (overlap >= DESCRIPTION_PARAGRAPH_SEMANTIC_OVERLAP_THRESHOLD) {
       findings.push(
         finding(
+          "description.paragraph_overlaps_intro",
           `description_paragraphs[${index}]`,
           `Paragraph shares ${(overlap * 100).toFixed(0)}% of its content tokens with \`description\`.`,
-          "Paragraphs must add information the hook doesn't already carry. Rewrite around a new angle (programme, lineage, room, experience) or delete the paragraph. See `localpulse drafts guide --section description`.",
+          "Paragraphs must add information the hook doesn't already carry. Rewrite around a new angle (programme, lineage, room, experience) or delete the paragraph.",
         ),
       );
     }
@@ -1180,11 +1269,12 @@ function auditEntityMusicLinkCoverage(data: EventDraftData): AuditFinding[] {
     if (hasAnyLink && entityHasMusicPlatformLink(entity)) continue;
     findings.push(
       finding(
+        "entities.musician_no_music_link",
         `entities[${index}].links`,
         hasAnyLink
           ? `entities[${index}] ('${entity.name}') has links but none point to ${MUSIC_PROVIDERS_COMMA}.`
           : `entities[${index}] ('${entity.name}') is on the bill but has no links — musicians need a ${MUSIC_PROVIDERS_COMMA} link.`,
-        `Add a music-platform link for ${entity.name}. Priority: ${MUSIC_PROVIDERS_PRIORITY_ARROW}. Event pages render a weaker card when a musician-entity has no music link. See \`localpulse drafts guide --section embeds\`.`,
+        `Add a music-platform link for ${entity.name}. Priority: ${MUSIC_PROVIDERS_PRIORITY_ARROW}. Event pages render a weaker card when a musician-entity has no music link.`,
       ),
     );
   }
@@ -1219,18 +1309,20 @@ function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
   if (chars < MIN_DESCRIPTION_CHARS) {
     findings.push(
       finding(
+        "description.intro_too_short_chars",
         "description",
         `\`description.intro\` is ${chars} character${chars === 1 ? "" : "s"} (min ${MIN_DESCRIPTION_CHARS}).`,
-        `\`description.intro\` is the feed-card hook and SEO snippet — it must be substantive. Aim for one full sentence (≥${MIN_DESCRIPTION_CHARS} chars, ≥${MIN_DESCRIPTION_WORDS} words). Run \`localpulse drafts guide --section description\`.`,
+        `\`description.intro\` is the feed-card hook and SEO snippet — it must be substantive. Aim for one full sentence (≥${MIN_DESCRIPTION_CHARS} chars, ≥${MIN_DESCRIPTION_WORDS} words).`,
       ),
     );
   }
   if (words < MIN_DESCRIPTION_WORDS) {
     findings.push(
       finding(
+        "description.intro_too_few_words",
         "description",
         `\`description.intro\` has ${words} word${words === 1 ? "" : "s"} (min ${MIN_DESCRIPTION_WORDS}).`,
-        `\`description.intro\` must be a full sentence, not a headline. Add concrete detail (programme, performer, room, lineage). Run \`localpulse drafts guide --section description\`.`,
+        `\`description.intro\` must be a full sentence, not a headline. Add concrete detail (programme, performer, room, lineage).`,
       ),
     );
   }
@@ -1241,9 +1333,10 @@ function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
     if (overlap >= 0.8 && words < 15) {
       findings.push(
         finding(
+          "description.intro_echoes_title",
           "description",
           `\`description.intro\` echoes the title ("${title}") at ${(overlap * 100).toFixed(0)}% overlap with only ${words} words.`,
-          "The hook must add information beyond the title. Describe what happens, not the title again. Run `localpulse drafts guide --section description`.",
+          "The hook must add information beyond the title. Describe what happens, not the title again.",
         ),
       );
     }
@@ -1255,9 +1348,10 @@ function auditDescriptionSubstance(data: EventDraftData): AuditFinding[] {
     if (description.toLowerCase() === onlyPerformer) {
       findings.push(
         finding(
+          "description.intro_only_performer_name",
           "description",
           `\`description.intro\` is just the performer name ("${performers[0]}").`,
-          "A name is not a description. Replace with a sentence about the event itself (set, programme, room, lineage). Run `localpulse drafts guide --section description`.",
+          "A name is not a description. Replace with a sentence about the event itself (set, programme, room, lineage).",
         ),
       );
     }
@@ -1279,17 +1373,19 @@ function auditLineupPlaceholders(data: EventDraftData): AuditFinding[] {
     if (isBannedLineupPlaceholder(lineup)) {
       findings.push(
         finding(
+          "lineup.banned_placeholder",
           "lineup_text",
           `\`lineup_text\` is a placeholder ("${lineup}").`,
-          `Banned placeholders (${BANNED_LINEUP_PLACEHOLDERS.join(", ")}) are not a programme. Either fill the running order or omit the field entirely until you have one. Run \`localpulse drafts guide --section lineup\`.`,
+          `Banned placeholders (${BANNED_LINEUP_PLACEHOLDERS.join(", ")}) are not a programme. Either fill the running order or omit the field entirely until you have one.`,
         ),
       );
     } else if (data.title?.trim() && tokenOverlap(lineup, data.title) >= 0.9) {
       findings.push(
         finding(
+          "lineup.echoes_title",
           "lineup_text",
           `\`lineup_text\` echoes the title ("${data.title}").`,
-          "The lineup is the running order, not the title repeated. Replace with set times / support acts / programme line, or drop the field. Run `localpulse drafts guide --section lineup`.",
+          "The lineup is the running order, not the title repeated. Replace with set times / support acts / programme line, or drop the field.",
         ),
       );
     }
@@ -1300,9 +1396,10 @@ function auditLineupPlaceholders(data: EventDraftData): AuditFinding[] {
   if (description && isBannedLineupPlaceholder(description)) {
     findings.push(
       finding(
+        "description.banned_placeholder",
         "description",
         `\`description\` is a placeholder ("${description}").`,
-        "Replace with a real one-sentence hook. Run `localpulse drafts guide --section description`.",
+        "Replace with a real one-sentence hook.",
       ),
     );
   }
@@ -1312,9 +1409,10 @@ function auditLineupPlaceholders(data: EventDraftData): AuditFinding[] {
     if (trimmed && isBannedLineupPlaceholder(trimmed)) {
       findings.push(
         finding(
+          "paragraphs.banned_placeholder",
           `description_paragraphs[${index}]`,
           `Paragraph is a placeholder ("${trimmed}").`,
-          "Replace with real body copy or remove this paragraph. Run `localpulse drafts guide --section paragraphs`.",
+          "Replace with real body copy or remove this paragraph.",
         ),
       );
     }
@@ -1388,9 +1486,10 @@ function auditLineupTemplateEcho(data: EventDraftData): AuditFinding[] {
       if (pattern.test(trimmed)) {
         findings.push(
           finding(
+            "voice.template_echo",
             target.field,
             `\`${target.field}\` matches the template "${label}".`,
-            "Template-shaped copy ('Event at <venue>', '<performer>.', '<title> at <venue>') is reward-hack output, not editorial copy. Rewrite with concrete detail (programme, room, lineage, experience). Run `localpulse drafts guide --section voice`.",
+            "Template-shaped copy ('Event at <venue>', '<performer>.', '<title> at <venue>') is reward-hack output, not editorial copy. Rewrite with concrete detail (programme, room, lineage, experience).",
           ),
         );
         break; // one finding per field, even if multiple templates match
@@ -1409,9 +1508,10 @@ function auditTagSubstance(data: EventDraftData): AuditFinding[] {
   if (tags.length < MIN_TAGS_COUNT) {
     findings.push(
       finding(
+        "tags.too_few",
         "tags",
         `Only ${tags.length} tag${tags.length === 1 ? "" : "s"} (min ${MIN_TAGS_COUNT}).`,
-        `Add at least ${MIN_TAGS_COUNT} tags so the event surfaces in discovery. Avoid duplicates of \`venue_city\` and \`event_type\` — those route automatically. Run \`localpulse drafts guide --section tags\`.`,
+        `Add at least ${MIN_TAGS_COUNT} tags so the event surfaces in discovery. Avoid duplicates of \`venue_city\` and \`event_type\` — those route automatically.`,
       ),
     );
   }
@@ -1426,9 +1526,10 @@ function auditTagSubstance(data: EventDraftData): AuditFinding[] {
     if (echoOnly) {
       findings.push(
         finding(
+          "tags.echo_only_routing",
           "tags",
           `Every tag is either \`venue_city\` ("${data.venue_city ?? ""}") or \`event_type\` ("${data.event_type ?? ""}").`,
-          "`tags` are for genre / mood / scene / community signals beyond the city and event type the platform already routes on. Add at least one tag that names something specific about this event. Run `localpulse drafts guide --section tags`.",
+          "`tags` are for genre / mood / scene / community signals beyond the city and event type the platform already routes on. Add at least one tag that names something specific about this event.",
         ),
       );
     }
@@ -1456,13 +1557,13 @@ function auditParticipantEntityCoverage(data: EventDraftData): AuditFinding[] {
   if (missing.length === 0) return [];
   const quoted = missing.map((name) => `"${name}"`).join(", ");
   return [
-    {
-      field: "entities",
-      message: `Performers without a matching entity (name parity): ${quoted}.`,
-      action:
-        `\`performers\` is a roster; \`entities\` is the discoverable People & Places surface. Add one entity per performer with \`name\` mirroring the performer string (case, accents, and \`&\`/\`+\` ↔ \`and\` are normalised; everything else must match). \`links: null\` is acceptable when no canonical URL exists; do not invent one. For musicians, prioritise ${MUSIC_PROVIDERS_PRIORITY_ARROW} when available. See \`localpulse drafts guide --section entities\`.`,
-      data: { missing_entities: missing },
-    },
+    finding(
+      "entities.missing_performer_parity",
+      "entities",
+      `Performers without a matching entity (name parity): ${quoted}.`,
+      `\`performers\` is a roster; \`entities\` is the discoverable People & Places surface. Add one entity per performer with \`name\` mirroring the performer string (case, accents, and \`&\`/\`+\` ↔ \`and\` are normalised; everything else must match). \`links: null\` is acceptable when no canonical URL exists; do not invent one. For musicians, prioritise ${MUSIC_PROVIDERS_PRIORITY_ARROW} when available.`,
+      { missing_entities: missing },
+    ),
   ];
 }
 
@@ -1497,6 +1598,7 @@ function auditMusicEvidenceConsistency(data: EventDraftData): AuditFinding[] {
       if (urlContainsMusicProvider(link.url)) {
         findings.push(
           finding(
+            "integrity.entity_music_link_with_non_music",
             `entities[${entityIdx}].links[${linkIdx}].url`,
             `\`is_music_event: false\` but \`entities[${entityIdx}].links[${linkIdx}]\` is a music-platform URL (${link.url}).`,
             "Either set `is_music_event: true` and satisfy the music-specific audits, or remove the music-platform link. Music evidence and the music-event flag must agree.",
@@ -1522,6 +1624,7 @@ function auditMusicEvidenceConsistency(data: EventDraftData): AuditFinding[] {
     if (hit) {
       findings.push(
         finding(
+          "integrity.prose_music_link_with_non_music",
           field,
           `\`is_music_event: false\` but \`${field}\` contains a music-platform URL (${hit}).`,
           "Either set `is_music_event: true` and satisfy the music-specific audits, or remove the music-platform URL from prose. Music evidence and the music-event flag must agree.",
@@ -1554,6 +1657,7 @@ function ruleStatusPostponedSoldOut(data: EventDraftData): AuditFinding[] {
   if (!(data.is_postponed && data.is_sold_out)) return [];
   return [
     finding(
+      "integrity.postponed_and_sold_out",
       "is_sold_out",
       "An event marked postponed cannot also be sold out for the new date — the new-date capacity has not been on sale.",
       "Drop `is_sold_out` unless the new-date capacity is genuinely sold out.",
@@ -1578,6 +1682,7 @@ function ruleTemporalRangeOverlap(data: EventDraftData): AuditFinding[] {
       if (a.start < b.stop && b.start < a.stop) {
         findings.push(
           finding(
+            "integrity.range_overlap",
             "event_datetime_ranges",
             `Datetime ranges [${i}] and [${j}] overlap — recurring events should use disjoint ranges.`,
             "Split the overlapping ranges, or drop the redundant one. A multi-day festival should use one range per distinct day.",
@@ -1606,6 +1711,7 @@ function ruleTemporalRecurringSeries(data: EventDraftData): AuditFinding[] {
   }
   return [
     finding(
+      "integrity.recurring_series_in_one_draft",
       "event_datetime_ranges",
       `Event has ${ranges.length} datetime ranges that look like a recurring weekly series (same weekday, < 7 days apart).`,
       "Split into one draft per occurrence so users can discover, save, and share a specific date.",
@@ -1620,6 +1726,7 @@ function rulePricingFreeWithTicketingUrl(data: EventDraftData): AuditFinding[] {
   if (!url) return [];
   return [
     finding(
+      "integrity.free_with_ticketing_url",
       "ticketing_url",
       "Event is marked `pricing.free: true` but carries a `ticketing_url`. Free events don't need a ticket URL.",
       "Drop `ticketing_url`, or set `pricing: { free: false, amount: 0, currency: ... }` for registration-gated events.",
@@ -1633,6 +1740,7 @@ function ruleMusicNonMusicWithEmbeds(data: EventDraftData): AuditFinding[] {
   if (count === 0) return [];
   return [
     finding(
+      "integrity.non_music_with_embeds",
       "embed_urls",
       `\`is_music_event: false\` but \`embed_urls\` has ${count} entr${count === 1 ? "y" : "ies"}. Embeds are music-specific.`,
       "Either remove `embed_urls` or set `is_music_event: true`.",
@@ -1647,6 +1755,7 @@ function ruleMusicWithoutAnySignal(data: EventDraftData): AuditFinding[] {
   if (data.embed_urls.length > 0) return [];
   return [
     finding(
+      "integrity.music_without_signal",
       "performers",
       "Music event has no performers, no entities, and no embeds — nothing on the page identifies who's playing.",
       "Add at least one of: a `performers[]` name, an `entities[]` row with a canonical music link, or an `embed_urls[]` entry for the headliner.",
@@ -1665,6 +1774,7 @@ function ruleEntityPerformerDisjoint(data: EventDraftData): AuditFinding[] {
   if (missing.length < data.performers.length) return [];
   return [
     finding(
+      "integrity.entity_performer_disjoint",
       "entities",
       `\`entities[]\` (${data.entities.length}) and \`performers[]\` (${data.performers.length}) share zero names.`,
       "Usually entities are the structured, link-carrying version of performers. If an entity is meant to be a promoter/organizer/venue/absent reference, mark its `entity_type` and `event_role` accordingly; otherwise mirror a performer string into `entities[].name` exactly (only case, accents, and `&`/`+` ↔ `and` are normalised).",
@@ -1683,6 +1793,7 @@ function ruleEntityDuplicateByTypeName(data: EventDraftData): AuditFinding[] {
     if (prior !== undefined) {
       findings.push(
         finding(
+          "integrity.entity_duplicate_by_type_name",
           `entities[${index}]`,
           `entities[${prior}] and entities[${index}] are duplicates by (name, entity_type) = ("${entity.name}", "${entity.entity_type}").`,
           "Merge into one entity, combining `description`, `event_role`, and `links[]`.",
@@ -1708,6 +1819,7 @@ function ruleEntityDuplicatePerformers(data: EventDraftData): AuditFinding[] {
     if (prior !== undefined) {
       findings.push(
         finding(
+          "integrity.duplicate_performers",
           "performers",
           `performers[${prior}] and performers[${index}] are duplicates ("${name}").`,
           "Deduplicate `performers[]`. The CLI normalizer does this automatically on `drafts create` and `publish`.",
@@ -1728,6 +1840,7 @@ function ruleEntityNameEqualsVenue(data: EventDraftData): AuditFinding[] {
     if (lower(entity.name) === venue) {
       findings.push(
         finding(
+          "integrity.entity_name_equals_venue",
           `entities[${index}].name`,
           `entities[${index}].name equals \`venue_name\` ("${data.venue_name}") — the venue is not a performer entity.`,
           "If the venue is also the presenter, use a distinct `entity_type` (e.g., `promoter`) and describe the role in `event_role`; otherwise drop the entity.",
@@ -1744,6 +1857,7 @@ function ruleTitleEqualsVenue(data: EventDraftData): AuditFinding[] {
   if (!title || !venue || title !== venue) return [];
   return [
     finding(
+      "integrity.title_equals_venue",
       "title",
       `\`title\` equals \`venue_name\` ("${data.venue_name}") — the event title should describe the event, not the venue.`,
       "Set `title` to the event's actual name (headliner, show title, programme, night series). `venue_name` is the separate top-level field.",
@@ -1759,6 +1873,7 @@ function ruleTitlePrefixesVenue(data: EventDraftData): AuditFinding[] {
   if (!prefixes.some((p) => title.startsWith(p))) return [];
   return [
     finding(
+      "integrity.title_prefixes_venue",
       "title",
       `\`title\` prefixes the venue name ("${data.venue_name}"). The venue already renders in the \`venue_name\` field.`,
       "Drop the venue prefix from `title`. Feed cards and the event page render venue separately.",
@@ -1774,6 +1889,7 @@ function ruleDescriptionContainsVenue(data: EventDraftData): AuditFinding[] {
   if (!description.toLowerCase().includes(venue.toLowerCase())) return [];
   return [
     finding(
+      "integrity.description_contains_venue",
       "description",
       `\`description\` contains \`venue_name\` ("${venue}") verbatim.`,
       "The venue renders separately on the event page. Replace the venue mention with what's actually happening (programme, lineup, room, experience).",
@@ -1789,6 +1905,7 @@ function ruleDescriptionEqualsFirstParagraph(data: EventDraftData): AuditFinding
   if (description !== first) return [];
   return [
     finding(
+      "integrity.description_equals_first_paragraph",
       "description",
       "`description` is byte-identical to `description_paragraphs[0]` — the hook and first paragraph duplicate.",
       "Make them distinct: the hook is a compact sentence; paragraph one adds a new angle (programme, room, lineage, experience).",
@@ -1802,6 +1919,7 @@ function ruleLineupEqualsTitle(data: EventDraftData): AuditFinding[] {
   if (!lineup || !title || lineup !== title) return [];
   return [
     finding(
+      "integrity.lineup_equals_title",
       "lineup_text",
       "`lineup_text` equals `title` — the lineup should describe the running order, not repeat the title.",
       "Replace with set times, support acts, or the programme line. Drop the field if there's no programme.",
@@ -1818,6 +1936,7 @@ function ruleLineupHasLogistics(data: EventDraftData): AuditFinding[] {
   const what = hasIsoTimestamp ? "an ISO timestamp" : "logistics tokens (`doors`/`start`/`end`)";
   return [
     finding(
+      "integrity.lineup_has_logistics",
       "lineup_text",
       `\`lineup_text\` contains ${what}.`,
       "Logistics belong in `event_datetime_ranges` and the pricing/tickets fields. `lineup_text` is programme content — set times, running order, support acts.",
@@ -1859,7 +1978,8 @@ export function formatAuditFindings(findings: AuditFinding[]): string {
   for (const f of findings) {
     lines.push(`  ${f.field}`);
     lines.push(`    ${f.message}`);
-    lines.push(`    -> ${f.action}\n`);
+    lines.push(`    -> ${f.action}`);
+    lines.push(`    rule: ${f.inline_rule} (charter: ${f.charter_anchor})\n`);
   }
 
   return lines.join("\n");

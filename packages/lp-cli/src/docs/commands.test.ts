@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { CHARTER_SECTIONS } from "./charter";
-import { extractCharterSection } from "./charter-text";
+import { CHARTER_SECTIONS, extractCharterSectionFrom } from "@localpulse/api-contracts/docs";
+import { CHARTER_MD } from "@localpulse/api-contracts/docs/charter-text";
 import {
   AUTH_LOGIN_COMMAND,
   AUTH_PARENT_COMMAND,
@@ -186,15 +186,18 @@ describe("charter sections", () => {
       "workflow",
     ];
     for (const name of known) {
-      expect(extractCharterSection(name)).toBeTruthy();
+      expect(extractCharterSectionFrom(CHARTER_MD, name)).toBeTruthy();
     }
     expect(CHARTER_SECTIONS.length).toBe(known.length);
   });
 
-  test("DRAFTS_GUIDE_COMMAND.helpText references every charter section", () => {
-    const help = helpTextFor(commandById("drafts.guide"));
+  test("CHARTER_MD contains a heading for every CHARTER_SECTIONS entry", () => {
+    // Drift guard for the charter markdown ↔ section-id index. The
+    // charter sections are the source of truth for `charter_anchor`
+    // values emitted by audit findings — every anchor must resolve to a
+    // real heading in `draft-quality.md`.
     for (const section of CHARTER_SECTIONS) {
-      expect(help.toLowerCase()).toContain(section.id);
+      expect(extractCharterSectionFrom(CHARTER_MD, section.id)).toBeTruthy();
     }
   });
 });
@@ -246,12 +249,12 @@ describe("key command shape", () => {
     ]);
   });
 
-  test("DRAFTS_PARENT_COMMAND.subcommands covers list/create/edit/guide/lint/delete", () => {
+  test("DRAFTS_PARENT_COMMAND.subcommands covers list/create/edit/schema/lint/delete", () => {
     expect(DRAFTS_PARENT_COMMAND.subcommands).toEqual([
       "drafts.list",
       "drafts.create",
       "drafts.edit",
-      "drafts.guide",
+      "drafts.schema",
       "drafts.lint",
       "drafts.delete",
     ]);

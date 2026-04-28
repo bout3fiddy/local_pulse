@@ -41,7 +41,7 @@ function describeAction(na: NextAction): string {
       const field = typeof na.target_field === "string" ? na.target_field : "input";
       const section = typeof na.charter_section === "string" ? na.charter_section : null;
       return section
-        ? `Fix field \`${field}\`. See \`localpulse drafts guide --section ${section}\`.`
+        ? `Fix field \`${field}\`. See the \`${section}\` section of the editorial charter on the \`/dev\` devdocs page.`
         : `Fix field \`${field}\` and rerun.`;
     }
     case "fix_poster": {

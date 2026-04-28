@@ -1,5 +1,8 @@
 import type { DraftSummaryCard } from "../audit/summary-card";
 
+const SUGGESTIONS_FOOTER =
+  "Each finding's `inline_rule` carries the violated rule; the full charter prose lives on the `/dev` devdocs page.";
+
 export function formatSummaryCard(
   card: DraftSummaryCard,
   options: { closer?: string } = {},
@@ -23,7 +26,7 @@ export function formatSummaryCard(
     for (const f of card.top_suggestions) {
       lines.push(`  • ${f.field}: ${f.action}`);
     }
-    lines.push("Run `localpulse drafts guide` for the full charter.");
+    lines.push(SUGGESTIONS_FOOTER);
   }
   if (options.closer) {
     lines.push(options.closer);

@@ -67,7 +67,8 @@ describe("checkVenueWithPlaces", () => {
     expect(result.findings[0]!.message).toContain("TivoliVredenburg");
     expect(result.findings[0]!.message).toContain("Club Nine");
     expect(result.findings[0]!.action).toContain("room inside");
-    expect(result.findings[0]!.action).toContain("drafts guide --section venue");
+    expect(result.findings[0]!.rule_id).toBe("venue.places_different_match");
+    expect(result.findings[0]!.charter_anchor).toBe("venue");
     expect(result.warnings).toEqual([]);
   });
 
@@ -77,7 +78,8 @@ describe("checkVenueWithPlaces", () => {
     expect(result.findings).toHaveLength(1);
     expect(result.findings[0]!.field).toBe("venue_name");
     expect(result.findings[0]!.message).toContain("no venue matching");
-    expect(result.findings[0]!.action).toContain("drafts guide --section venue");
+    expect(result.findings[0]!.rule_id).toBe("venue.places_no_match");
+    expect(result.findings[0]!.charter_anchor).toBe("venue");
     expect(result.warnings).toEqual([]);
   });
 

@@ -5,8 +5,8 @@
  * minimal (`{field, message}`) so the cross-runtime contract stays
  * value-free. The CLI layers on top of it by:
  *
- *   - `action`: a prose pointer to the relevant charter section for
- *     `drafts guide --section <name>`, used by human-mode output.
+ *   - `action`: a prose pointer naming the relevant charter section
+ *     (rendered on the `/dev` devdocs page).
  *   - `next_action`: a structured `{action: "fix_input", target_field,
  *     charter_section?}` so `--json` consumers can drive per-field
  *     repair without parsing the prose.
@@ -58,7 +58,7 @@ export function annotateFinding(finding: ValidationFinding): AnnotatedFinding {
   if (!section) return { ...finding, next_action };
   return {
     ...finding,
-    action: `See \`localpulse drafts guide --section ${section}\`.`,
+    action: `See the \`${section}\` section of the editorial charter on the \`/dev\` devdocs page.`,
     next_action,
   };
 }

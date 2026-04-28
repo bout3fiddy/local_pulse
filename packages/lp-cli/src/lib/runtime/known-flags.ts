@@ -26,10 +26,10 @@ import {
   DRAFTS_CREATE_COMMAND,
   DRAFTS_DELETE_COMMAND,
   DRAFTS_EDIT_COMMAND,
-  DRAFTS_GUIDE_COMMAND,
   DRAFTS_LINT_COMMAND,
   DRAFTS_LIST_COMMAND,
   DRAFTS_PARENT_COMMAND,
+  DRAFTS_SCHEMA_COMMAND,
   EVENTS_EDIT_COMMAND,
   EVENTS_PARENT_COMMAND,
   EVENTS_PUBLISH_COMMAND,
@@ -57,7 +57,7 @@ export type CommandKey =
   | "drafts/list"
   | "drafts/create"
   | "drafts/edit"
-  | "drafts/guide"
+  | "drafts/schema"
   | "drafts/lint"
   | "drafts/delete"
   | "auth"
@@ -136,7 +136,7 @@ export const KNOWN_FLAGS: ReadonlyMap<CommandKey, ReadonlySet<string>> = new Map
   ["drafts/list", flagNamesFor(DRAFTS_LIST_COMMAND)],
   ["drafts/create", flagNamesFor(DRAFTS_CREATE_COMMAND)],
   ["drafts/edit", flagNamesFor(DRAFTS_EDIT_COMMAND)],
-  ["drafts/guide", flagNamesFor(DRAFTS_GUIDE_COMMAND)],
+  ["drafts/schema", flagNamesFor(DRAFTS_SCHEMA_COMMAND)],
   ["drafts/lint", flagNamesFor(DRAFTS_LINT_COMMAND)],
   ["drafts/delete", flagNamesFor(DRAFTS_DELETE_COMMAND)],
   ["auth", flagNamesFor(AUTH_PARENT_COMMAND)],
