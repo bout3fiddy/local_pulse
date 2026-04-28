@@ -17,8 +17,6 @@
  *   3. The drift test verifies registry completeness.
  */
 
-import { CHARTER_SECTIONS } from "../docs/charter";
-
 export type AuditRuleSeverity = "block" | "warn";
 
 export type AuditRule = {
@@ -510,9 +508,3 @@ export function isAuditRuleId(id: string): boolean {
 export function auditRuleCharterAnchors(): readonly string[] {
   return Array.from(new Set(AUDIT_RULES.map((r) => r.charter_anchor)));
 }
-
-/** All known charter section ids. Re-exported here so consumers don't
- * have to import from `../docs/charter` separately. */
-export const KNOWN_CHARTER_SECTION_IDS: ReadonlySet<string> = new Set(
-  CHARTER_SECTIONS.map((s) => s.id),
-);

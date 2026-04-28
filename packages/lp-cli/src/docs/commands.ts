@@ -297,7 +297,7 @@ export const DRAFTS_SCHEMA_COMMAND: Command = {
   label: "Show input schema",
   navLabel: "Schema",
   summary:
-    "Print the JSON Schema for the event-input payload (the contract `drafts publish` / `drafts lint` accept)",
+    "Print the JSON Schema for the event-input payload (the contract `drafts lint` / `drafts create` / `events publish` all parse against)",
   usage: "localpulse drafts schema [--field <path>]",
   flags: [
     {

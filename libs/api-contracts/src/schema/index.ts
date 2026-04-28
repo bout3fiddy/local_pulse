@@ -33,8 +33,9 @@ export function toJsonSchema(schema: ZodSchema): Record<string, unknown> {
 
 /**
  * JSON Schema for the CLI input event payload (`EventInputObjectSchema`).
- * This is the schema that `localpulse drafts publish` /
- * `localpulse drafts lint` accept, with the nested
+ * This is the schema that `localpulse drafts lint`,
+ * `localpulse drafts create`, and `localpulse events publish` all parse
+ * against, with the nested
  * `description: { intro, lineup_focus, experience_focus }` block.
  */
 export function eventInputJsonSchema(): Record<string, unknown> {

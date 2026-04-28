@@ -344,9 +344,10 @@ Examples:
   "drafts.schema": `Usage: localpulse drafts schema [--field <path>]
 
 Print the JSON Schema describing the event-input payload that
-\`localpulse drafts lint\` and \`localpulse drafts publish\` accept. Read
-this once and you have the structural contract — pre-empts schema-shape
-mistakes that would otherwise burn audit/lint rounds.
+\`localpulse drafts lint\`, \`localpulse drafts create\`, and
+\`localpulse events publish\` all parse against. Read this once and you
+have the structural contract — pre-empts schema-shape mistakes that
+would otherwise burn audit/lint rounds.
 
 Options:
   --field <path>     Print the JSON Schema fragment at this dotted-bracket

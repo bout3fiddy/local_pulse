@@ -12,7 +12,8 @@ import { draftsSchemaHelp } from "../../help";
 
 /**
  * `localpulse drafts schema` — print the JSON Schema describing the
- * event-input payload that `drafts publish` / `drafts lint` accept.
+ * event-input payload that `drafts lint`, `drafts create`, and
+ * `events publish` all parse against.
  *
  * `--field <path>` resolves a fragment using the same dotted-bracket
  * syntax as audit `field` paths (e.g. `entities[].links[].type`); `[]`
