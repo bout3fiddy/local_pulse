@@ -23,7 +23,7 @@
     },
     "packages/lp-cli": {
       "name": "@localpulse/cli",
-      "version": "0.16.0",
+      "version": "0.17.0",
       "bin": {
         "localpulse": "./src/index.ts",
       },

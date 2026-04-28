@@ -23,7 +23,7 @@ const MIN_LEN = 24;
 const QUOTED_TITLE_REGEX = /\*[^*\n]+\*|_[^_\n]+_|"[^"\n]+"/g;
 const WHITESPACE_REGEX = /\s+/g;
 
-function stripQuotedTitles(text: string): string {
+export function stripQuotedTitles(text: string): string {
   return text.replace(QUOTED_TITLE_REGEX, " ").replace(WHITESPACE_REGEX, " ").trim();
 }
 

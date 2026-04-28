@@ -9,9 +9,8 @@ The full charter prose lives on the `/dev` devdocs page (Charter
 tab). Each audit finding emitted by the CLI ships a `charter_anchor`
 that names the relevant section here, plus an `inline_rule` summary.
 Section names: architecture, venue, specificity, paragraphs,
-description, rhythm, mining, voice, entities, embeds, performers,
-lineup, tags, pricing, translation, integrity, poster-media,
-workflow.
+description, mining, voice, entities, embeds, performers, lineup,
+tags, pricing, translation, integrity, poster-media, workflow.
 
 ## architecture
 
@@ -242,36 +241,6 @@ Each slot in the GOOD version introduces something the hook does
 not: the sound of the record, the lineage context, the reschedule
 mechanics and the experience shape.
 
-## rhythm
-
-Paragraphs flow in a sequence, not a loop. For most events:
-
-1. **Paragraph 1 — Hook**: what makes *this* event distinct right
-   now. Who is on stage, what are they playing, what is the angle.
-2. **Paragraph 2 — Context**: the background needed to understand
-   why the hook matters. One biographical sentence per key performer
-   is plenty.
-3. **Paragraph 3 — Experience** (optional): what the evening is like
-   to sit through. Programme shape, pacing, atmosphere.
-
-Per-format templates:
-
-- **Music concert**: P1 who plays + what + why now; P2 one sentence
-  of performer context; P3 set shape or standout piece.
-- **Chamber / classical**: P1 who plays + the programme's anchor
-  work; P2 why those works are grouped; P3 optional — moment to
-  watch for.
-- **Film concert**: P1 which film + live element; P2 the hook (the
-  music plays along to the film? sing-along? orchestral?); P3
-  practical vibe (seated, stand, afterparty).
-- **Philosophy night / talks**: P1 the central question or theme;
-  P2 the speakers and their positions; P3 languages, format, room.
-- **Club / DJ**: P1 headliner + scene position; P2 opener + direction;
-  P3 running-time and room.
-
-Aim for variety across paragraphs — do not write three paragraphs of
-the same shape.
-
 ## mining
 
 Before writing a single paragraph, read the source page for story
@@ -362,15 +331,20 @@ The priority order for musician entities mirrors the event-level
 embed rule — start with Bandcamp, fall back to Spotify, then
 SoundCloud, then YouTube, then any other canonical link.
 
-### `links: null` is acceptable
+### `links: null` is acceptable when you carry a description
 
 If you cannot find a canonical URL for a performer, set
-`entity.links: null`. The audit does not require any link — only
-that the entity exists with a `name` that mirrors the performer.
-**Do not skip the entity to dodge the link rule, and do not invent a
-URL to satisfy a rule that doesn't apply.** `links: null` keeps the
-entity present on the page (rendered as a name-only People & Places
-row) while honestly signalling "no canonical URL exists."
+`entity.links: null`. The audit does not require any link — but it
+**does** require that the entity carry a short structural
+`description` (one or two lines naming origin, instrument, or role).
+A bare `{name, entity_type, event_role}` with neither description
+nor links is noise on the page; if you have neither, the performer
+belongs in `performers[]`, not `entities[]`. **Do not skip the entity
+to dodge the link rule, and do not invent a URL to satisfy a rule
+that doesn't apply.** `links: null` keeps an entity with a real
+description present on the page (rendered as a description-only
+People & Places row) while honestly signalling "no canonical URL
+exists."
 
 Entities are structural data, not a place for bios.
 

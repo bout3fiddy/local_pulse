@@ -26,7 +26,6 @@ export const CHARTER_SECTIONS: CharterSection[] = [
   { id: "specificity", label: "specificity" },
   { id: "paragraphs", label: "paragraphs" },
   { id: "description", label: "description" },
-  { id: "rhythm", label: "rhythm" },
   { id: "mining", label: "mining" },
   { id: "voice", label: "voice" },
   { id: "entities", label: "entities" },
