@@ -2612,4 +2612,308 @@ describe("auditMusicEvidenceConsistency", () => {
       ),
     ).toBe(true);
   });
+
+  // ---------------------------------------------------------------------
+  // Charter ↔ runtime alignment: voice / paragraphs / pricing / tags /
+  // venue-boilerplate. Each block pairs a positive (rule trips) with a
+  // negative (clean prose passes) so under-enforcement and over-enforcement
+  // both fire as test failures.
+  // ---------------------------------------------------------------------
+
+  // Item 1 — extended BANNED_VOICE_REGEX (only `like never before` is new;
+  // construction phrases like "the best" / "exciting" / "unique
+  // opportunity" moved into BANNED_CONSTRUCTIONS_REGEX → see item 3).
+  it("flags `like never before` in description as banned voice", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "Live in Amsterdam — like never before, with a full live band.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && /Marketing phrase/.test(f.message) && /like never before/i.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // Item 2 — separator regex no longer requires surrounding spaces.
+  it("flags inline middle-dot without surrounding spaces", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "Tonight·a Damascus-via-diaspora set with two longtime collaborators on percussion. The pacing is built for sweat, not contemplation.",
+        FULL_PAYLOAD.description_paragraphs[1]!,
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description_paragraphs[0]" && /separator character/i.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags em-dash without surrounding spaces in lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors—21:30, Omar Souleyman with full live band, plus a local opener.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /separator character/i.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag URL slashes or `and/or` as separators", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "See the source page at https://example.com/page for more context. The set runs roughly seventy minutes.",
+        "The night opens with a short interlude and/or a local opener confirmed closer to the date. Bring earplugs.",
+      ],
+    }));
+    expect(
+      result.findings.filter(
+        (f) =>
+          (f.field === "description_paragraphs[0]" || f.field === "description_paragraphs[1]") &&
+          /separator character/i.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  // Item 3 — voice.hedging
+  it("flags hedging language `appears` in a paragraph", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "The headliner appears to be Souleyman according to the profile shared at the door.",
+        FULL_PAYLOAD.description_paragraphs[1]!,
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description_paragraphs[0]" && f.rule_id === "voice.hedging",
+      ),
+    ).toBe(true);
+  });
+
+  it("flags `seems` in description as voice.hedging", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "The set seems likely to draw on the cassette catalogue from Hasakah, with a live band.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && f.rule_id === "voice.hedging",
+      ),
+    ).toBe(true);
+  });
+
+  // Item 3 — voice.banned_construction
+  it("flags `the best` in description as banned construction", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "The best dabke set the diaspora has heard this season — live in Amsterdam with a full live band.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && f.rule_id === "voice.banned_construction",
+      ),
+    ).toBe(true);
+  });
+
+  it("flags `unique opportunity` in a paragraph as banned construction", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "A unique opportunity to catch the keyboard-and-saz duo in a smaller room before the festival run kicks off.",
+        FULL_PAYLOAD.description_paragraphs[1]!,
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description_paragraphs[0]" && f.rule_id === "voice.banned_construction",
+      ),
+    ).toBe(true);
+  });
+
+  it("flags `epic` in a paragraph as banned construction", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "An epic set leaning into the keyboard-and-saz duo format that drove his early international releases.",
+        FULL_PAYLOAD.description_paragraphs[1]!,
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description_paragraphs[0]" && f.rule_id === "voice.banned_construction",
+      ),
+    ).toBe(true);
+  });
+
+  // Item 3 — voice.rhetorical_question
+  it("flags `?` in description as rhetorical question", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "Ready for something special? Souleyman returns to Amsterdam with a full live band tonight.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && f.rule_id === "voice.rhetorical_question",
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag `?` inside a quoted song title", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: 'Tonight: "What\'s Going On" played in full by the full live band, plus dabke-leaning encores.',
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && f.rule_id === "voice.rhetorical_question",
+      ),
+    ).toBe(false);
+  });
+
+  it("does not flag `?` inside a URL query string", () => {
+    // Codex review on PR #153 caught this false-positive: a shared
+    // Spotify / ticket link with `?si=…` or `?event=…` would trip the
+    // rhetorical-question gate before URL stripping was added.
+    const result = auditEventDraftData(payloadWith({
+      description:
+        "Souleyman returns to Amsterdam — listen to the touring set at https://open.spotify.com/artist/0wbV?si=abc12345.",
+      description_paragraphs: [
+        "Tickets via https://example.com/event?id=42 cover the full live band. The pacing is built for sweat, not contemplation.",
+        FULL_PAYLOAD.description_paragraphs[1]!,
+      ],
+    }));
+    expect(
+      result.findings.filter((f) => f.rule_id === "voice.rhetorical_question"),
+    ).toHaveLength(0);
+  });
+
+  it("does not flag `?` inside a bare-domain URL (no protocol)", () => {
+    // Codex follow-up review on PR #153: agents often paste plain
+    // domains like `open.spotify.com/artist/...?si=...` without a
+    // protocol prefix. URL_REGEX must catch the bare-domain form too.
+    const result = auditEventDraftData(payloadWith({
+      description:
+        "Souleyman returns to Amsterdam — touring set at open.spotify.com/artist/0wbV?si=abc12345 with new material.",
+      description_paragraphs: [
+        "See example.com/event?id=42 for the full programme. The pacing is built for sweat, not contemplation.",
+        FULL_PAYLOAD.description_paragraphs[1]!,
+      ],
+    }));
+    expect(
+      result.findings.filter((f) => f.rule_id === "voice.rhetorical_question"),
+    ).toHaveLength(0);
+  });
+
+  // Item 5 — pricing in prose
+  it("flags pricing tokens in description.intro", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "Souleyman returns to Amsterdam — €18 at the door, with a full live band and new programme.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && f.rule_id === "description.contains_pricing",
+      ),
+    ).toBe(true);
+  });
+
+  it("flags pricing tokens in a body paragraph", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "Tickets at €18 cover the full live band and new programme. The pacing is built for sweat, not contemplation.",
+        FULL_PAYLOAD.description_paragraphs[1]!,
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description_paragraphs[0]" && f.rule_id === "paragraphs.contains_pricing",
+      ),
+    ).toBe(true);
+  });
+
+  // Item 6 — tags.shape
+  it("flags uppercase tag as tags.shape", () => {
+    const result = auditEventDraftData(payloadWith({
+      tags: ["Techno", "dabke", "energetic"],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "tags[0]" && f.rule_id === "tags.shape",
+      ),
+    ).toBe(true);
+  });
+
+  it("flags `#`-prefixed tag as tags.shape", () => {
+    const result = auditEventDraftData(payloadWith({
+      tags: ["dabke", "#live", "energetic"],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "tags[1]" && f.rule_id === "tags.shape",
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag clean lowercase tags as tags.shape", () => {
+    const result = auditEventDraftData(payloadWith({
+      tags: ["dabke", "techno", "energetic"],
+    }));
+    expect(
+      result.findings.filter((f) => f.rule_id === "tags.shape"),
+    ).toHaveLength(0);
+  });
+
+  // Item 7 — venue boilerplate
+  it("flags venue boilerplate in a body paragraph", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "Members of the discount card programme save 20% on tickets. Sign in to unlock the early-access window for this run.",
+        FULL_PAYLOAD.description_paragraphs[1]!,
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description_paragraphs[0]" && f.rule_id === "paragraphs.venue_boilerplate",
+      ),
+    ).toBe(true);
+  });
+
+  it("flags venue boilerplate in lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Omar Souleyman with full live band; reservation terms apply for seated tickets.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && f.rule_id === "lineup.venue_boilerplate",
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag legitimate prose as venue boilerplate", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "The band signs records after the show. Bring earplugs and a willingness to move.",
+        FULL_PAYLOAD.description_paragraphs[1]!,
+      ],
+    }));
+    expect(
+      result.findings.filter((f) => f.rule_id === "paragraphs.venue_boilerplate"),
+    ).toHaveLength(0);
+  });
+
+  // Item 8 — entity description requirement (charter prose now matches
+  // the existing `entities.underlinked` rule). Pin the behavior so a
+  // future loosening fires the test.
+  it("blocks a name-only entity (no description, no links) via entities.underlinked", () => {
+    const result = auditEventDraftData(payloadWith({
+      performers: ["Aizy"],
+      entities: [
+        {
+          name: "Aizy",
+          entity_type: "musician",
+          event_role: "headliner",
+          links: null,
+        },
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.rule_id === "entities.underlinked" && /no links and no description/.test(f.message),
+      ),
+    ).toBe(true);
+  });
 });

@@ -171,7 +171,6 @@ describe("charter sections", () => {
       "specificity",
       "paragraphs",
       "description",
-      "rhythm",
       "mining",
       "voice",
       "entities",

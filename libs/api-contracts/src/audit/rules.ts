@@ -45,20 +45,22 @@ const warn = (
 ): AuditRule => ({ id, charter_anchor, inline_rule, severity: "warn" });
 
 export const AUDIT_RULES: readonly AuditRule[] = [
-  // architecture --------------------------------------------------------
+  // core (anchored to integrity — title placeholders and datetime
+  // sanity are structural-integrity gates; the architecture section is
+  // about bio-vs-event-copy and reads as unrelated to these gates) -----
   block(
     "core.title_placeholder",
-    "architecture",
+    "integrity",
     "`title` must be the actual event name, not a placeholder (`test`, `tbd`, `untitled`, `todo`, `placeholder`, …) or a 3-character stub.",
   ),
   block(
     "core.no_datetime_range",
-    "architecture",
+    "integrity",
     "Every event needs at least one `event_datetime_ranges[]` entry with a `{start, stop?}` pair (Amsterdam-local ISO with explicit offset).",
   ),
   block(
     "core.datetime_in_past",
-    "architecture",
+    "integrity",
     "At least one `event_datetime_ranges[].start` must be the current day or later.",
   ),
 
@@ -89,10 +91,13 @@ export const AUDIT_RULES: readonly AuditRule[] = [
     "When Google Places resolves your venue to a different parent name, use the parent name as `venue_name` and move your label to `lineup_text`.",
   ),
 
-  // specificity ---------------------------------------------------------
+  // discovery (anchored to tags — the `## tags` section is where the
+  // charter explains how `event_type` and `venue_city` route, which is
+  // why missing one breaks discovery; the `## specificity` section is
+  // about prose-quality and is a misleading deep-link here) -----------
   block(
     "discovery.no_event_type",
-    "specificity",
+    "tags",
     "Set `event_type` (e.g. `concert`, `club night`, `festival`, `exhibition`, `food event`, `market`).",
   ),
 
@@ -167,6 +172,11 @@ export const AUDIT_RULES: readonly AuditRule[] = [
     "description",
     "Each paragraph must add information `description.intro` doesn't already carry. Rewrite around a new angle (programme, lineage, room, experience) or delete it.",
   ),
+  block(
+    "description.contains_pricing",
+    "pricing",
+    "`description.intro` cannot carry ticket prices. Pricing lives in `pricing.amount` and the ticketing URL; tier breakdowns aren't displayed anywhere on the page.",
+  ),
 
   // paragraphs ----------------------------------------------------------
   block(
@@ -194,6 +204,16 @@ export const AUDIT_RULES: readonly AuditRule[] = [
     "paragraphs",
     "Banned separator characters (`·`, `|`, `–`, `—`, `•`, `/`) in paragraphs. Write sentences instead of separator-delimited fragments.",
   ),
+  block(
+    "paragraphs.venue_boilerplate",
+    "paragraphs",
+    "Body paragraphs speak the voice of the event, not the venue CMS. Drop discount-card clauses, favourites/login nudges, membership programmes, sign-in/up prompts, reservation terms — that copy belongs outside the event description.",
+  ),
+  block(
+    "paragraphs.contains_pricing",
+    "pricing",
+    "Body paragraphs cannot carry ticket prices or tier breakdowns. `pricing.amount` carries the cheapest tier; the `ticketing_url` is where users see the full breakdown.",
+  ),
 
   // voice ---------------------------------------------------------------
   block(
@@ -210,6 +230,21 @@ export const AUDIT_RULES: readonly AuditRule[] = [
     "voice.template_echo",
     "voice",
     "Template-shaped copy (`Event at <venue>`, `<performer>.`, `<title> at <venue>`, `<venue> presents`) is reward-hack output. Rewrite with concrete detail.",
+  ),
+  block(
+    "voice.hedging",
+    "voice",
+    "Hedging language (`appears`, `seems`, `likely`, `suggests`, `according to the profile`, `credited on the poster`, `shown on the poster`) reads as low-confidence sourcing. Rewrite assertively from the source — say what you know, omit what you don't.",
+  ),
+  block(
+    "voice.banned_construction",
+    "voice",
+    "Banned constructions: empty superlatives (`the best`, `the greatest`, `the most important`), vague excitement (`exciting`, `thrilling`, `epic`), marketing fluff (`unique opportunity`, `exclusive event`, `must-see experience`). Replace with the specific fact (year, programme, lineage).",
+  ),
+  block(
+    "voice.rhetorical_question",
+    "voice",
+    "Rhetorical questions in body copy read as marketing — the audit blocks any `?` in `description.intro` or the body slots (quoted song titles in `\"…\"` / `*…*` / `_…_` are exempt). Lead with a fact, not a question.",
   ),
 
   // lineup --------------------------------------------------------------
@@ -237,6 +272,11 @@ export const AUDIT_RULES: readonly AuditRule[] = [
     "lineup.contains_pricing",
     "lineup",
     "`lineup_text` is programme content only. Pricing lives in `pricing.amount` and the ticketing URL.",
+  ),
+  block(
+    "lineup.venue_boilerplate",
+    "lineup",
+    "`lineup_text` is programme content only — no discount-card clauses, favourites/login nudges, membership programmes, sign-in/up prompts, or reservation terms. Venue policy lives outside event copy.",
   ),
   block(
     "lineup.separator_in_lineup",
@@ -343,6 +383,11 @@ export const AUDIT_RULES: readonly AuditRule[] = [
     "tags.echo_only_routing",
     "tags",
     "Tags must include at least one signal beyond `venue_city`/`event_type`. Add a genre/mood/scene/community tag.",
+  ),
+  block(
+    "tags.shape",
+    "tags",
+    "Tags must be lowercase and have no leading `#`. The platform routes on the literal value; uppercase or hashtag forms split discovery.",
   ),
 
   // pricing -------------------------------------------------------------

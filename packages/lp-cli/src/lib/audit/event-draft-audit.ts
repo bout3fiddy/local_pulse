@@ -39,7 +39,7 @@ import {
   MUSIC_EVENT_MIN_PLATFORMS,
   probeEmbedUrlLiveness,
 } from "./embed-url-liveness";
-import { detectNonEnglish } from "./language-detection";
+import { detectNonEnglish, stripQuotedTitles } from "./language-detection";
 import { findMissingEntityCoverage } from "./name-similarity";
 import { sentenceCount } from "../schema/sentences";
 
@@ -187,6 +187,10 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditDescriptionDuplication(data),
     ...auditLogisticsDuplication(data),
     ...auditBannedVoice(data),
+    ...auditBannedHedging(data),
+    ...auditBannedConstructions(data),
+    ...auditRhetoricalQuestions(data),
+    ...auditVenueBoilerplate(data),
     ...auditUnderlinkedEntities(data),
     ...auditEntityPerformerRatio(data),
     ...auditEmbedPresence(data),
@@ -195,7 +199,7 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditSeparatorCharacters(data),
     ...auditBiographicalDensity(data),
     ...auditDescriptionParagraphSemanticOverlap(data),
-    ...auditPricingInLineup(data),
+    ...auditPricingInProse(data),
     ...auditLineupPresence(data),
     ...auditMultipleEmbeds(data),
     ...auditHeadlinerEntityCoverage(data),
@@ -662,26 +666,59 @@ const LOGISTICS_OVERLAP_THRESHOLD = 0.4;
 const DESCRIPTION_OVERLAP_THRESHOLD = 0.85;
 const DESCRIPTION_PARAGRAPH_SEMANTIC_OVERLAP_THRESHOLD = 0.5;
 const MAX_BIO_YEAR_TOKENS = 2;
-const SEPARATOR_REGEX = / [·|–—•/] /;
+// Banned separator detection. Middle-dot, pipe, en-dash, em-dash, and
+// bullet are banned outright in prose — `night·club` and `Doors—21:30`
+// must trip just as much as the spaced ` · ` form. The slash variant
+// (` / `) keeps the surrounding-space requirement so URL paths
+// (`https://example.com/page`) and idiomatic `and/or` survive.
+const SEPARATOR_REGEX = /[·|–—•]|(?:^| )\/(?: |$)/;
 const YEAR_REGEX = /\b(?:19|20)\d{2}\b/g;
-const LINEUP_PRICING_REGEX = /[€$£¥]\s?\d|\b\d+[.,]\d{2}\s?(?:EUR|USD|GBP|eur|usd|gbp)\b/;
+const PRICING_REGEX = /[€$£¥]\s?\d|\b\d+[.,]\d{2}\s?(?:EUR|USD|GBP|eur|usd|gbp)\b/;
 
 // Marketing-voice phrases. This list targets **prose style**, not classification
 // values. It does NOT pattern-match `entity_type`, `event_role`, or `tags`.
+//
+// Buckets are split across three regexes so the agent reads a different
+// `inline_rule` per category (each fix path is different):
+//   - `BANNED_VOICE_REGEX`: adjectives + openers / CTAs ("get ready",
+//     "incredible", "celebrated"). Fix: replace with a concrete fact.
+//   - `BANNED_HEDGING_REGEX`: low-confidence sourcing ("appears",
+//     "seems", "credited on the poster"). Fix: rewrite assertively.
+//   - `BANNED_CONSTRUCTIONS_REGEX`: superlatives + vague excitement +
+//     marketing fluff ("the best", "epic", "unique opportunity"). Fix:
+//     replace with the specific fact (year, programme, lineage).
 const BANNED_VOICE_REGEX =
-  /\b(get ready|don't miss|do not miss|join us|experience the|prepare to be|mark your calendars?|a night to remember|not to be missed|the ultimate|a celebration of|unforgettable|incredible|amazing|magical|world-class|legendary|iconic|renowned|prestigious|electrifying|mesmerizing|captivating|stunning|breathtaking|phenomenal|spectacular|magnificent|sublime|exquisite|celebrated|elegant|illustrious|extraordinary)\b/i;
+  /\b(get ready|don't miss|do not miss|join us|experience the|prepare to be|mark your calendars?|a night to remember|like never before|not to be missed|the ultimate|a celebration of|unforgettable|incredible|amazing|magical|world-class|legendary|iconic|renowned|prestigious|electrifying|mesmerizing|captivating|stunning|breathtaking|phenomenal|spectacular|magnificent|sublime|exquisite|celebrated|elegant|illustrious|extraordinary)\b/i;
+const BANNED_HEDGING_REGEX =
+  /\b(appears|seems|likely|suggests|according to the profile|credited on the poster|shown on the poster)\b/i;
+const BANNED_CONSTRUCTIONS_REGEX =
+  /\b(the best|the greatest|the most important|exciting|thrilling|epic|unique opportunity|exclusive event|must-see experience)\b/i;
+// Venue CMS boilerplate. Narrow regex — every phrase here is one the
+// charter explicitly calls out (`## paragraphs`, `## lineup`). FP risk
+// on `login` is acceptable: event prose rarely uses UI parlance.
+const VENUE_BOILERPLATE_REGEX =
+  /\b(discount card|discount-card|favourites? toast|favorites? toast|membership programmes?|sign in|sign up|reservation terms|login)\b/i;
+
+// URLs in three flavours: `http(s)://…`, `www.…`, and bare-domain
+// `<host>.<tld>/<path>` forms (agents paste `open.spotify.com/artist/abc`
+// without a protocol prefix). Requiring the bare-domain branch to carry a
+// trailing `/<path>` segment keeps regular abbreviations (`S.O.S.`, `2.5
+// hours`) and filenames (`events.html`) from matching. The lazy `\S*?` +
+// lookahead stops the URL match before a sentence terminator followed by
+// whitespace / end-of-string, so a URL-adjacent period or `?` survives and
+// still counts. Used by sentence counting (so `https://venue/events.html`
+// doesn't inflate the count) and by `auditRhetoricalQuestions` (so a `?`
+// inside a query string like `open.spotify.com/artist/abc?si=xyz` doesn't
+// trip the question gate).
+const URL_REGEX =
+  /\b(?:https?:\/\/|www\.|[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*){1,3}\/)\S*?(?=[.!?]?(?:\s|$))/gi;
+
+function stripUrls(text: string): string {
+  return text.replace(URL_REGEX, "");
+}
 
 export function countTerminalPunctuation(paragraph: string): number {
-  // Strip URLs before counting so dots inside links like
-  // `https://venue.example/events.html` don't inflate the sentence count.
-  // The lazy `\S*?` + lookahead stops the URL match before a sentence
-  // terminator followed by whitespace / end-of-string, so a URL-adjacent
-  // period survives and still counts as a real sentence boundary.
-  const withoutUrls = paragraph.replace(
-    /\b(?:https?:\/\/|www\.)\S*?(?=[.!?]?(?:\s|$))/gi,
-    "",
-  );
-  const matches = withoutUrls.match(/[.!?]+/g);
+  const matches = stripUrls(paragraph).match(/[.!?]+/g);
   return matches ? matches.length : 0;
 }
 
@@ -937,31 +974,148 @@ function auditLogisticsDuplication(data: EventDraftData): AuditFinding[] {
 }
 
 function auditBannedVoice(data: EventDraftData): AuditFinding[] {
+  return scanProseForRegex(data, BANNED_VOICE_REGEX, {
+    paragraphRuleId: "voice.banned_phrase_paragraph",
+    descriptionRuleId: "voice.banned_phrase_description",
+    label: "Marketing phrase",
+    action:
+      "Replace with a concrete fact from the source (album title, year, festival, collaboration).",
+  });
+}
+
+// Hedging language fires its own rule_id (`voice.hedging`) so the agent
+// gets the assertive-rewrite teaching, not the "replace with a fact"
+// teaching from the broader voice regex.
+function auditBannedHedging(data: EventDraftData): AuditFinding[] {
+  return scanProseForRegex(data, BANNED_HEDGING_REGEX, {
+    paragraphRuleId: "voice.hedging",
+    descriptionRuleId: "voice.hedging",
+    label: "Hedging language",
+    action:
+      "Rewrite assertively from the source — say what you know, omit what you don't. Hedging reads as low-confidence sourcing.",
+  });
+}
+
+function auditBannedConstructions(data: EventDraftData): AuditFinding[] {
+  return scanProseForRegex(data, BANNED_CONSTRUCTIONS_REGEX, {
+    paragraphRuleId: "voice.banned_construction",
+    descriptionRuleId: "voice.banned_construction",
+    label: "Banned construction",
+    action:
+      "Replace with the specific fact (year, programme, lineage). Empty superlatives, vague excitement, and marketing fluff don't earn their place.",
+  });
+}
+
+// Body-slot rhetorical questions (`Ready for something special?`) read
+// as marketing. Charter exempts quoted song / album titles (handled by
+// `stripQuotedTitles`). URL query strings (`?id=42`) are also stripped
+// so a shared Spotify / ticket link doesn't trip the gate. The cheap
+// `includes("?")` guard skips both allocations for the ~90% of drafts
+// with no question mark anywhere.
+function hasRhetoricalQuestion(text: string): boolean {
+  if (!text.includes("?")) return false;
+  return stripUrls(stripQuotedTitles(text)).includes("?");
+}
+
+function auditRhetoricalQuestions(data: EventDraftData): AuditFinding[] {
   const findings: AuditFinding[] = [];
-  const paragraphs = data.description_paragraphs ?? [];
-  for (const [index, paragraph] of paragraphs.entries()) {
-    const match = paragraph.match(BANNED_VOICE_REGEX);
+  const desc = data.description?.trim();
+  if (desc && hasRhetoricalQuestion(desc)) {
+    findings.push(
+      finding(
+        "voice.rhetorical_question",
+        "description",
+        "Rhetorical question detected in `description.intro`.",
+        "Lead with a fact, not a question. Quoted song / album titles in `*…*`, `_…_`, or `\"…\"` are exempt — wrap real titles so the audit ignores them.",
+      ),
+    );
+  }
+  for (const [index, paragraph] of (data.description_paragraphs ?? []).entries()) {
+    const trimmed = paragraph.trim();
+    if (!trimmed) continue;
+    if (hasRhetoricalQuestion(trimmed)) {
+      findings.push(
+        finding(
+          "voice.rhetorical_question",
+          `description_paragraphs[${index}]`,
+          "Rhetorical question detected in body slot.",
+          "Lead with a fact, not a question. Quoted song / album titles in `*…*`, `_…_`, or `\"…\"` are exempt.",
+        ),
+      );
+    }
+  }
+  return findings;
+}
+
+function auditVenueBoilerplate(data: EventDraftData): AuditFinding[] {
+  const findings: AuditFinding[] = [];
+  for (const [index, paragraph] of (data.description_paragraphs ?? []).entries()) {
+    const match = paragraph.match(VENUE_BOILERPLATE_REGEX);
     if (match) {
       findings.push(
         finding(
-          "voice.banned_phrase_paragraph",
+          "paragraphs.venue_boilerplate",
           `description_paragraphs[${index}]`,
-          `Marketing phrase detected: "${match[0]}".`,
-          "Replace with a concrete fact from the source (album title, year, festival, collaboration).",
+          `Venue CMS boilerplate detected: "${match[0]}".`,
+          "Body paragraphs speak the voice of the event, not the venue. Drop discount-card clauses, favourites/login nudges, membership programmes, sign-in/up prompts, reservation terms.",
+        ),
+      );
+    }
+  }
+  const lineup = data.lineup_text;
+  if (lineup) {
+    const match = lineup.match(VENUE_BOILERPLATE_REGEX);
+    if (match) {
+      findings.push(
+        finding(
+          "lineup.venue_boilerplate",
+          "lineup_text",
+          `Venue CMS boilerplate detected: "${match[0]}".`,
+          "`lineup_text` is programme content only. Venue policy boilerplate (discount cards, favourites/login nudges, membership programmes, reservation terms) lives outside event copy.",
+        ),
+      );
+    }
+  }
+  return findings;
+}
+
+// Shared scanner so hedging + constructions don't duplicate the
+// description / paragraphs branching boilerplate. Each caller picks its
+// own rule_ids and `inline_rule` text via the registry.
+function scanProseForRegex(
+  data: EventDraftData,
+  regex: RegExp,
+  opts: {
+    readonly paragraphRuleId: string;
+    readonly descriptionRuleId: string;
+    readonly label: string;
+    readonly action: string;
+  },
+): AuditFinding[] {
+  const findings: AuditFinding[] = [];
+  for (const [index, paragraph] of (data.description_paragraphs ?? []).entries()) {
+    const match = paragraph.match(regex);
+    if (match) {
+      findings.push(
+        finding(
+          opts.paragraphRuleId,
+          `description_paragraphs[${index}]`,
+          `${opts.label} detected: "${match[0]}".`,
+          opts.action,
         ),
       );
     }
   }
   const desc = data.description;
   if (desc) {
-    const match = desc.match(BANNED_VOICE_REGEX);
+    const match = desc.match(regex);
     if (match) {
       findings.push(
         finding(
-          "voice.banned_phrase_description",
+          opts.descriptionRuleId,
           "description",
-          `Marketing phrase detected: "${match[0]}".`,
-          "Replace with a specific detail. `description` is a hook shown in feed cards — make it concrete.",
+          `${opts.label} detected: "${match[0]}".`,
+          opts.action,
         ),
       );
     }
@@ -1191,19 +1345,60 @@ function auditLineupPresence(data: EventDraftData): AuditFinding[] {
   ];
 }
 
-function auditPricingInLineup(data: EventDraftData): AuditFinding[] {
-  const lineup = data.lineup_text?.trim();
-  if (!lineup) return [];
-  const match = lineup.match(LINEUP_PRICING_REGEX);
-  if (!match) return [];
-  return [
-    finding(
-      "lineup.contains_pricing",
-      "lineup_text",
-      `Pricing detected in \`lineup_text\` ("${match[0]}").`,
+// Charter `## pricing`: "Do NOT pack tier differences into `lineup_text`,
+// `description_paragraphs`, or `description`." All three fields share the
+// same predicate (`PRICING_REGEX`) but emit field-specific rule_ids so
+// agents see which slot is dirty.
+const PRICING_FIELDS: ReadonlyArray<{
+  readonly field: "lineup_text" | "description";
+  readonly rule_id: string;
+  readonly action: string;
+}> = [
+  {
+    field: "lineup_text",
+    rule_id: "lineup.contains_pricing",
+    action:
       "`lineup_text` is programme content only. `pricing.amount` carries the cheapest tier; other tiers are not displayed on the event page anywhere — the ticketing URL is where users see the breakdown. Remove the price line.",
-    ),
-  ];
+  },
+  {
+    field: "description",
+    rule_id: "description.contains_pricing",
+    action:
+      "`description.intro` is the feed-card hook, not a price line. `pricing.amount` carries the cheapest tier; the ticketing URL has the full breakdown.",
+  },
+];
+
+function auditPricingInProse(data: EventDraftData): AuditFinding[] {
+  const findings: AuditFinding[] = [];
+  for (const { field, rule_id, action } of PRICING_FIELDS) {
+    const value = data[field]?.trim();
+    if (!value) continue;
+    const match = value.match(PRICING_REGEX);
+    if (!match) continue;
+    findings.push(
+      finding(
+        rule_id,
+        field,
+        `Pricing detected in \`${field}\` ("${match[0]}").`,
+        action,
+      ),
+    );
+  }
+  for (const [index, paragraph] of (data.description_paragraphs ?? []).entries()) {
+    const trimmed = paragraph.trim();
+    if (!trimmed) continue;
+    const match = trimmed.match(PRICING_REGEX);
+    if (!match) continue;
+    findings.push(
+      finding(
+        "paragraphs.contains_pricing",
+        `description_paragraphs[${index}]`,
+        `Pricing detected in body slot ("${match[0]}").`,
+        "Body paragraphs cannot carry ticket prices. `pricing.amount` carries the cheapest tier; the ticketing URL has the full breakdown.",
+      ),
+    );
+  }
+  return findings;
 }
 
 function auditDescriptionParagraphSemanticOverlap(data: EventDraftData): AuditFinding[] {
@@ -1530,6 +1725,25 @@ function auditTagSubstance(data: EventDraftData): AuditFinding[] {
           "tags",
           `Every tag is either \`venue_city\` ("${data.venue_city ?? ""}") or \`event_type\` ("${data.event_type ?? ""}").`,
           "`tags` are for genre / mood / scene / community signals beyond the city and event type the platform already routes on. Add at least one tag that names something specific about this event.",
+        ),
+      );
+    }
+  }
+
+  // Lowercase + no leading `#`. The platform routes on the literal
+  // value, so `Techno` ≠ `techno` and `#live` is its own bucket; both
+  // split discovery. Don't auto-normalize — surface the bug so the
+  // agent learns the rule.
+  for (const [index, tagRaw] of tags.entries()) {
+    const isUppercase = tagRaw !== tagRaw.toLowerCase();
+    const startsWithHash = tagRaw.startsWith("#");
+    if (isUppercase || startsWithHash) {
+      findings.push(
+        finding(
+          "tags.shape",
+          `tags[${index}]`,
+          `Tag "${tagRaw}" must be lowercase and have no leading \`#\`.`,
+          "Lowercase the tag and drop any leading `#`. The platform routes on the literal value.",
         ),
       );
     }

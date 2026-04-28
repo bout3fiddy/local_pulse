@@ -64,4 +64,15 @@ describe("AUDIT_RULES", () => {
       expect(getAuditRule(rule.id)).toBe(rule);
     }
   });
+
+  test("re-anchored rules carry their corrected charter section", () => {
+    // Pin the anchors to keep agents' deep-links landing on the
+    // section that actually explains each gate. A future move back to
+    // `architecture` / `specificity` would silently confuse agents
+    // following the finding's deep-link.
+    expect(getAuditRule("core.title_placeholder").charter_anchor).toBe("integrity");
+    expect(getAuditRule("core.no_datetime_range").charter_anchor).toBe("integrity");
+    expect(getAuditRule("core.datetime_in_past").charter_anchor).toBe("integrity");
+    expect(getAuditRule("discovery.no_event_type").charter_anchor).toBe("tags");
+  });
 });
