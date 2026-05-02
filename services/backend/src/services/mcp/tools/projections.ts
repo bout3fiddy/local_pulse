@@ -37,16 +37,20 @@ function toMcpPricing(raw: unknown): McpPricing {
   if (!normalized || Object.keys(normalized).length === 0) return null;
 
   const free = normalized.free === true;
+  const price_unknown = normalized.price_unknown === true;
   const amount = toFiniteNumber(normalized.amount);
   const min = toFiniteNumber(normalized.min);
   const max = toFiniteNumber(normalized.max);
   const currency = toNonEmptyString(normalized.currency);
 
-  // Empty signal: no free flag, no amount, no range → collapse to null so
-  // the card doesn't emit a meaningless `{free:false, amount:null, ...}`.
-  if (!free && amount === null && min === null && max === null) return null;
+  // Empty signal: no free flag, no price_unknown flag, no amount, no
+  // range → collapse to null so the card doesn't emit a meaningless
+  // `{free:false, amount:null, ...}`.
+  if (!free && !price_unknown && amount === null && min === null && max === null) {
+    return null;
+  }
 
-  return { free, amount, min, max, currency };
+  return { free, amount, min, max, currency, price_unknown };
 }
 
 function toFiniteNumber(value: unknown): number | null {

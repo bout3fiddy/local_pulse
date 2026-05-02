@@ -90,6 +90,7 @@ export const McpPricingSchema = z.object({
   min: z.number().nullable(),
   max: z.number().nullable(),
   currency: z.string().nullable(),
+  price_unknown: z.boolean().default(false),
 });
 
 export const McpCardSchema = z.object({

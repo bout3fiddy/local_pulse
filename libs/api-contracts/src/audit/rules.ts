@@ -177,6 +177,11 @@ export const AUDIT_RULES: readonly AuditRule[] = [
     "pricing",
     "`description.intro` cannot carry ticket prices. Pricing lives in `pricing.amount` and the ticketing URL; tier breakdowns aren't displayed anywhere on the page.",
   ),
+  block(
+    "editorial.scraping_in_description",
+    "description",
+    "Description prose must never mention `scraping`. The description is for readers; how the data was sourced is workshop talk and never a legitimate user-facing word.",
+  ),
 
   // paragraphs ----------------------------------------------------------
   block(
@@ -327,15 +332,15 @@ export const AUDIT_RULES: readonly AuditRule[] = [
     "entities",
     "Set `event_role` for each entity (free-form: `headliner`, `performer`, `DJ`, `speaker`, `visual artist`, `promoter`, …).",
   ),
-  block(
+  warn(
     "entities.no_links",
     "entities",
-    "Add at least one link for each entity (canonical site, Spotify, Instagram, …). The `type` field is free-form.",
+    "Each entity should carry at least one link (canonical site, Spotify, Instagram, …). When the venue page links nowhere and an external lookup turns up nothing, publish proceeds — drop a warning so a future pass can complete the entity.",
   ),
-  block(
+  warn(
     "entities.underlinked",
     "entities",
-    "An entity needs either a description or at least one link. Otherwise move it to `performers[]` or `lineup_text`.",
+    "Each entity should carry a description or at least one link. Both empty is a deliberate \"no online presence\" signal (DIY / hardcore / private acts) — publish proceeds with a warning rather than blocking.",
   ),
   block(
     "entities.too_many_for_performers",

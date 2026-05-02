@@ -32,7 +32,7 @@ function sampleDraft(): EventDraftData {
     description_paragraphs: ["Paragraph one.", "Paragraph two."],
     performers: ["Headliner"],
     lineup_text: null,
-    pricing: { free: true, amount: null, currency: null },
+    pricing: { free: true, amount: null, currency: null, price_unknown: false },
     embed_urls: [
       { url: "https://open.spotify.com/artist/4DLjEphXbW7qIhX4iwmNEe", platform: "spotify" },
     ],

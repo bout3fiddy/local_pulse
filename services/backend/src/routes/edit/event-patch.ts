@@ -13,7 +13,7 @@
  *   7. Return refreshed event detail via `getEventDetail`.
  */
 
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import { z } from "zod";
 
 import type { AppEnv } from "../../app/createApp";
@@ -240,12 +240,7 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
         });
       } catch (err) {
         console.error("Failed to patch event", err);
-        return c.json(
-          simpleError(
-            `Could not apply event patch for poster ${posterId} — DB transaction failed (likely a constraint violation or transient connection error). Retry safe in 30s; the event was not modified.`,
-          ),
-          500,
-        );
+        return classifyEventPatchError(c, err, posterId);
       }
 
       // Return refreshed detail after the UPDATE.
@@ -265,6 +260,75 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
 // ---------------------------------------------------------------------------
 // Helpers (exported for tests)
 // ---------------------------------------------------------------------------
+
+/**
+ * Classify postgres errors from the patch transaction. Permanent
+ * constraint violations route to 422 (`constraint_violation`) so
+ * workers fix the input rather than retrying; connection-class
+ * errors stay 500 + retry.
+ */
+const PG_CONSTRAINT_CODES: ReadonlySet<string> = new Set([
+  "23505", // unique_violation
+  "23503", // foreign_key_violation
+  "23514", // check_violation
+  "23502", // not_null_violation
+  "22008", // datetime_field_overflow
+  "22007", // invalid_datetime_format
+]);
+
+export function classifyEventPatchError(
+  c: Context<AppEnv>,
+  err: unknown,
+  posterId: string,
+): Response {
+  const pg = readPostgresError(err);
+  if (pg && PG_CONSTRAINT_CODES.has(pg.code)) {
+    return c.json(
+      {
+        detail: `Could not apply event patch for poster ${posterId} — DB rejected the patch as a permanent constraint violation (${pg.code}${pg.constraint ? ` ${pg.constraint}` : ""}). Fix the input and resubmit; retry without changes will fail identically.`,
+        code: "constraint_violation",
+        validation_issues: [
+          {
+            field: pgConstraintField(pg),
+            message: pg.detail ?? pg.message ?? "constraint violation",
+            type: pg.code,
+            constraint: pg.constraint ?? null,
+          },
+        ],
+      },
+      422,
+    );
+  }
+  return c.json(
+    simpleError(
+      `Could not apply event patch for poster ${posterId} — DB transaction failed (likely a transient connection error). Retry safe in 30s; the event was not modified.`,
+    ),
+    500,
+  );
+}
+
+function readPostgresError(
+  err: unknown,
+): { code: string; constraint?: string; detail?: string; message?: string } | null {
+  if (!err || typeof err !== "object") return null;
+  const e = err as Record<string, unknown>;
+  if (typeof e.code !== "string") return null;
+  return {
+    code: e.code,
+    constraint: typeof e.constraint === "string" ? e.constraint : undefined,
+    detail: typeof e.detail === "string" ? e.detail : undefined,
+    message: typeof e.message === "string" ? e.message : undefined,
+  };
+}
+
+function pgConstraintField(pg: { constraint?: string }): string {
+  // Best-effort field hint from the constraint name. `events_<col>_*` is
+  // the convention; trim prefix so workers see the field, not the index.
+  if (!pg.constraint) return "(unknown)";
+  const trimmed = pg.constraint.replace(/^(events_|posters_|entities_)/i, "");
+  const beforeSuffix = trimmed.replace(/(_check|_key|_fkey|_idx)$/i, "");
+  return beforeSuffix || pg.constraint;
+}
 
 /**
  * Drop `undefined` fields from the validated body so downstream code can

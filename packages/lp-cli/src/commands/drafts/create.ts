@@ -8,7 +8,7 @@ import {
 } from "../../lib/runtime";
 import { draftEditUrl, toFrontendBaseUrl } from "../../lib/wire";
 import { draftsCreateHelp } from "../../help";
-import { buildSummaryCard, computeEmbedCoverage } from "../../lib/audit";
+import { allAuditFindings, buildSummaryCard, computeEmbedCoverage } from "../../lib/audit";
 import { currentStyles, formatDraftCreated, formatSummaryCard } from "../../lib/render";
 import {
   buildAuditSummary,
@@ -32,7 +32,10 @@ export function buildDraftsCreateSuccessEnvelope(args: {
   summary: ReturnType<typeof buildSummaryCard>;
 }): Record<string, unknown> {
   const { result, code, createdNew, baseUrl, summary } = args;
-  const auditSummary = buildAuditSummary({ findings: result.findings });
+  const auditSummary = buildAuditSummary({
+    findings: result.findings,
+    advisories: result.advisories,
+  });
   return {
     status: "success",
     code,
@@ -66,7 +69,10 @@ export async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env:
   const jsonOutput = hasOption(parsed, "json");
   const quietOutput = !jsonOutput && hasOption(parsed, "quiet");
   const baseUrl = toFrontendBaseUrl(result.apiUrl);
-  const summary = buildSummaryCard(result.eventData, result.findings);
+  const summary = buildSummaryCard(
+    result.eventData,
+    allAuditFindings({ findings: result.findings, advisories: result.advisories }),
+  );
   // Backend dedupe via `(user_email, primary_poster_sha256)` partial
   // unique index — `collided` means we reused, not created.
   const code = result.collided ? "draft_reused" : "draft_created";

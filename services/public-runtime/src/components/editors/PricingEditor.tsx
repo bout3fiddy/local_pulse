@@ -36,6 +36,7 @@ export function editorValueToPricing(value: PricingEditorValue): Pricing {
     free: value.free ?? false,
     amount,
     currency: value.currency,
+    price_unknown: false,
   };
 }
 

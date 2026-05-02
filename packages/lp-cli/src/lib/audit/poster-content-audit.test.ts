@@ -127,6 +127,34 @@ describe("auditPosterContent — pure vectors", () => {
     }
   });
 
+  // Lint must enforce the same 20 MB upper bound the publish endpoint
+  // enforces, so "lint clean" implies "publishable".
+  test("vector 2 (file_size_ceiling) fires above the 20 MB image cap", async () => {
+    const resolved = await resolvePosterFile(GOOD_POSTER, true);
+    // Synthesise an oversized payload by inflating the bytes buffer.
+    const oversized: ResolvedPosterFile = {
+      ...resolved,
+      bytes: Buffer.alloc(MEDIA_POLICY.maxImageBytes + 1),
+    };
+    const result = await auditPosterContent([oversized]);
+    expect(result.findings.some((f) => f.vector === "file_size_ceiling")).toBe(
+      true,
+    );
+    expect(result.dominantReason).toBe("too_large");
+  });
+
+  test("vector 2 stays silent at exactly the 20 MB boundary", async () => {
+    const resolved = await resolvePosterFile(GOOD_POSTER, true);
+    const exact: ResolvedPosterFile = {
+      ...resolved,
+      bytes: Buffer.alloc(MEDIA_POLICY.maxImageBytes),
+    };
+    const result = await auditPosterContent([exact]);
+    expect(result.findings.some((f) => f.vector === "file_size_ceiling")).toBe(
+      false,
+    );
+  });
+
   test("vector 5 (session_reuse) fires when the same hash is in the recent log", async () => {
     const resolved = await resolvePosterFile(GOOD_POSTER, true);
     const result = await auditPosterContent([resolved], {
@@ -190,6 +218,38 @@ describe("auditPosterContent — pure vectors", () => {
       eventHash: "a".repeat(64),
     });
     expect(result.findings.some((f) => f.vector === "session_reuse")).toBe(true);
+  });
+
+  // When the prior log entry's path is the same on-disk file as the
+  // current poster, this is a retry of the same file and must not block.
+  test("vector 5 skips session_reuse when prior.path equals current path (self-reference)", async () => {
+    const resolved = await resolvePosterFile(GOOD_POSTER, true);
+    const result = await auditPosterContent([resolved], {
+      recentHashes: [
+        { hash: resolved.sha256Hex, timestamp: Date.now(), path: GOOD_POSTER },
+      ],
+    });
+    expect(result.findings.some((f) => f.vector === "session_reuse")).toBe(false);
+  });
+
+  // When the cached prior hash no longer matches the on-disk bytes
+  // at `prior.path`, the entry is stale and the apparent collision
+  // is a phantom — skip.
+  test("vector 5 skips session_reuse when the cached hash no longer matches the on-disk file (stale cache)", async () => {
+    const resolved = await resolvePosterFile(GOOD_POSTER, true);
+    // Point `prior.path` at SMALL_GRAYSCALE — its on-disk hash differs
+    // from `resolved.sha256Hex` (the cached value). The audit re-hashes
+    // the prior file, sees the mismatch, and treats the entry as stale.
+    const result = await auditPosterContent([resolved], {
+      recentHashes: [
+        {
+          hash: resolved.sha256Hex,
+          timestamp: Date.now(),
+          path: SMALL_GRAYSCALE,
+        },
+      ],
+    });
+    expect(result.findings.some((f) => f.vector === "session_reuse")).toBe(false);
   });
 });
 

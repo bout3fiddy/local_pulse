@@ -13,6 +13,7 @@ import {
   type FailureEnvelope,
 } from "../../lib/emit";
 import {
+  allAuditFindings,
   auditEmbedUrlLiveness,
   auditEventDraftData,
   auditPosterContent,
@@ -126,6 +127,7 @@ export async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promi
   // CLI always reaches the network.
   const livenessAudit = await auditEmbedUrlLiveness(eventData);
   const allFindings = [...baseAudit.findings, ...livenessAudit.findings];
+  const allAdvisories = [...baseAudit.advisories, ...livenessAudit.advisories];
 
   // Optional poster-content audit: `--poster <path>` runs the same
   // structural gate that `publish` / `drafts create` apply, offline. No
@@ -156,7 +158,13 @@ export async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promi
     }
   }
   const pass = baseAudit.pass && livenessAudit.pass && posterFindings.length === 0;
-  const card = buildSummaryCard(eventData, allFindings);
+  // The summary card surfaces both blocking and advisory findings so a
+  // human-readable lint report shows the full picture, not just the
+  // gate-failing subset.
+  const card = buildSummaryCard(
+    eventData,
+    allAuditFindings({ findings: allFindings, advisories: allAdvisories }),
+  );
   const embedCoverage = computeEmbedCoverage(eventData);
 
   if (jsonOutput) {
@@ -169,6 +177,7 @@ export async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promi
           file: path,
           audit_pass: true,
           findings: [],
+          advisories: allAdvisories,
           poster_findings: [],
           summary: card,
           embed_coverage: embedCoverage,
@@ -209,6 +218,7 @@ export async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promi
       file: path,
       audit_pass: false,
       findings: allFindings,
+      advisories: allAdvisories,
       poster_findings: posterFindings,
       summary: card,
       embed_coverage: embedCoverage,
@@ -223,6 +233,7 @@ export async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promi
       card,
       posterFindings,
       allFindings,
+      advisories: allAdvisories,
       pass,
       styles: currentStyles(),
     }),

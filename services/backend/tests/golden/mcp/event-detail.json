@@ -38,7 +38,8 @@
                 "amount": 18,
                 "min": null,
                 "max": null,
-                "currency": "EUR"
+                "currency": "EUR",
+                "price_unknown": false
               }
             },
             "entities": [

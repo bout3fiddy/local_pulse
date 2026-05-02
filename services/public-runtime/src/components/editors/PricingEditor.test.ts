@@ -7,6 +7,7 @@ describe('editorValueToPricing', () => {
       free: false,
       amount: 0,
       currency: 'EUR',
+      price_unknown: false,
     });
   });
 
@@ -28,6 +29,7 @@ describe('editorValueToPricing', () => {
       free: false,
       amount: 15.5,
       currency: 'USD',
+      price_unknown: false,
     });
   });
 

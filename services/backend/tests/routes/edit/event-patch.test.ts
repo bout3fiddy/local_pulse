@@ -16,6 +16,7 @@ import { describe, expect, test } from "bun:test";
 import {
   buildEventsUpdateStatement,
   buildPostersUpdateStatement,
+  classifyEventPatchError,
   derivePatchDatetimes,
   EventPatchBodySchema,
   materializePatch,
@@ -223,5 +224,73 @@ describe("buildPostersUpdateStatement()", () => {
     // `last_edited_by = $1` and the search_blob path params are fine;
     // what we forbid is a bare `venue_city = $N` column write.
     expect(stmt.text).not.toMatch(/\bvenue_city\s*=\s*\$\d+/);
+  });
+});
+
+// Map pg constraint codes (23xxx integrity, 22xxx datetime) to a 422
+// envelope with `code: constraint_violation` so workers fix the input
+// instead of retrying a permanent failure. Connection-class errors
+// stay 500 + retry.
+describe("classifyEventPatchError()", () => {
+  type Capture = { body: unknown; status: number };
+  function makeContext(): {
+    captured: () => Capture | null;
+    c: import("hono").Context;
+  } {
+    const state: { value: Capture | null } = { value: null };
+    const c = {
+      json(body: unknown, status: number) {
+        state.value = { body, status };
+        return new Response(JSON.stringify(body), { status });
+      },
+    } as unknown as import("hono").Context;
+    return { captured: () => state.value, c };
+  }
+
+  test("maps a pg check_violation (23514) to 422 with constraint_violation", () => {
+    const ctx = makeContext();
+    const res = classifyEventPatchError(
+      ctx.c,
+      Object.assign(new Error("violates check constraint"), {
+        code: "23514",
+        constraint: "events_event_datetime_ranges_check",
+      }),
+      "poster-1",
+    );
+    expect(res.status).toBe(422);
+    const body = ctx.captured()?.body as {
+      code: string;
+      validation_issues: Array<{ field: string; type: string }>;
+    };
+    expect(body.code).toBe("constraint_violation");
+    expect(body.validation_issues[0]?.type).toBe("23514");
+    // Trims `events_` and `_check` so workers see the field, not the index.
+    expect(body.validation_issues[0]?.field).toBe("event_datetime_ranges");
+  });
+
+  test("maps a pg unique_violation (23505) to 422 with constraint_violation", () => {
+    const ctx = makeContext();
+    const res = classifyEventPatchError(
+      ctx.c,
+      Object.assign(new Error("duplicate key"), {
+        code: "23505",
+        constraint: "events_pkey",
+      }),
+      "poster-1",
+    );
+    expect(res.status).toBe(422);
+  });
+
+  test("falls back to 500 retry envelope for non-pg / connection-class errors", () => {
+    const ctx = makeContext();
+    const res = classifyEventPatchError(
+      ctx.c,
+      new Error("ECONNREFUSED"),
+      "poster-1",
+    );
+    expect(res.status).toBe(500);
+    const body = ctx.captured()?.body as { code?: string; detail: string };
+    expect(body.code).toBeUndefined();
+    expect(body.detail).toMatch(/transient/i);
   });
 });

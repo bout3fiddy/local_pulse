@@ -11,8 +11,10 @@
  *     historical rows that carry extra keys still deserialize. Used for
  *     read shapes (`EventSummary.pricing`, CLI editable read).
  *
- * `free` is optional on the wire; parse coerces absent to `false` so
- * consumers can rely on a boolean rather than tri-state.
+ * `free` and `price_unknown` are optional on the wire; parse coerces
+ * absent to `false` so consumers can rely on booleans. The three
+ * mutually-exclusive states are: free, paid (with amount), and
+ * price_unknown — see § pricing in the editorial charter.
  */
 import { z } from "zod";
 
@@ -20,6 +22,7 @@ const PRICING_BASE_SHAPE = {
   free: z.boolean().default(false),
   amount: z.number().min(0).nullable().optional(),
   currency: z.string().max(8).nullable().optional(),
+  price_unknown: z.boolean().default(false),
 };
 
 export const PricingSchema = z
@@ -31,6 +34,25 @@ export const PricingSchema = z
         code: z.ZodIssueCode.custom,
         path: ["amount"],
         message: `\`pricing.free: true\` contradicts \`pricing.amount: ${value.amount}\`. Either set \`free: false\` or drop \`amount\`.`,
+      });
+    }
+    if (value.price_unknown === true && value.free === true) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["price_unknown"],
+        message:
+          "`pricing.price_unknown: true` contradicts `pricing.free: true`. A free event isn't price-unknown — set one or the other.",
+      });
+    }
+    if (
+      value.price_unknown === true &&
+      typeof value.amount === "number" &&
+      value.amount > 0
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["price_unknown"],
+        message: `\`pricing.price_unknown: true\` contradicts \`pricing.amount: ${value.amount}\`. If you know the amount, drop \`price_unknown\`; if you don't, drop \`amount\`.`,
       });
     }
   });

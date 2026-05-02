@@ -14,10 +14,7 @@ import { z } from "zod";
 import {
   EMBED_PLATFORMS,
   embedUrlShapeRemedyFor,
-  isKnownEmbedLinkType,
-  validateAsEntityLink,
   validateAsEventEmbed,
-  type KnownEmbedPlatform,
 } from "../embeds/registry";
 import { EVENT_FIELD_LIMITS } from "../events/field-registry";
 import { DateTimeAmsterdam, parseAmsterdamDateTime } from "../shared/datetime";
@@ -118,11 +115,11 @@ export type EmbedUrl = z.infer<typeof EmbedUrlSchema>;
 // Plain `{type, url}` shape. The backend strips whitespace on the server side;
 // the wire contract itself is `{type: string, url: string}`.
 //
-// When `type` matches a known embed platform (spotify/youtube/soundcloud/
-// bandcamp/instagram), the URL must be a canonical resource URL. Unknown
-// `type` values (website, tickets, etc.) stay free-form — the repo's strict
-// rule against hardcoded classifications applies to content, not to media
-// platforms where the embed renderer has a fixed contract.
+// Entity links are human-facing landing pages, not embed-renderer
+// surfaces. Validate only the structural URL shape; per-platform
+// pattern checks belong on `EmbedUrlSchema` (which DOES feed the
+// embed renderer). Bandcamp artist pages and Spotify share URLs are
+// valid landing targets but aren't directly embeddable.
 export const EntityLinkSchema = z
   .object({
     type: z.string().min(1).max(MAX_ENTITY_LINK_TYPE_LENGTH),
@@ -130,18 +127,31 @@ export const EntityLinkSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    if (!isKnownEmbedLinkType(value.type)) return;
-    const platform = value.type.trim().toLowerCase() as KnownEmbedPlatform;
-    // Trim before shape-checking — see EmbedUrlSchema comment.
-    // Entity links use the canonical shape (share URLs OK) — Bandcamp's
-    // `artist.bandcamp.com/album/slug` form is fine here.
-    const result = validateAsEntityLink(value.url.trim(), platform);
-    if (!result.ok) {
+    const trimmed = value.url.trim();
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["url"],
-        message: embedUrlShapeRemedyFor(platform, result.reason, "entity_link"),
-        params: { shape_failure: result.reason },
+        message: "Entity link URL must be a parseable absolute URL.",
+      });
+      return;
+    }
+    if (parsed.protocol !== "https:") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["url"],
+        message: `Entity link URL must use https:// (got ${parsed.protocol}//).`,
+      });
+      return;
+    }
+    if (!parsed.hostname) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["url"],
+        message: "Entity link URL must have a host.",
       });
     }
   });

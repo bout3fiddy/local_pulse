@@ -82,9 +82,38 @@ export function formatEditableEvent(editable: EditableResult, styles: Styles): s
 export function formatEventEditApplied(args: {
   eventResult: unknown;
   replaced: ReplaceEntitiesResult | null;
+  persistence?: {
+    code: "edit_applied" | "edit_partial" | "edit_noop";
+    fields_unchanged?: readonly string[];
+  };
   styles: Styles;
 }): string {
-  const { eventResult, replaced, styles } = args;
+  const { eventResult, replaced, persistence, styles } = args;
+  const code = persistence?.code ?? "edit_applied";
+  if (code === "edit_noop") {
+    return [
+      styles.hint("No-op: the patch matched the existing values."),
+      styles.dim(
+        "Run `localpulse events show <id>` and verify the requested fields if you expected a change.",
+      ),
+    ].join("\n") + "\n";
+  }
+  if (code === "edit_partial") {
+    const lines = [
+      styles.hint("Partial update: some fields persisted, some did not."),
+    ];
+    if (persistence?.fields_unchanged && persistence.fields_unchanged.length > 0) {
+      lines.push(
+        styles.dim(`Unchanged: ${persistence.fields_unchanged.join(", ")}`),
+      );
+    }
+    lines.push(
+      styles.dim(
+        "Run `localpulse events show <id>` to confirm — listed fields may have matched the request, or the server may have rejected them silently.",
+      ),
+    );
+    return `${lines.join("\n")}\n`;
+  }
   const lines: string[] = [];
   if (eventResult !== undefined) lines.push(styles.ok("Event updated."));
   if (replaced) lines.push(`${styles.ok("Entities replaced")} ${styles.dim(`(${replaced.count}).`)}`);

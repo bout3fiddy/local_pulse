@@ -1,6 +1,7 @@
 import { stdout } from "node:process";
 
 import { EventPatchSchema } from "@localpulse/api-contracts";
+import type { ZodIssue } from "zod";
 
 import {
   computeFieldChanges,
@@ -22,7 +23,7 @@ import {
   type EditableResult,
   type ReplaceEntitiesResult,
 } from "../lib/wire";
-import { buildDryRunEnvelope } from "../lib/emit";
+import { buildDryRunEnvelope, emitSchemaInvalid } from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/auth";
 import {
   formatDryRunEventEdit,
@@ -49,13 +50,30 @@ interface SplitEditFields {
   readonly entities: unknown[] | null;
 }
 
-/** `--set` --json envelope; returns undefined when nothing was written. */
-export function formatEditJsonOutput(
-  eventResult: unknown,
-  replaced: ReplaceEntitiesResult | null,
-): Record<string, unknown> | undefined {
+export type EditPersistenceCode = "edit_applied" | "edit_partial" | "edit_noop";
+
+export interface EditPersistence {
+  readonly code: EditPersistenceCode;
+  readonly fields_unchanged?: readonly string[];
+}
+
+/**
+ * `--set` --json envelope. `code` reflects the observed before/after
+ * persistence outcome; `edit_applied` is fabricated only when no
+ * `before` snapshot was taken (legacy / dry-run paths).
+ */
+export function formatEditJsonOutput(args: {
+  eventResult: unknown;
+  replaced: ReplaceEntitiesResult | null;
+  persistence?: EditPersistence;
+}): Record<string, unknown> | undefined {
+  const { eventResult, replaced, persistence } = args;
   if (eventResult === undefined && !replaced) return undefined;
-  const out: Record<string, unknown> = { status: "success", code: "edit_applied" };
+  const code = persistence?.code ?? "edit_applied";
+  const out: Record<string, unknown> = { status: "success", code };
+  if (persistence?.fields_unchanged && persistence.fields_unchanged.length > 0) {
+    out.fields_unchanged = persistence.fields_unchanged;
+  }
   if (eventResult !== undefined) out.event = eventResult;
   if (replaced) out.entities = replaced;
   return out;
@@ -119,10 +137,30 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
     const { flat, entities } = splitEditSetFields(fields);
 
     if (dryRun) {
+      // Run the same Zod validator the backend runs on the real PATCH
+      // so dry-run failure modes match real-edit failure modes for the
+      // schema-validation surface. Constraint-violation 5xx-class
+      // divergences still slip through (only the real DB sees those).
+      if (Object.keys(flat).length > 0) {
+        const parsed = EventPatchSchema.safeParse(flat);
+        if (!parsed.success) {
+          emitSchemaInvalid({
+            file: `events edit ${posterId}`,
+            findings: zodIssuesToFindings(parsed.error.issues),
+            jsonOutput,
+          });
+          return;
+        }
+      }
       const editable = await fetchEditable(apiUrl, token, posterId);
       reportDryRunEventEdit({ editable, flat, entities, jsonOutput });
       return;
     }
+
+    // Snapshot before the patch so the success envelope can report
+    // observed persistence outcome rather than a fabricated
+    // `edit_applied` on a no-op patch.
+    const editableBefore = await fetchEditable(apiUrl, token, posterId);
 
     // Flat PATCH first so a bad title fails before an entities payload
     // ever reaches the DB.
@@ -135,14 +173,27 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
       replaced = await replaceEventEntities(apiUrl, token, posterId, entities);
     }
 
+    const editableAfter = await fetchEditable(apiUrl, token, posterId);
+    const persistence = derivePersistenceCode({
+      before: editableBefore,
+      after: editableAfter,
+      flat,
+      entities,
+    });
+
     if (jsonOutput) {
-      const shaped = formatEditJsonOutput(eventResult, replaced);
+      const shaped = formatEditJsonOutput({ eventResult, replaced, persistence });
       if (shaped !== undefined) {
         stdout.write(`${JSON.stringify(shaped, null, 2)}\n`);
       }
     } else {
       stdout.write(
-        formatEventEditApplied({ eventResult, replaced, styles: currentStyles() }),
+        formatEventEditApplied({
+          eventResult,
+          replaced,
+          persistence,
+          styles: currentStyles(),
+        }),
       );
     }
   } catch (err) {
@@ -152,6 +203,56 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
     }
     throw err;
   }
+}
+
+/**
+ * Observational diff over before/after editable snapshots: edit_noop
+ * when no requested field changed, edit_partial when some changed,
+ * edit_applied when all changed.
+ */
+export function derivePersistenceCode(args: {
+  before: EditableResult;
+  after: EditableResult;
+  flat: Record<string, unknown>;
+  entities: unknown[] | null;
+}): EditPersistence {
+  const { before, after, flat, entities } = args;
+  const beforeEvent = before.event as unknown as Record<string, unknown>;
+  const afterEvent = after.event as unknown as Record<string, unknown>;
+  const overrides: Record<string, unknown> = {};
+  for (const key of Object.keys(flat)) overrides[key] = afterEvent[key] ?? null;
+  if (entities) overrides.entities = after.event.entities ?? null;
+
+  const baseline: Record<string, unknown> = {};
+  for (const key of Object.keys(overrides)) {
+    baseline[key] =
+      key === "entities" ? before.event.entities ?? null : beforeEvent[key] ?? null;
+  }
+
+  const requested = computeFieldChanges(baseline, overrides);
+  if (requested.length === 0) return { code: "edit_applied" };
+
+  const unchanged = requested.filter((r) => !r.changed).map((r) => r.field);
+  const changedCount = requested.length - unchanged.length;
+  if (changedCount === 0) return { code: "edit_noop", fields_unchanged: unchanged };
+  if (unchanged.length > 0) return { code: "edit_partial", fields_unchanged: unchanged };
+  return { code: "edit_applied" };
+}
+
+function zodIssuesToFindings(
+  issues: readonly ZodIssue[],
+): Array<{ field: string; message: string }> {
+  return issues.map((issue) => {
+    let field = "";
+    for (const seg of issue.path) {
+      if (typeof seg === "number") {
+        field += `[${seg}]`;
+      } else {
+        field = field ? `${field}.${seg}` : seg;
+      }
+    }
+    return { field: field || "(root)", message: issue.message };
+  });
 }
 
 function reportDryRunEventEdit(args: {

@@ -18,10 +18,12 @@ export function formatLintOutput(args: {
   card: DraftSummaryCard;
   posterFindings: PosterAuditFinding[];
   allFindings: AuditFinding[];
+  advisories?: AuditFinding[];
   pass: boolean;
   styles: Styles;
 }): string {
-  const { path, card, posterFindings, allFindings, pass, styles } = args;
+  const { path, card, posterFindings, allFindings, advisories, pass, styles } = args;
+  const adv = advisories ?? [];
   const lines: string[] = [];
   lines.push(`${styles.title("Lint:")} ${styles.dim(safeText(path))}`);
   lines.push(`${styles.title("Schema:")} ${styles.ok("valid")}`);
@@ -31,11 +33,24 @@ export function formatLintOutput(args: {
     lines.push(formatPosterFindings(posterFindings, styles).replace(/\n$/, ""));
   }
   if (pass) {
-    lines.push(`${styles.title("Audit:")} ${styles.ok("clean (liveness probes passed)")}`);
+    if (adv.length > 0) {
+      lines.push(
+        `${styles.title("Audit:")} ${styles.ok("clean (liveness probes passed)")}, with ${adv.length} advisor${adv.length === 1 ? "y" : "ies"}:`,
+      );
+      lines.push(formatAuditFindings(adv).replace(/\n$/, ""));
+    } else {
+      lines.push(`${styles.title("Audit:")} ${styles.ok("clean (liveness probes passed)")}`);
+    }
     return `${lines.join("\n")}\n`;
   }
   if (allFindings.length > 0) {
     lines.push(formatAuditFindings(allFindings).replace(/\n$/, ""));
+  }
+  if (adv.length > 0) {
+    lines.push(
+      `${styles.title("Advisories")} (publish proceeds; review for follow-up):`,
+    );
+    lines.push(formatAuditFindings(adv).replace(/\n$/, ""));
   }
   return `${lines.join("\n")}\n`;
 }

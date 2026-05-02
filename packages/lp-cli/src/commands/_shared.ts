@@ -50,10 +50,13 @@ export type CreateAndUploadResult = {
   eventData: EventDraftData;
   apiUrl: string;
   token: string;
-  /** Always empty on the success path — any audit finding blocks before
-   * the result is built. Kept on the result so the JSON envelope's
-   * `audit.findings` shape stays stable. */
+  /** Always empty on the success path — any blocking audit finding
+   * fails the gate before the result is built. Kept on the result so
+   * the JSON envelope's `audit.findings` shape stays stable. */
   findings: AuditFinding[];
+  /** Warn-tier audit findings — surfaced in the success envelope and
+   * to stderr, but they do not block the operation. */
+  advisories: AuditFinding[];
   /** Network-probe warnings (embed liveness couldn't complete, venue-check
    * unreachable). NOT audit findings — transient network issues surface
    * here for visibility but never gate the operation. */
@@ -74,22 +77,43 @@ export type CreateAndUploadResult = {
 export type AuditSummary = {
   pass: boolean;
   findings: AuditFinding[];
+  /** Warn-tier findings: surface in the envelope and stderr, but they
+   * do not block exit. Always populated, even on success. */
+  advisories: AuditFinding[];
 };
 
 export function buildAuditSummary(args: {
   findings: AuditFinding[];
+  advisories?: AuditFinding[];
 }): AuditSummary {
   return {
     pass: args.findings.length === 0,
     findings: args.findings,
+    advisories: args.advisories ?? [],
   };
 }
 
+/** Surface warn-tier findings without blocking. Prints to stderr in
+ * the human path; JSON consumers read `advisories[]` from the
+ * envelope (populated separately by each command). */
+export function reportAdvisories(
+  advisories: AuditFinding[],
+  opts: { jsonOutput: boolean },
+): void {
+  if (advisories.length === 0) return;
+  if (opts.jsonOutput) return;
+  const count = advisories.length;
+  process.stderr.write(
+    `Advisory: ${count} finding${count === 1 ? "" : "s"} (publish proceeds; review for follow-up).\n${formatAuditFindings(advisories)}`,
+  );
+}
+
 // Audit gate shared across `events publish`, `drafts create`,
-// `drafts edit --set`, and `drafts lint` — any finding blocks the
-// operation, no per-invocation override exists. Strict-flag parsing
-// rejects `--allow-warnings` / `--force` / `--dismiss-*` before the
-// audit even runs.
+// `drafts edit --set`, and `drafts lint`. Blocking findings fail the
+// gate; warn-tier advisories do not block but should be surfaced via
+// `reportAdvisories` separately. Strict-flag parsing rejects
+// `--allow-warnings` / `--force` / `--dismiss-*` before the audit
+// even runs.
 export function reportAuditFindings(
   findings: AuditFinding[],
   opts: { jsonOutput: boolean },
@@ -253,13 +277,21 @@ export async function runCreateAndUpload(
       ...dryRunAudit.findings,
       ...dryRunLiveness.findings,
     ];
+    const allDryRunAdvisories = [
+      ...dryRunAudit.advisories,
+      ...dryRunLiveness.advisories,
+    ];
     if (reportAuditFindings(allDryRunFindings, { jsonOutput }) === "block") {
       return null;
     }
-    // Both gates passed — every audit-running surface blocks uniformly,
-    // so the success envelope's `audit.pass`, `poster_findings`, and
-    // `publishable` are always clean here.
-    const auditSummary = buildAuditSummary({ findings: allDryRunFindings });
+    reportAdvisories(allDryRunAdvisories, { jsonOutput });
+    // The blocking gate passed — warn-tier advisories are surfaced
+    // separately via `reportAdvisories` and ride along on the JSON
+    // envelope as `audit.advisories[]`.
+    const auditSummary = buildAuditSummary({
+      findings: allDryRunFindings,
+      advisories: allDryRunAdvisories,
+    });
     const summary = buildDryRunEnvelope("drafts.create", {
       valid: true,
       event_json: eventJsonPath,
@@ -315,6 +347,7 @@ export async function runCreateAndUpload(
     ...venueCheck.findings,
     ...liveness.findings,
   ];
+  const allAdvisories = [...audit.advisories, ...liveness.advisories];
   // Only Places-API transients surface as `check_warnings[]`; embed
   // liveness transients are blocking findings, not warnings.
   const checkWarnings: AuditFinding[] = [...venueCheck.warnings];
@@ -324,6 +357,7 @@ export async function runCreateAndUpload(
   if (reportAuditFindings(allFindings, { jsonOutput }) === "block") {
     return null;
   }
+  reportAdvisories(allAdvisories, { jsonOutput });
   // The audit gate above is the last writer of `findings`; on the
   // success path callers always observe an empty array.
   const findings: AuditFinding[] = [];
@@ -453,6 +487,7 @@ export async function runCreateAndUpload(
     apiUrl,
     token,
     findings,
+    advisories: allAdvisories,
     checkWarnings,
     collided,
     posterFindings: [],

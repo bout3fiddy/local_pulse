@@ -28,6 +28,11 @@ export interface DedupeInput {
   readonly venue_city: string | null;
   readonly location_hint: string | null;
   readonly urls: readonly string[];
+  /** Normalized incoming ticketing URL (lowercase, trimmed). Carried
+   * separately from `urls[]` so SQL can detect the "both rows have a
+   * ticketing_url and they differ" hard split — siblings of a
+   * multi-night run with separate `?event=<uuid>` URLs. */
+  readonly ticketing_url: string | null;
 }
 
 /** Typed projection of SQL candidate similarity fields. */
@@ -51,6 +56,9 @@ export interface DedupeCandidate {
    * applied to scoring when candidate_venue_missing is also true, so the
    * legacy-row dedupe path has a strong title signal to lean on. */
   readonly title_prefix_match: boolean;
+  /** Both rows carry a ticketing_url and the two differ. Hard
+   * "different events" signal — the score returns 0. */
+  readonly ticketing_url_differs: boolean;
 }
 
 /** Ingestion metadata used to derive `DedupeInput`. */
@@ -68,16 +76,13 @@ export interface IngestionMetadataLike {
 // Thresholds (port module-level constants)
 // ---------------------------------------------------------------------------
 
-export const DEDUP_DATETIME_STRONG_MATCH_HOURS = 6.0;
-export const DEDUP_DATETIME_MEDIUM_MATCH_HOURS = 24.0;
-export const DEDUP_DATETIME_MEDIUM_MATCH_SCORE = 0.75;
-export const DEDUP_DATETIME_WEAK_MATCH_SCORE = 0.35;
-
 export const DEDUP_URL_EXACT_MATCH_SCORE = 0.95;
-export const DEDUP_TITLE_COMPONENT_WEIGHT = 0.42;
-export const DEDUP_VENUE_COMPONENT_WEIGHT = 0.26;
-export const DEDUP_CITY_COMPONENT_WEIGHT = 0.10;
-export const DEDUP_DATETIME_COMPONENT_WEIGHT = 0.22;
+// Same title + same venue = same event series; multi-night runs of a
+// play / festival merge under the existing slug. Datetime stays in
+// the candidate query for windowing but is not a score component.
+export const DEDUP_TITLE_COMPONENT_WEIGHT = 0.5;
+export const DEDUP_VENUE_COMPONENT_WEIGHT = 0.35;
+export const DEDUP_CITY_COMPONENT_WEIGHT = 0.15;
 export const DEDUP_MIN_STRUCTURED_SIGNALS_FOR_STRONG_MATCH = 2;
 export const DEDUP_SINGLE_SIGNAL_MAX_SCORE = 0.79;
 
@@ -151,7 +156,16 @@ export const CANDIDATE_QUERY_SQL = `
             WHEN starts_with(public.immutable_unaccent(LOWER(e.title)), public.immutable_unaccent(LOWER($1))) THEN TRUE
             WHEN starts_with(public.immutable_unaccent(LOWER($1)), public.immutable_unaccent(LOWER(e.title))) THEN TRUE
             ELSE FALSE
-        END AS title_prefix_match
+        END AS title_prefix_match,
+        -- Both rows have a ticketing URL and the two differ →
+        -- "different events" signal. Falls through to the score blend
+        -- when either side is missing one.
+        CASE
+            WHEN $9::text IS NULL THEN FALSE
+            WHEN p.ticketing_url IS NULL OR TRIM(p.ticketing_url) = '' THEN FALSE
+            WHEN LOWER(TRIM(p.ticketing_url)) = $9::text THEN FALSE
+            ELSE TRUE
+        END AS ticketing_url_differs
     FROM events e
     JOIN posters p ON p.poster_id = e.poster_id
     WHERE p.published = TRUE
@@ -239,6 +253,9 @@ function normalizeUrls(metadata: IngestionMetadataLike): string[] {
 }
 
 export function buildDedupeInput(metadata: IngestionMetadataLike): DedupeInput {
+  const rawTicketing = metadata.ticketing_url
+    ? String(metadata.ticketing_url).trim().toLowerCase()
+    : "";
   return {
     event_title: normalizeText(metadata.event_title ?? null),
     event_datetime: normalizeDatetime(metadata.event_datetime ?? null),
@@ -246,6 +263,7 @@ export function buildDedupeInput(metadata: IngestionMetadataLike): DedupeInput {
     venue_city: normalizeText(metadata.venue_city ?? null),
     location_hint: normalizeText(metadata.location_hint ?? null),
     urls: normalizeUrls(metadata),
+    ticketing_url: rawTicketing || null,
   };
 }
 
@@ -284,26 +302,8 @@ export function candidateFromRow(row: Record<string, unknown>): DedupeCandidate 
     datetime_distance_hours: datetimeDistanceHours,
     candidate_venue_missing: Boolean(row["candidate_venue_missing"]),
     title_prefix_match: Boolean(row["title_prefix_match"]),
+    ticketing_url_differs: Boolean(row["ticketing_url_differs"]),
   };
-}
-
-function computeDatetimeSimilarity(args: {
-  input: DedupeInput;
-  datetimeDistanceHours: number | null;
-  dateWindowHours: number;
-}): number | null {
-  if (
-    args.input.event_datetime === null ||
-    args.datetimeDistanceHours === null
-  ) {
-    return null;
-  }
-  if (args.datetimeDistanceHours <= DEDUP_DATETIME_STRONG_MATCH_HOURS) return 1.0;
-  if (args.datetimeDistanceHours <= DEDUP_DATETIME_MEDIUM_MATCH_HOURS)
-    return DEDUP_DATETIME_MEDIUM_MATCH_SCORE;
-  if (args.datetimeDistanceHours <= args.dateWindowHours)
-    return DEDUP_DATETIME_WEAK_MATCH_SCORE;
-  return 0.0;
 }
 
 export function computeCandidateScore(args: {
@@ -313,6 +313,11 @@ export function computeCandidateScore(args: {
 }): number {
   const components: [number, number][] = [];
   const { candidate, input } = args;
+
+  // Both rows carry a ticketing URL and the two differ →
+  // structurally distinct events; disqualify outright. When either
+  // side is missing a URL, fall through to the title/venue blend.
+  if (candidate.ticketing_url_differs) return 0.0;
 
   if (input.event_title !== null) {
     // When the candidate row has no venue_name and the titles share a
@@ -349,15 +354,6 @@ export function computeCandidateScore(args: {
       DEDUP_CITY_COMPONENT_WEIGHT,
       Math.min(candidate.city_similarity, 1.0),
     ]);
-  }
-
-  const datetimeSim = computeDatetimeSimilarity({
-    input,
-    datetimeDistanceHours: candidate.datetime_distance_hours,
-    dateWindowHours: args.dateWindowHours,
-  });
-  if (datetimeSim !== null) {
-    components.push([DEDUP_DATETIME_COMPONENT_WEIGHT, datetimeSim]);
   }
 
   let metadataScore = 0.0;
@@ -415,6 +411,7 @@ export async function findDuplicate(
     input.event_datetime,
     Math.trunc(opts.dateWindowHours),
     Math.trunc(opts.maxCandidates),
+    input.ticketing_url,
   ];
   const rows = (await conn.unsafe(
     CANDIDATE_QUERY_SQL,

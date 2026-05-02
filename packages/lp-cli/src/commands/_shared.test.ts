@@ -9,6 +9,7 @@ describe("buildAuditSummary", () => {
     expect(buildAuditSummary({ findings: [] })).toEqual({
       pass: true,
       findings: [],
+      advisories: [],
     });
   });
 
@@ -19,6 +20,18 @@ describe("buildAuditSummary", () => {
     expect(buildAuditSummary({ findings })).toEqual({
       pass: false,
       findings,
+      advisories: [],
+    });
+  });
+
+  it("preserves the advisories array when warn-tier findings are present", () => {
+    const advisories: AuditFinding[] = [
+      { field: "entities", message: "no links", action: "consider adding" },
+    ];
+    expect(buildAuditSummary({ findings: [], advisories })).toEqual({
+      pass: true,
+      findings: [],
+      advisories,
     });
   });
 });

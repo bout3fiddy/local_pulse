@@ -174,4 +174,30 @@ describe("detectNonEnglish", () => {
       ),
     ).toBe("en");
   });
+
+  // franc-min's trigram model false-positives on short English
+  // fragments using verbs whose trigrams overlap Dutch ("opens",
+  // "closes", "bill"). The Germanic override demotes nld/swe/...
+  // → en when no strong function word for that language is present.
+  it("passes 'Support opens, headliner closes.' (English verb false-positive)", () => {
+    expect(
+      detectNonEnglish("Support opens, headliner closes. All standing."),
+    ).toBe("en");
+  });
+
+  it("passes 'Top of the bill, support second.' (English idiom)", () => {
+    expect(
+      detectNonEnglish(
+        "Top of the bill, support second. Doors at half eight, music at nine.",
+      ),
+    ).toBe("en");
+  });
+
+  it("still flags Dutch even when carrying English loanwords (override only fires without a strong Dutch token)", () => {
+    expect(
+      detectNonEnglish(
+        "De doors gaan open om 19:30. Het is een avond met bijzondere gasten.",
+      ),
+    ).toBe("not-en");
+  });
 });

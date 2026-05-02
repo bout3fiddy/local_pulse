@@ -23,6 +23,7 @@ import {
 } from "../../lib/wire";
 import { draftsEditHelp } from "../../help";
 import {
+  allAuditFindings,
   auditEmbedUrlLiveness,
   auditEventDraftData,
   buildSummaryCard,
@@ -46,6 +47,7 @@ import {
 } from "@localpulse/api-contracts";
 import {
   buildAuditSummary,
+  reportAdvisories,
   reportAuditFindings,
   type AuditSummary,
 } from "../_shared";
@@ -61,17 +63,21 @@ import {
  * whenever no event_data audit ran — a false "clean audit" signal for
  * automation keyed off `audit.pass`.
  */
-export function buildEditAuditSummary(
-  mergedEventData: EventDraftData | null,
-  findings: AuditFinding[],
-): AuditSummary {
+export function buildEditAuditSummary(args: {
+  mergedEventData: EventDraftData | null;
+  findings: AuditFinding[];
+  advisories?: AuditFinding[];
+}): AuditSummary {
   // `mergedEventData === null` means the merge wasn't valid (legacy
   // strict-schema case); emit `pass: false` with an empty findings array
   // so automation reads "not clean" without claiming any specific issue.
-  if (mergedEventData == null) {
-    return { pass: false, findings: [] };
+  if (args.mergedEventData == null) {
+    return { pass: false, findings: [], advisories: [] };
   }
-  return buildAuditSummary({ findings });
+  return buildAuditSummary({
+    findings: args.findings,
+    advisories: args.advisories ?? [],
+  });
 }
 
 /**
@@ -197,16 +203,19 @@ export async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: R
     // `embed_urls[]` URL slipped in via `--set` must trip the same gate
     // it would on `events publish`.
     const auditFindings: AuditFinding[] = [];
+    const auditAdvisories: AuditFinding[] = [];
     if (mergedEventData) {
       const baseAudit = auditEventDraftData(mergedEventData);
       const livenessAudit = await auditEmbedUrlLiveness(mergedEventData);
       auditFindings.push(...baseAudit.findings, ...livenessAudit.findings);
+      auditAdvisories.push(...baseAudit.advisories, ...livenessAudit.advisories);
     }
     if (
       reportAuditFindings(auditFindings, { jsonOutput }) === "block"
     ) {
       return;
     }
+    reportAdvisories(auditAdvisories, { jsonOutput });
 
     if (dryRun) {
       reportDryRunEdit({
@@ -215,6 +224,7 @@ export async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: R
         eventDataOverrides,
         mergedEventData,
         auditFindings,
+        auditAdvisories,
         jsonOutput,
       });
       return;
@@ -230,10 +240,17 @@ export async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: R
         draft_id: patched.id,
         draft: patched,
         edit_url: draftEditUrl(baseUrl, patched.id),
-        audit: buildEditAuditSummary(mergedEventData, auditFindings),
+        audit: buildEditAuditSummary({
+          mergedEventData,
+          findings: auditFindings,
+          advisories: auditAdvisories,
+        }),
       };
       if (mergedEventData) {
-        out.summary = buildSummaryCard(mergedEventData, auditFindings);
+        out.summary = buildSummaryCard(
+          mergedEventData,
+          allAuditFindings({ findings: auditFindings, advisories: auditAdvisories }),
+        );
         out.embed_coverage = computeEmbedCoverage(mergedEventData);
       }
       stdout.write(`${JSON.stringify(out)}\n`);
@@ -245,7 +262,14 @@ export async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: R
       formatDraftEditApplied({ draftId: patched.id, status: patched.status, baseUrl, styles }),
     );
     if (mergedEventData) {
-      stdout.write(formatSummaryCard(buildSummaryCard(mergedEventData, auditFindings)));
+      stdout.write(
+        formatSummaryCard(
+          buildSummaryCard(
+            mergedEventData,
+            allAuditFindings({ findings: auditFindings, advisories: auditAdvisories }),
+          ),
+        ),
+      );
     }
   } catch (err) {
     if (err instanceof CliApiError && err.httpStatus === 404) {
@@ -266,6 +290,9 @@ function reportDryRunEdit(args: {
   // dry-run envelope is built). Threaded in to keep the audit summary
   // and `pass: true` derivation in one place.
   auditFindings: AuditFinding[];
+  /** Warn-tier findings from the same audit pass — non-blocking but
+   * surfaced in the dry-run envelope so agents can preview them. */
+  auditAdvisories: AuditFinding[];
   jsonOutput: boolean;
 }): void {
   const {
@@ -274,6 +301,7 @@ function reportDryRunEdit(args: {
     eventDataOverrides,
     mergedEventData,
     auditFindings,
+    auditAdvisories,
     jsonOutput,
   } = args;
   const currentTop = (draftBefore ?? {}) as unknown as Record<string, unknown>;
@@ -291,7 +319,11 @@ function reportDryRunEdit(args: {
   if (jsonOutput) {
     const payload: Record<string, unknown> = {
       changes,
-      audit: buildEditAuditSummary(mergedEventData, auditFindings),
+      audit: buildEditAuditSummary({
+        mergedEventData,
+        findings: auditFindings,
+        advisories: auditAdvisories,
+      }),
     };
     if (mergedEventData) {
       payload.embed_coverage = computeEmbedCoverage(mergedEventData);

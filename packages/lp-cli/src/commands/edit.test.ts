@@ -57,7 +57,7 @@ describe("splitEditSetFields", () => {
 describe("formatEditJsonOutput", () => {
   it("wraps a flat-only update in an edit_applied success envelope", () => {
     const patchResult = { event_updated: true, title: "New Title" };
-    expect(formatEditJsonOutput(patchResult, null)).toEqual({
+    expect(formatEditJsonOutput({ eventResult: patchResult, replaced: null })).toEqual({
       status: "success",
       code: "edit_applied",
       event: patchResult,
@@ -66,7 +66,7 @@ describe("formatEditJsonOutput", () => {
 
   it("wraps an entities-only update in an edit_applied success envelope", () => {
     const replaced = { status: "replaced" as const, count: 3 };
-    expect(formatEditJsonOutput(undefined, replaced)).toEqual({
+    expect(formatEditJsonOutput({ eventResult: undefined, replaced })).toEqual({
       status: "success",
       code: "edit_applied",
       entities: replaced,
@@ -76,7 +76,7 @@ describe("formatEditJsonOutput", () => {
   it("wraps both event and entities under the same envelope", () => {
     const patchResult = { event_updated: true };
     const replaced = { status: "replaced" as const, count: 2 };
-    expect(formatEditJsonOutput(patchResult, replaced)).toEqual({
+    expect(formatEditJsonOutput({ eventResult: patchResult, replaced })).toEqual({
       status: "success",
       code: "edit_applied",
       event: patchResult,
@@ -85,7 +85,95 @@ describe("formatEditJsonOutput", () => {
   });
 
   it("returns undefined when neither branch ran (nothing to print)", () => {
-    expect(formatEditJsonOutput(undefined, null)).toBeUndefined();
+    expect(formatEditJsonOutput({ eventResult: undefined, replaced: null })).toBeUndefined();
+  });
+
+  it("emits edit_noop when persistence reports no observed change", () => {
+    const replaced = { status: "replaced" as const, count: 1 };
+    const out = formatEditJsonOutput({
+      eventResult: undefined,
+      replaced,
+      persistence: { code: "edit_noop", fields_unchanged: ["entities"] },
+    });
+    expect(out).toEqual({
+      status: "success",
+      code: "edit_noop",
+      fields_unchanged: ["entities"],
+      entities: replaced,
+    });
+  });
+
+  it("emits edit_partial when some fields persisted and some did not", () => {
+    const patchResult = { event_updated: true, title: "New Title" };
+    const out = formatEditJsonOutput({
+      eventResult: patchResult,
+      replaced: null,
+      persistence: { code: "edit_partial", fields_unchanged: ["description"] },
+    });
+    expect(out?.code).toBe("edit_partial");
+    expect(out?.fields_unchanged).toEqual(["description"]);
+  });
+});
+
+describe("derivePersistenceCode", () => {
+  // Exercise the before/after observational diff that drives the
+  // envelope's `code` field. Pre-0.18 the CLI reported `edit_applied`
+  // unconditionally; the regression here is the silent-success bug.
+  function makeEditable(event: Record<string, unknown>): {
+    poster_id: string;
+    event: Record<string, unknown> & { entities: unknown };
+  } {
+    return {
+      poster_id: "test",
+      event: { entities: [], ...event } as Record<string, unknown> & { entities: unknown },
+    };
+  }
+
+  it("returns edit_applied when every requested flat field changed", async () => {
+    const { derivePersistenceCode } = await import("./edit");
+    const result = derivePersistenceCode({
+      before: makeEditable({ title: "Old" }) as never,
+      after: makeEditable({ title: "New" }) as never,
+      flat: { title: "New" },
+      entities: null,
+    });
+    expect(result.code).toBe("edit_applied");
+  });
+
+  it("returns edit_noop when no requested flat field changed", async () => {
+    const { derivePersistenceCode } = await import("./edit");
+    const result = derivePersistenceCode({
+      before: makeEditable({ title: "Same" }) as never,
+      after: makeEditable({ title: "Same" }) as never,
+      flat: { title: "Same" },
+      entities: null,
+    });
+    expect(result.code).toBe("edit_noop");
+    expect(result.fields_unchanged).toEqual(["title"]);
+  });
+
+  it("returns edit_partial when some fields changed and some did not", async () => {
+    const { derivePersistenceCode } = await import("./edit");
+    const result = derivePersistenceCode({
+      before: makeEditable({ title: "Old", description: "Same" }) as never,
+      after: makeEditable({ title: "New", description: "Same" }) as never,
+      flat: { title: "New", description: "Same" },
+      entities: null,
+    });
+    expect(result.code).toBe("edit_partial");
+    expect(result.fields_unchanged).toEqual(["description"]);
+  });
+
+  it("returns edit_noop when entities patch did not change the array", async () => {
+    const { derivePersistenceCode } = await import("./edit");
+    const ents = [{ name: "Aizy", entity_type: "musician" }];
+    const result = derivePersistenceCode({
+      before: makeEditable({ entities: ents }) as never,
+      after: makeEditable({ entities: ents }) as never,
+      flat: {},
+      entities: ents,
+    });
+    expect(result.code).toBe("edit_noop");
   });
 });
 

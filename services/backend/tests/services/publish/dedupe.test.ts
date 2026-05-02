@@ -14,8 +14,6 @@ import {
   CANDIDATE_QUERY_SQL,
   candidateFromRow,
   computeCandidateScore,
-  DEDUP_DATETIME_MEDIUM_MATCH_SCORE,
-  DEDUP_DATETIME_WEAK_MATCH_SCORE,
   DEDUP_SINGLE_SIGNAL_MAX_SCORE,
   DEDUP_URL_EXACT_MATCH_SCORE,
   hasDedupeSignals,
@@ -150,7 +148,10 @@ describe("computeCandidateScore", () => {
     expect(score).toBe(DEDUP_SINGLE_SIGNAL_MAX_SCORE);
   });
 
-  test("strong match within 6h bumps datetime component to 1.0", () => {
+  test("title + venue + city all match → score floors at 1.0 regardless of datetime", () => {
+    // 0.18: datetime no longer contributes to the score blend, so a
+    // matching triple of title/venue/city produces a 1.0 score even
+    // when the candidate's datetime is hours away.
     const cand = candidateFromRow({
       poster_id: "p1",
       title_similarity: 1,
@@ -168,7 +169,10 @@ describe("computeCandidateScore", () => {
     expect(score).toBeCloseTo(1.0, 6);
   });
 
-  test("medium-match window (<=24h) applies medium score", () => {
+  // Datetime is not a score component — multi-night runs of the same
+  // show merge under the existing slug. Datetime stays in the
+  // candidate query for windowing only.
+  test("datetime alone returns 0 (no datetime weight in score blend)", () => {
     const cand = candidateFromRow({
       poster_id: "p1",
       title_similarity: 0,
@@ -176,7 +180,7 @@ describe("computeCandidateScore", () => {
       city_similarity: 0,
       location_similarity: 0,
       url_exact_match: 0,
-      datetime_distance_hours: 20,
+      datetime_distance_hours: 2,
     });
     const onlyDate = buildDedupeInput({
       event_datetime: new Date("2026-04-16T18:00:00Z"),
@@ -186,31 +190,45 @@ describe("computeCandidateScore", () => {
       input: onlyDate,
       dateWindowHours: 48,
     });
-    // Single signal (datetime only) → capped at single-signal max
-    expect(score).toBeLessThanOrEqual(DEDUP_SINGLE_SIGNAL_MAX_SCORE);
-    // Underlying datetime contribution = DEDUP_DATETIME_MEDIUM_MATCH_SCORE.
-    expect(score).toBe(DEDUP_DATETIME_MEDIUM_MATCH_SCORE);
+    expect(score).toBe(0);
   });
 
-  test("weak-match window (>24h, <=dateWindow) applies weak score", () => {
+  test("multi-night run (same title+venue, different dates, no ticketing_url) merges", () => {
     const cand = candidateFromRow({
-      poster_id: "p1",
-      title_similarity: 0,
-      venue_similarity: 0,
-      city_similarity: 0,
+      poster_id: "existing-night-1",
+      title_similarity: 1,
+      venue_similarity: 1,
+      city_similarity: 1,
       location_similarity: 0,
       url_exact_match: 0,
-      datetime_distance_hours: 40,
-    });
-    const onlyDate = buildDedupeInput({
-      event_datetime: new Date("2026-04-16T18:00:00Z"),
+      datetime_distance_hours: 24, // next night
+      ticketing_url_differs: false,
     });
     const score = computeCandidateScore({
       candidate: cand,
-      input: onlyDate,
+      input: baseInput,
+      dateWindowHours: 168,
+    });
+    expect(score).toBeGreaterThanOrEqual(0.95);
+  });
+
+  test("identical title + venue but different ticketing URLs → score 0 (different events)", () => {
+    const cand = candidateFromRow({
+      poster_id: "existing",
+      title_similarity: 1,
+      venue_similarity: 1,
+      city_similarity: 1,
+      location_similarity: 0,
+      url_exact_match: 0,
+      datetime_distance_hours: 0,
+      ticketing_url_differs: true,
+    });
+    const score = computeCandidateScore({
+      candidate: cand,
+      input: baseInput,
       dateWindowHours: 48,
     });
-    expect(score).toBe(DEDUP_DATETIME_WEAK_MATCH_SCORE);
+    expect(score).toBe(0);
   });
 
   // Regression: "Cocobolo" vs "Cocobolo — Shooting From the Hip release
