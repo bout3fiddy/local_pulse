@@ -57,6 +57,7 @@ export interface PosterAuditFinding {
   /** Numeric / hash details so agents can render their own remedies. */
   readonly observed?: number;
   readonly minimum?: number;
+  readonly maximum?: number;
   readonly width?: number;
   readonly height?: number;
   readonly sha256?: string;
@@ -343,7 +344,7 @@ function vectorFileSizeBound(
     reason: "too_large",
     file: file.path,
     observed,
-    minimum: maximum,
+    maximum,
     message: `Poster is ${formatBytes(observed)}, above the ${formatBytes(maximum)} publish cap.`,
     action:
       file.kind === "image"

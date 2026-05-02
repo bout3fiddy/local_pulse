@@ -267,14 +267,16 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
  * workers fix the input rather than retrying; connection-class
  * errors stay 500 + retry.
  */
-const PG_CONSTRAINT_CODES: ReadonlySet<string> = new Set([
-  "23505", // unique_violation
-  "23503", // foreign_key_violation
-  "23514", // check_violation
-  "23502", // not_null_violation
-  "22008", // datetime_field_overflow
-  "22007", // invalid_datetime_format
-]);
+/** SQLSTATE classes handled as permanent input errors:
+ *  - `22xxx` data exceptions (numeric out of range, datetime format, etc.)
+ *  - `23xxx` integrity constraint violations (unique, FK, check, not-null,
+ *    exclusion, restrict). The full class is treated as non-retryable so
+ *    less-common codes (e.g. `23P01` exclusion violations) don't fall
+ *    through to the 500 retry path.
+ */
+function isPgInputErrorCode(code: string): boolean {
+  return code.startsWith("22") || code.startsWith("23");
+}
 
 export function classifyEventPatchError(
   c: Context<AppEnv>,
@@ -282,7 +284,7 @@ export function classifyEventPatchError(
   posterId: string,
 ): Response {
   const pg = readPostgresError(err);
-  if (pg && PG_CONSTRAINT_CODES.has(pg.code)) {
+  if (pg && isPgInputErrorCode(pg.code)) {
     return c.json(
       {
         detail: `Could not apply event patch for poster ${posterId} — DB rejected the patch as a permanent constraint violation (${pg.code}${pg.constraint ? ` ${pg.constraint}` : ""}). Fix the input and resubmit; retry without changes will fail identically.`,
