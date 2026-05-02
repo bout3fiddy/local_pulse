@@ -157,10 +157,16 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
       return;
     }
 
-    // Snapshot before the patch so the success envelope can report
-    // observed persistence outcome rather than a fabricated
-    // `edit_applied` on a no-op patch.
-    const editableBefore = await fetchEditable(apiUrl, token, posterId);
+    // Pre-write snapshot is best-effort: a transient read-path
+    // failure must not abort a perfectly healthy write. When the
+    // snapshot fails, we lose the persistence-verification signal and
+    // fall back to a fabricated `edit_applied` (the legacy envelope).
+    let editableBefore: EditableResult | null = null;
+    try {
+      editableBefore = await fetchEditable(apiUrl, token, posterId);
+    } catch {
+      // Swallow — let the writes proceed.
+    }
 
     // Flat PATCH first so a bad title fails before an entities payload
     // ever reaches the DB.
@@ -173,21 +179,22 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
       replaced = await replaceEventEntities(apiUrl, token, posterId, entities);
     }
 
-    // Post-write fetch is best-effort: the patch already committed,
-    // so a transient GET failure must not flip the command to a
-    // failure exit. On error, fall through with the legacy
-    // `edit_applied` envelope (no observed-persistence claim).
+    // Post-write snapshot is also best-effort: the patch already
+    // committed, so a transient GET failure must not flip the command
+    // to a failure exit.
     let persistence: EditPersistence = { code: "edit_applied" };
-    try {
-      const editableAfter = await fetchEditable(apiUrl, token, posterId);
-      persistence = derivePersistenceCode({
-        before: editableBefore,
-        after: editableAfter,
-        flat,
-        entities,
-      });
-    } catch {
-      // Swallow — the writes succeeded; we just can't observe persistence.
+    if (editableBefore) {
+      try {
+        const editableAfter = await fetchEditable(apiUrl, token, posterId);
+        persistence = derivePersistenceCode({
+          before: editableBefore,
+          after: editableAfter,
+          flat,
+          entities,
+        });
+      } catch {
+        // Swallow — the writes succeeded; we just can't observe persistence.
+      }
     }
 
     if (jsonOutput) {
