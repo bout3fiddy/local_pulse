@@ -281,7 +281,7 @@ describe("auditEventDraftData", () => {
     expect(result.findings.some((f) => f.field === "entities[0].description")).toBe(true);
   });
 
-  it("warns on entities[0].links when only links are missing", () => {
+  it("emits an entities.no_links advisory when only links are missing", () => {
     const result = auditEventDraftData(payloadWith({
       entities: [{
         name: "DJ Test",
@@ -290,15 +290,25 @@ describe("auditEventDraftData", () => {
         description: "A touring DJ.",
       }],
     }));
-    expect(result.findings.some((f) => f.field === "entities[0].links")).toBe(true);
+    // `entities.no_links` is warn-tier — surfaces in advisories[],
+    // not findings[].
+    expect(result.findings.some((f) => f.field === "entities[0].links")).toBe(false);
+    expect(
+      result.advisories.some(
+        (f) =>
+          f.field === "entities[0].links" &&
+          f.rule_id === "entities.no_links",
+      ),
+    ).toBe(true);
   });
 
-  it("emits a single combined finding when an entity has neither description nor links", () => {
+  it("emits a single combined advisory when an entity has neither description nor links", () => {
     // Regression: the per-field findings (`entities[i].description`,
     // `entities[i].links`) used to fire alongside the combined
     // `entities[i]` finding, so one under-linked entity produced three
     // findings. Suppress the per-field ones when both are missing so
-    // the stronger combined finding stands alone.
+    // the stronger combined finding stands alone. Now warn-tier so it
+    // surfaces in advisories[] rather than blocking findings[].
     const result = auditEventDraftData(payloadWith({
       entities: [{
         name: "DJ Test",
@@ -309,9 +319,11 @@ describe("auditEventDraftData", () => {
     const entityFindings = result.findings.filter((f) =>
       f.field.startsWith("entities["),
     );
-    // event_role is set, so the only entity finding should be the
-    // combined one — no stray description/links per-field findings.
-    expect(entityFindings.map((f) => f.field)).toEqual(["entities[0]"]);
+    expect(entityFindings).toEqual([]);
+    const entityAdvisories = result.advisories.filter((f) =>
+      f.field.startsWith("entities["),
+    );
+    expect(entityAdvisories.map((f) => f.field)).toEqual(["entities[0]"]);
   });
 
   it("does not warn when entity has at least one link", () => {
@@ -785,13 +797,20 @@ describe("auditEventDraftData", () => {
   });
 
   // Underlinked entities
-  it("flags entity with no links and no description", () => {
+  it("emits a warn-tier advisory when an entity has no links and no description", () => {
     const result = auditEventDraftData(payloadWith({
       entities: [{ name: "Grote Zaal", entity_type: "venue", event_role: "host" }],
     }));
     expect(
       result.findings.some(
         (f) => f.field === "entities[0]" && /no links and no description/.test(f.message),
+      ),
+    ).toBe(false);
+    expect(
+      result.advisories.some(
+        (f) =>
+          f.field === "entities[0]" &&
+          f.rule_id === "entities.underlinked",
       ),
     ).toBe(true);
   });
@@ -1373,7 +1392,7 @@ describe("auditEventDraftData", () => {
 
   it("does not double-flag when a bill entity has no description and no links", () => {
     // `auditUnderlinkedEntities` owns this case with a combined
-    // `entities[i]` finding; `auditEntityMusicLinkCoverage` stays silent so
+    // `entities[i]` advisory; `auditEntityMusicLinkCoverage` stays silent so
     // we don't pile a second finding on the same entity row.
     const result = auditEventDraftData(payloadWith({
       performers: ["Omar Souleyman"],
@@ -1397,7 +1416,7 @@ describe("auditEventDraftData", () => {
     );
     expect(musicLinkHits).toHaveLength(0);
     expect(
-      result.findings.some(
+      result.advisories.some(
         (f) => f.field === "entities[0]" && /no links and no description/.test(f.message),
       ),
     ).toBe(true);
@@ -1811,6 +1830,70 @@ describe("Bandcamp in the audit", () => {
     expect(hit?.action.indexOf("Bandcamp")).toBeLessThan(
       hit?.action.indexOf("Spotify") ?? -1,
     );
+  });
+
+  // Entity-link URLs are landing pages, not embed-renderer surfaces.
+  // Shape check stays on `embed_urls[]` only — non-canonical share /
+  // artist / playlist URLs pass on entity links.
+  it("accepts a Bandcamp artist-page URL on an entity link", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        embed_urls: [
+          {
+            url: "https://bandcamp.com/EmbeddedPlayer/album=12345/size=large/",
+            platform: "bandcamp",
+          },
+        ],
+        entities: [
+          {
+            name: "Miniskirt",
+            entity_type: "artist",
+            event_role: "headliner",
+            description: "Brisbane noise rock.",
+            links: [
+              // Artist-page URL — not embeddable, but a valid landing
+              // page. Pre-0.18 lint rejected this.
+              { type: "bandcamp", url: "https://miniskirt666.bandcamp.com/" },
+            ],
+          },
+        ],
+        performers: ["Miniskirt"],
+      }),
+    );
+    expect(
+      result.findings.find((f) => f.field === "entities[0].links[0].url"),
+    ).toBeUndefined();
+  });
+
+  it("accepts a Spotify /embed/album/<id> URL on an entity link", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        embed_urls: [
+          {
+            url: "https://bandcamp.com/EmbeddedPlayer/album=12345/size=large/",
+            platform: "bandcamp",
+          },
+        ],
+        entities: [
+          {
+            name: "Zack Lober Group",
+            entity_type: "artist",
+            event_role: "headliner",
+            description: "Bassist-led jazz quartet.",
+            links: [
+              {
+                type: "spotify",
+                url: "https://open.spotify.com/embed/album/2IEKZcBQyuVhHxiDfvUvfb",
+              },
+            ],
+          },
+        ],
+        performers: ["Zack Lober Group"],
+      }),
+    );
+    expect(
+      result.findings.find((f) => f.field === "entities[0].links[0].url"),
+    ).toBeUndefined();
   });
 });
 
@@ -2355,6 +2438,72 @@ describe("auditContent + per-slot description shape", () => {
           /3 non-empty entries.*exactly 2/.test(f.message),
       ),
     ).toBe(true);
+  });
+});
+
+// The data pipeline is invisible to readers; description prose must
+// never mention scraping. Hard-block on the bare word in any slot.
+describe("auditScrapingLeak", () => {
+  it("blocks the word `scraping` in description.intro", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        description:
+          "Tickets are per person and there are 48 remaining at the time of scraping.",
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description.intro" &&
+          f.rule_id === "editorial.scraping_in_description",
+      ),
+    ).toBe(true);
+  });
+
+  it("blocks the word `scraping` in description.lineup_focus", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        description_paragraphs: [
+          "The lineup at the time of scraping reads as four acts on rotation through the night.",
+          "Strong second-slot prose, on a different topic from the first slot.",
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description.lineup_focus" &&
+          f.rule_id === "editorial.scraping_in_description",
+      ),
+    ).toBe(true);
+  });
+
+  it("is case-insensitive (matches `Scraping`, `SCRAPING`)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        description:
+          "A long enough hook to clear the substantiveness floor — Scraping the source page yielded forty-eight remaining tickets right now.",
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.rule_id === "editorial.scraping_in_description",
+      ),
+    ).toBe(true);
+  });
+
+  it("does not match substrings inside other words (does not flag `scraper`/`screen-scraping`)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        description:
+          "The DJ pulls vinyl from a screenscraper sample library, then strings cut from a typewriter ribbon.",
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.rule_id === "editorial.scraping_in_description",
+      ),
+    ).toBe(false);
   });
 });
 
@@ -3000,10 +3149,11 @@ describe("auditMusicEvidenceConsistency", () => {
     ).toHaveLength(0);
   });
 
-  // Item 8 — entity description requirement (charter prose now matches
-  // the existing `entities.underlinked` rule). Pin the behavior so a
-  // future loosening fires the test.
-  it("blocks a name-only entity (no description, no links) via entities.underlinked", () => {
+  // Item 8 — entity description requirement. After 0.18.0 demoted
+  // `entities.underlinked` to warn, a name-only entity emits an
+  // advisory rather than blocking; the rule still fires (and still
+  // points at the `entities` charter section).
+  it("emits a warn-tier entities.underlinked advisory for a name-only entity (no description, no links)", () => {
     const result = auditEventDraftData(payloadWith({
       performers: ["Aizy"],
       entities: [
@@ -3016,8 +3166,13 @@ describe("auditMusicEvidenceConsistency", () => {
       ],
     }));
     expect(
-      result.findings.some(
-        (f) => f.rule_id === "entities.underlinked" && /no links and no description/.test(f.message),
+      result.findings.some((f) => f.rule_id === "entities.underlinked"),
+    ).toBe(false);
+    expect(
+      result.advisories.some(
+        (f) =>
+          f.rule_id === "entities.underlinked" &&
+          /no links and no description/.test(f.message),
       ),
     ).toBe(true);
   });

@@ -62,6 +62,9 @@ export function buildPublishSuccessEnvelope(args: {
   draftId: string;
   summary: DraftSummaryCard;
   checkWarnings: AuditFinding[];
+  /** Warn-tier audit findings — never block publish, but ride along
+   * on the success envelope so agents see what to follow up on. */
+  advisories: AuditFinding[];
   embedCoverage: EmbedProviderCoverage[];
 }): SuccessEnvelope {
   const {
@@ -79,6 +82,7 @@ export function buildPublishSuccessEnvelope(args: {
     published_new: !args.publishResult.is_duplicate,
     summary: args.summary,
     check_warnings: args.checkWarnings,
+    advisories: args.advisories,
     embed_coverage: args.embedCoverage,
   };
 }
@@ -109,6 +113,10 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
     result.token,
     result.draftId,
   );
+  // Empty findings: post-publish, the event is live and `top_suggestions`
+  // would be misleading. Advisories still ride on the envelope below as
+  // `advisories[]`, so they're observable without duplicating into the
+  // summary card.
   const summary = buildSummaryCard(result.eventData, []);
   const embedCoverage = computeEmbedCoverage(result.eventData);
   if (jsonOutput) {
@@ -117,6 +125,7 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
       draftId: result.draftId,
       summary,
       checkWarnings: result.checkWarnings,
+      advisories: result.advisories,
       embedCoverage,
     });
     stdout.write(`${JSON.stringify(envelope)}\n`);

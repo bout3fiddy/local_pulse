@@ -27,7 +27,7 @@
 
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { extname } from "node:path";
+import { extname, resolve } from "node:path";
 
 import {
   MEDIA_POLICY,
@@ -57,6 +57,7 @@ export interface PosterAuditFinding {
   /** Numeric / hash details so agents can render their own remedies. */
   readonly observed?: number;
   readonly minimum?: number;
+  readonly maximum?: number;
   readonly width?: number;
   readonly height?: number;
   readonly sha256?: string;
@@ -64,6 +65,7 @@ export interface PosterAuditFinding {
 
 export type PosterAuditVector =
   | "file_size_floor"
+  | "file_size_ceiling"
   | "placeholder_hash"
   | "dimension_floor"
   | "aspect_ratio"
@@ -71,6 +73,7 @@ export type PosterAuditVector =
 
 export type PosterAuditReason =
   | "too_small"
+  | "too_large"
   | "placeholder_hash"
   | "dimension_floor"
   | "aspect_ratio"
@@ -128,6 +131,7 @@ export interface PosterAuditOptions {
 const VECTOR_PRIORITY: readonly PosterAuditReason[] = [
   "placeholder_hash",
   "too_small",
+  "too_large",
   "dimension_floor",
   "aspect_ratio",
   "session_reuse",
@@ -306,23 +310,46 @@ function posterField(file: ResolvedPosterFile): "poster" | "extra_media" {
   return file.isPrimary ? "poster" : "extra_media";
 }
 
-function vectorFileSizeFloor(file: ResolvedPosterFile): PosterAuditFinding | null {
-  const minimum =
-    file.kind === "image"
-      ? MEDIA_POLICY.minImageBytes
-      : MEDIA_POLICY.minVideoBytes;
+/** Lower + upper byte bounds for a poster file. The lower bound
+ * catches placeholder stubs / truncated uploads; the upper bound
+ * matches the publish endpoint's hard cap so "lint clean" implies
+ * "publishable". */
+function vectorFileSizeBound(
+  file: ResolvedPosterFile,
+  bound: "floor" | "ceiling",
+): PosterAuditFinding | null {
   const observed = file.bytes.byteLength;
-  if (observed >= minimum) return null;
+  if (bound === "floor") {
+    const minimum =
+      file.kind === "image" ? MEDIA_POLICY.minImageBytes : MEDIA_POLICY.minVideoBytes;
+    if (observed >= minimum) return null;
+    return {
+      field: posterField(file),
+      vector: "file_size_floor",
+      reason: "too_small",
+      file: file.path,
+      observed,
+      minimum,
+      message: `Poster is ${formatBytes(observed)}, below the ${formatBytes(minimum)} content-quality floor.`,
+      action:
+        "Replace with the actual event poster (≥20 KB, ≥600×600). If no real poster exists, do not retry — return to the source and ask the human.",
+    };
+  }
+  const maximum =
+    file.kind === "image" ? MEDIA_POLICY.maxImageBytes : MEDIA_POLICY.maxVideoBytes;
+  if (observed <= maximum) return null;
   return {
     field: posterField(file),
-    vector: "file_size_floor",
-    reason: "too_small",
+    vector: "file_size_ceiling",
+    reason: "too_large",
     file: file.path,
     observed,
-    minimum,
-    message: `Poster is ${formatBytes(observed)}, below the ${formatBytes(minimum)} content-quality floor.`,
+    maximum,
+    message: `Poster is ${formatBytes(observed)}, above the ${formatBytes(maximum)} publish cap.`,
     action:
-      "Replace with the actual event poster (≥20 KB, ≥600×600). If no real poster exists, do not retry — return to the source and ask the human.",
+      file.kind === "image"
+        ? "Resample to fit (try `sips --resampleWidth 1800 input.jpg --out output.jpg`, or your image tool of choice). The publish endpoint enforces this same cap — lint catches it earlier so retries don't waste a round trip."
+        : "Re-encode at a lower bitrate. The publish endpoint rejects videos above this cap.",
   };
 }
 
@@ -386,35 +413,54 @@ function vectorAspectRatio(
   };
 }
 
-function vectorSessionReuse(
+async function vectorSessionReuse(
   file: ResolvedPosterFile,
   recent: readonly RecentHashEntry[],
   currentEventHash: string | undefined,
-): PosterAuditFinding | null {
+): Promise<PosterAuditFinding | null> {
   if (!file.isPrimary) return null;
-  const prior = recent.find((entry) => entry.hash === file.sha256Hex);
-  if (!prior) return null;
-  // A retry of `events publish` against the same `event.json` + poster
-  // must not be blocked here; the backend's
-  // `(user_email, primary_poster_sha256)` collision-reuse path is the
-  // source of truth for retry idempotency. When the prior log entry was
-  // recorded against the same canonical event payload, treat this as a
-  // retry and skip the block. Spam reuse (same poster, different event)
-  // still fires because `eventHash` differs, and log rows from before
-  // `eventHash` was tracked fall through to block.
-  if (currentEventHash && prior.eventHash && prior.eventHash === currentEventHash) {
-    return null;
+  const matches = recent.filter((entry) => entry.hash === file.sha256Hex);
+  if (matches.length === 0) return null;
+
+  // Walk every matching entry. A single valid (non-stale, non-self-
+  // reference, different-eventHash) entry is enough to fire — we
+  // can't skip the whole rule on the first stale match. There is
+  // no per-invocation override; recurring residencies must use
+  // unique poster crops / dates, or accept the block.
+  let firstValidPath: string | null = null;
+  for (const prior of matches) {
+    // Self-reference: same on-disk file is a retry, not spam reuse.
+    if (prior.path && resolve(prior.path) === resolve(file.path)) continue;
+    // Backend collision-reuse path is the source of truth for retry
+    // idempotency: same eventHash on a prior entry → that's a retry,
+    // not spam.
+    if (currentEventHash && prior.eventHash && prior.eventHash === currentEventHash) {
+      continue;
+    }
+    // Cache verification: re-hash the prior file from disk and skip
+    // on mismatch (the JSONL log drifted). Unreadable / missing
+    // files count as "no evidence the cache is wrong" — they still
+    // count as a valid match.
+    if (prior.path) {
+      try {
+        const priorBytes = await readFile(prior.path);
+        const priorHashOnDisk = createHash("sha256").update(priorBytes).digest("hex");
+        if (priorHashOnDisk !== prior.hash) continue;
+      } catch {
+        // Unreadable — treat as still-valid and fire.
+      }
+    }
+    firstValidPath = prior.path ?? "unknown";
+    break;
   }
-  // There is no per-invocation override — a free-text waiver is gameable.
-  // Recurring residencies must use unique poster crops / dates, or accept
-  // the block until they do.
+  if (firstValidPath === null) return null;
   return {
     field: "poster",
     vector: "session_reuse",
     reason: "session_reuse",
     file: file.path,
     sha256: file.sha256Hex,
-    message: `Poster sha256 already used as a primary poster within the last 7 days (prior draft: ${prior.path ?? "unknown"}).`,
+    message: `Poster sha256 already used as a primary poster within the last 7 days (prior draft: ${firstValidPath}).`,
     action:
       "Use a unique poster per event. Recurring residencies should crop, recolour, or re-shoot per occurrence — there is no waiver flag.",
   };
@@ -436,8 +482,10 @@ export async function auditPosterContent(
   const findings: PosterAuditFinding[] = [];
   const recent = options.recentHashes ?? [];
   for (const file of files) {
-    const sizeFinding = vectorFileSizeFloor(file);
+    const sizeFinding = vectorFileSizeBound(file, "floor");
     if (sizeFinding) findings.push(sizeFinding);
+    const sizeMaxFinding = vectorFileSizeBound(file, "ceiling");
+    if (sizeMaxFinding) findings.push(sizeMaxFinding);
     const hashFinding = vectorPlaceholderHash(file);
     if (hashFinding) findings.push(hashFinding);
     if (file.kind === "image") {
@@ -447,7 +495,7 @@ export async function auditPosterContent(
       const aspectFinding = vectorAspectRatio(file, dims);
       if (aspectFinding) findings.push(aspectFinding);
     }
-    const reuseFinding = vectorSessionReuse(file, recent, options.eventHash);
+    const reuseFinding = await vectorSessionReuse(file, recent, options.eventHash);
     if (reuseFinding) findings.push(reuseFinding);
   }
   const dominant = pickDominant(findings);

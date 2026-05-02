@@ -6,6 +6,10 @@ export interface PricingEditorValue {
   free?: boolean;
   amount?: string | number | null;
   currency?: string | null;
+  /** Pre-existing flag preserved through the editor so events created
+   * via CLI/API with unknown pricing round-trip cleanly. The editor UI
+   * doesn't expose a toggle; the value comes in from the event row. */
+  price_unknown?: boolean;
 }
 
 interface PricingEditorProps {
@@ -36,6 +40,7 @@ export function editorValueToPricing(value: PricingEditorValue): Pricing {
     free: value.free ?? false,
     amount,
     currency: value.currency,
+    price_unknown: value.price_unknown ?? false,
   };
 }
 

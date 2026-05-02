@@ -70,6 +70,11 @@ export type AuditFinding = {
   /** Charter section id (matches `CHARTER_SECTIONS[i].id`). Lets
    * downstream renderers deep-link the finding to the devdocs charter. */
   charter_anchor: string;
+  /** Severity tier from the registry. `"block"` findings fail the
+   * audit gate (non-zero exit, publish blocked); `"warn"` findings
+   * surface as advisories (still printed, still pointed at the
+   * charter, but exit code stays 0). */
+  severity: "block" | "warn";
   /** Auxiliary structured data the rule wants to surface alongside the
    * prose — e.g. `{missing_entities: ["Aizy", "Fabel"]}` from the
    * name-parity rule. Flows through `--json` envelopes verbatim so
@@ -88,8 +93,13 @@ export type EmbedProviderCoverage = {
 };
 
 export type AuditResult = {
+  /** True when no `severity: "block"` finding was emitted. Advisory
+   * findings (`severity: "warn"`) do not flip `pass` to `false`. */
   pass: boolean;
+  /** Blocking findings — these fail the audit gate. */
   findings: AuditFinding[];
+  /** Advisory findings — these print but do not block exit. */
+  advisories: AuditFinding[];
 };
 
 /**
@@ -101,6 +111,9 @@ export type AuditResult = {
  * failures became blocking findings.
  */
 export type LivenessAuditResult = AuditResult & {
+  /** Places-API transients (and equivalents) — informational only,
+   * never blocks. Distinct from `advisories[]` (which carry warn-tier
+   * editorial findings). */
   warnings: AuditFinding[];
 };
 
@@ -169,12 +182,37 @@ export function finding(
     rule_id,
     inline_rule: rule.inline_rule,
     charter_anchor: rule.charter_anchor,
+    severity: rule.severity,
     ...(data != null ? { data } : {}),
   };
 }
 
+/** Split a mixed list of findings by `severity` so the gate and the
+ * renderer don't have to filter at every consumer site. */
+function partitionFindings(all: AuditFinding[]): {
+  blocking: AuditFinding[];
+  advisories: AuditFinding[];
+} {
+  const blocking: AuditFinding[] = [];
+  const advisories: AuditFinding[] = [];
+  for (const f of all) {
+    (f.severity === "warn" ? advisories : blocking).push(f);
+  }
+  return { blocking, advisories };
+}
+
+/** Combine blocking findings + advisories into one list for renderers
+ * that surface the full picture (summary card, lint output). Defined
+ * here so consumers don't re-implement the spread at every site. */
+export function allAuditFindings(audit: {
+  findings: readonly AuditFinding[];
+  advisories: readonly AuditFinding[];
+}): AuditFinding[] {
+  return [...audit.findings, ...audit.advisories];
+}
+
 export function auditEventDraftData(data: EventDraftData): AuditResult {
-  const findings = [
+  const all = [
     ...auditCoreFields(data),
     ...auditDiscoverability(data),
     ...auditContent(data),
@@ -210,6 +248,7 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     // participant-entity invariant from `is_music_event`, and enforce
     // music-evidence consistency in entity links + prose URLs.
     ...auditDescriptionSubstance(data),
+    ...auditScrapingLeak(data),
     ...auditLineupPlaceholders(data),
     ...auditLineupTemplateEcho(data),
     ...auditTagSubstance(data),
@@ -217,7 +256,8 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditMusicEvidenceConsistency(data),
     ...auditContradictions(data),
   ];
-  return { pass: findings.length === 0, findings };
+  const { blocking, advisories } = partitionFindings(all);
+  return { pass: blocking.length === 0, findings: blocking, advisories };
 }
 
 interface EmbedUrlTarget {
@@ -289,7 +329,7 @@ export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<Liven
     process.env.NODE_ENV === "test" &&
     process.env[ENV_DISABLE_LIVENESS_PROBES] === "1"
   ) {
-    return { pass: true, findings: [], warnings: [] };
+    return { pass: true, findings: [], advisories: [], warnings: [] };
   }
   const findings: AuditFinding[] = [];
   const probes = collectEmbedUrlTargets(data)
@@ -326,7 +366,13 @@ export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<Liven
   // compatibility (venue-check uses the same type for Places transients);
   // for embed liveness it is always empty — transients are blocking
   // findings, not warnings.
-  return { pass: findings.length === 0, findings, warnings: [] };
+  const { blocking, advisories } = partitionFindings(findings);
+  return {
+    pass: blocking.length === 0,
+    findings: blocking,
+    advisories,
+    warnings: [],
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -513,6 +559,20 @@ function auditPricing(data: EventDraftData): AuditFinding[] {
         ),
       );
     }
+  } else if (data.pricing.price_unknown) {
+    // Price-unknown skips amount/currency checks (by definition we don't
+    // know either), but the ticketing_url is still required so the user
+    // can follow through to find the price.
+    if (!data.ticketing_url?.trim()) {
+      findings.push(
+        finding(
+          "pricing.no_ticketing_url",
+          "ticketing_url",
+          "Price-unknown event has no ticket URL.",
+          "Set ticketing_url so the user can follow through to the venue's buy flow and see the actual price.",
+        ),
+      );
+    }
   } else {
     if (data.pricing.amount != null && data.pricing.amount === 0) {
       findings.push(
@@ -530,7 +590,7 @@ function auditPricing(data: EventDraftData): AuditFinding[] {
           "pricing.paid_no_amount",
           "pricing.amount",
           "Event is not free but has no price amount.",
-          "Set pricing.amount to the ticket price (e.g., 25).",
+          "Set pricing.amount to the ticket price (e.g., 25). If the price is genuinely undiscoverable from public pages, use `pricing.price_unknown: true` instead.",
         ),
       );
     }
@@ -556,6 +616,56 @@ function auditPricing(data: EventDraftData): AuditFinding[] {
     }
   }
 
+  return findings;
+}
+
+// ---------------------------------------------------------------------------
+// Scraping leak — workshop talk in user-facing prose
+// ---------------------------------------------------------------------------
+
+const SCRAPING_LEAK_REGEX = /\bscraping\b/i;
+const DESCRIPTION_SLOT_FIELDS: ReadonlyArray<{
+  readonly value: (data: EventDraftData) => string | null | undefined;
+  readonly field: string;
+  readonly label: string;
+}> = [
+  {
+    value: (d) => d.description,
+    field: "description.intro",
+    label: "intro",
+  },
+  {
+    value: (d) => d.description_paragraphs?.[0],
+    field: "description.lineup_focus",
+    label: "lineup_focus",
+  },
+  {
+    value: (d) => d.description_paragraphs?.[1],
+    field: "description.experience_focus",
+    label: "experience_focus",
+  },
+];
+
+/** Block the bare word `scraping` from any description slot. The data
+ * pipeline is invisible to readers; copy that mentions it ("48
+ * remaining at the time of scraping") leaks workshop state into a
+ * surface that ships forever. */
+function auditScrapingLeak(data: EventDraftData): AuditFinding[] {
+  const findings: AuditFinding[] = [];
+  for (const slot of DESCRIPTION_SLOT_FIELDS) {
+    const text = slot.value(data);
+    if (!text) continue;
+    if (SCRAPING_LEAK_REGEX.test(text)) {
+      findings.push(
+        finding(
+          "editorial.scraping_in_description",
+          slot.field,
+          `\`description.${slot.label}\` contains the word "scraping".`,
+          "Rewrite without the word `scraping`. The description is for readers; how the data was sourced (snapshot counts, scrape timestamps, etc.) is workshop state and never legitimate user-facing prose.",
+        ),
+      );
+    }
+  }
   return findings;
 }
 
@@ -1187,7 +1297,7 @@ function auditEmbedPresence(data: EventDraftData): AuditFinding[] {
         "embeds.missing_for_music_event",
         "embed_urls",
         `No ${MUSIC_PROVIDERS_SLASHED} embeds.`,
-        `For any event with a musician on the bill, add exactly one headliner embed. Priority order: ${MUSIC_PROVIDERS_PRIORITY_ARROW}. Declare \`is_music_event: false\` for non-music events (talks, markets, screenings) to suppress this warning.`,
+        `For any event with a musician on the bill, add exactly one headliner embed. Priority order: ${MUSIC_PROVIDERS_PRIORITY_ARROW}. Declare \`is_music_event: false\` for non-music events (talks, markets, screenings) — but if you flip the flag, you must ALSO remove any music-platform URL (Spotify / SoundCloud / Bandcamp) from \`entities[].links[]\`, otherwise the next lint pass blocks on \`integrity.entity_music_link_with_non_music\`.`,
       ),
     ];
   }
@@ -1195,17 +1305,19 @@ function auditEmbedPresence(data: EventDraftData): AuditFinding[] {
 }
 
 /**
- * Shape-validate every `embed_urls[].url` and every `entities[].links[].url`
- * whose `type` matches a known platform. Catches fabricated / search-page /
- * wrong-host URLs before they reach the backend. Blocking finding.
+ * Shape-validate every `embed_urls[].url`. Catches fabricated /
+ * search-page / wrong-host URLs before they reach the backend.
  *
- * Liveness (does the URL resolve to a real resource?) is checked separately
- * by {@link auditEmbedUrlLiveness} — that requires a network call and is
- * gated behind a CLI flag.
+ * `entities[].links[]` are NOT shape-checked — entity links are
+ * landing pages, and the embed-renderer pattern check belongs on
+ * `embed_urls[]` only. Liveness still probes any entity link whose
+ * URL happens to be canonical-shape; the rest fall out of the
+ * filter (no oEmbed / HEAD path).
  */
 function auditEmbedUrlShapes(data: EventDraftData): AuditFinding[] {
   const findings: AuditFinding[] = [];
   for (const { fieldPath, url, platform, context } of collectEmbedUrlTargets(data)) {
+    if (context === "entity_link") continue;
     const result = validateForContext(url, platform, context);
     if (result.ok) continue;
     findings.push(
@@ -1830,7 +1942,7 @@ function auditMusicEvidenceConsistency(data: EventDraftData): AuditFinding[] {
             "integrity.entity_music_link_with_non_music",
             `entities[${entityIdx}].links[${linkIdx}].url`,
             `\`is_music_event: false\` but \`entities[${entityIdx}].links[${linkIdx}]\` is a music-platform URL (${link.url}).`,
-            "Either set `is_music_event: true` and satisfy the music-specific audits, or remove the music-platform link. Music evidence and the music-event flag must agree.",
+            "Either (a) set `is_music_event: true` and satisfy the music-specific audits — including adding exactly one event-level music embed, otherwise the next lint pass blocks on `embeds.missing_for_music_event` — or (b) remove the music-platform link from this entity. Music evidence and the music-event flag must agree.",
           ),
         );
       }

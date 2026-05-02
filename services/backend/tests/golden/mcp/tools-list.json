@@ -132,6 +132,10 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "price_unknown": {
+                          "default": false,
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -343,6 +347,10 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "price_unknown": {
+                            "default": false,
+                            "type": "boolean"
                           }
                         },
                         "required": [

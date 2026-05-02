@@ -116,6 +116,11 @@ function normalizeDictPricing(
     return out;
   }
 
+  if (pricing.price_unknown === true) {
+    out.price_unknown = true;
+    return out;
+  }
+
   const amount = pricing.amount;
   const min = pricing.min;
   const max = pricing.max;
@@ -249,8 +254,10 @@ export function parseRawPricing(pricing: unknown): NormalizedPricing {
 function extractNumericSummary(pricing: Record<string, unknown>): NormalizedPricing {
   const summary: NormalizedPricing = {};
   const isFree = pricing.free === true;
+  const isPriceUnknown = pricing.price_unknown === true;
   let hasNumeric = false;
   if (isFree) summary.free = true;
+  if (isPriceUnknown) summary.price_unknown = true;
 
   if ("amount" in pricing) {
     const amount = pricing.amount;

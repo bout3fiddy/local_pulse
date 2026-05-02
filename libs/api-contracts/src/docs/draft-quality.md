@@ -241,6 +241,17 @@ Each slot in the GOOD version introduces something the hook does
 not: the sound of the record, the lineage context, the reschedule
 mechanics and the experience shape.
 
+### no scrape leaks
+
+Description prose must never mention `scraping`. The L0 pipeline is
+invisible to the reader, and copy like *"48 remaining at the time of
+scraping"* or *"as of scraping"* leaks workshop state into a surface
+that ships forever. The audit hard-blocks the bare word in any of
+`description.intro`, `description.lineup_focus`, or
+`description.experience_focus`. Snapshot counts (live ticket
+inventory, "12 left") belong on the ticketing platform, not in the
+event description.
+
 ## mining
 
 Before writing a single paragraph, read the source page for story
@@ -334,17 +345,17 @@ SoundCloud, then YouTube, then any other canonical link.
 ### `links: null` is acceptable when you carry a description
 
 If you cannot find a canonical URL for a performer, set
-`entity.links: null`. The audit does not require any link — but it
-**does** require that the entity carry a short structural
-`description` (one or two lines naming origin, instrument, or role).
+`entity.links: null`. The audit no longer hard-blocks on missing
+links: an entity with a real description but no link emits a
+warn-tier `entities.no_links` advisory and the event still publishes.
 A bare `{name, entity_type, event_role}` with neither description
-nor links is noise on the page; if you have neither, the performer
-belongs in `performers[]`, not `entities[]`. **Do not skip the entity
-to dodge the link rule, and do not invent a URL to satisfy a rule
-that doesn't apply.** `links: null` keeps an entity with a real
-description present on the page (rendered as a description-only
-People & Places row) while honestly signalling "no canonical URL
-exists."
+nor links emits `entities.underlinked` (also warn-tier) — DIY /
+hardcore / private acts with zero online presence are a real ingest
+case, and the page now surfaces them as best as the source allows.
+**Do not invent a URL to satisfy a rule that doesn't apply.** Both
+warnings still point at the `entities` charter section so a future
+pass can complete the entity when better sources turn up; lint
+output makes the advisory visible without blocking the wave.
 
 Entities are structural data, not a place for bios.
 
@@ -568,6 +579,14 @@ Tags drive discovery. Keep them clean.
   Sold-out does not change `free`; add `is_sold_out: true`.
 - For paid events, `pricing.amount` is the cheapest real ticket
   tier.
+- For paid events whose price is genuinely undiscoverable from
+  public pages (Weeztix-style SPAs, hidden box-office pricing,
+  pann.nl-style ticket gateways with no SSR), set
+  `pricing.price_unknown: true` and leave `amount` unset. The
+  rule then drops the `amount`/`currency` requirements but still
+  requires `ticketing_url` so the reader can follow through to
+  the venue's buy flow and find the price themselves. Free,
+  paid-with-amount, and price-unknown are mutually exclusive.
 - **Ticket tier details are not displayed on the event page,
   anywhere.** Rang 1/2/3, Regular/Under-30, early bird/door — none
   of these have a rendering surface. Do NOT pack tier differences
@@ -714,28 +733,37 @@ the wire shape before any audit runs; audit-level rules block
 
 The poster is the event's image. The CLI rejects throwaway posters at
 `publish` time and warns on them at `drafts create` time. A poster
-must clear five structural checks:
+must clear six structural checks:
 
 1. **File size ≥ 20 KB.** Real JPEG event posters at 1200×1800 land at
    150–400 KB; WebP at the same dimensions at 60–150 KB. Anything
    under 20 KB is either a stub (ImageMagick `canvas:gray`), an icon,
    or a truncated upload — none of which represent the event.
-2. **Short side ≥ 600 px.** Instagram-style 1080×1080 flyers pass.
+2. **File size ≤ 20 MB (images) / ≤ 100 MB (videos).** The publish
+   endpoint enforces this hard cap. Lint catches it earlier so a
+   30 MB scan doesn't waste a publish round trip — resample with
+   `sips --resampleWidth 1800 input.jpg --out output.jpg` (or your
+   image tool of choice).
+3. **Short side ≥ 600 px.** Instagram-style 1080×1080 flyers pass.
    200×200 thumbnails and 400×600 scans do not. Upscaling a low-res
    scan does not count — find a higher-resolution source.
-3. **Aspect ratio ≤ 4:1.** Stage banners (100×1800 strips) and
+4. **Aspect ratio ≤ 4:1.** Stage banners (100×1800 strips) and
    square icons (200×200) are not posters. Real posters cluster
    around `1:1.5` (A-series paper) through `1:1.7` aspects.
-4. **Not in the placeholder-hash blocklist.** The CLI ships a seed
+5. **Not in the placeholder-hash blocklist.** The CLI ships a seed
    list of sha256 digests known to be throwaway content. The
    2026-04-24 incident posted ~49 events with two ImageMagick stub
    files; those bytes will never publish through the CLI again.
-5. **Not reused intra-session.** The CLI keeps a 7-day rolling log
+6. **Not reused intra-session.** The CLI keeps a 7-day rolling log
    of primary-poster sha256 digests. Reusing the same poster on a
    different event blocks `publish`. There is no waiver flag —
    recurring residencies must crop, recolour, or re-shoot the master
    poster per occurrence. A text "reason" is reward-hackable, so the
-   CLI does not accept one.
+   CLI does not accept one. The session-reuse check verifies the
+   cached hash against the on-disk bytes of the prior file; entries
+   whose source has been edited since are treated as stale and
+   skipped. Same-path retries of the same file (worker re-runs) are
+   never blocked.
 
 If no real poster exists, **do not retry with another stub**. Return
 to the source and ask the human. An event without a real poster is
@@ -744,8 +772,8 @@ not ready to publish.
 When `publish` blocks, the failure envelope carries `code:
 "poster_slop"` with `next_action: { action: "fix_poster", reason,
 floor }`. The dominant `reason` is the most actionable vector
-(`placeholder_hash` > `too_small` > `dimension_floor` >
-`aspect_ratio` > `session_reuse`); every blocking finding still
+(`placeholder_hash` > `too_small` > `too_large` > `dimension_floor`
+> `aspect_ratio` > `session_reuse`); every blocking finding still
 appears in `findings[]` with its `vector` so an agent can render
 every problem at once.
 

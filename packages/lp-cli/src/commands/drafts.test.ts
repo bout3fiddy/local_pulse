@@ -82,9 +82,10 @@ describe("buildEditAuditSummary", () => {
   // automation keyed off `audit.pass` never reads a null merge as a
   // clean audit.
   it("reports pass:false when no event_data was audited (top-level-only edit)", () => {
-    expect(buildEditAuditSummary(null, [])).toEqual({
+    expect(buildEditAuditSummary({ mergedEventData: null, findings: [] })).toEqual({
       pass: false,
       findings: [],
+      advisories: [],
     });
   });
 
@@ -92,9 +93,10 @@ describe("buildEditAuditSummary", () => {
     const findings: AuditFinding[] = [
       { field: "title", message: "too short", action: "tighten" },
     ];
-    expect(buildEditAuditSummary(null, findings)).toEqual({
+    expect(buildEditAuditSummary({ mergedEventData: null, findings })).toEqual({
       pass: false,
       findings: [],
+      advisories: [],
     });
   });
 
@@ -103,17 +105,33 @@ describe("buildEditAuditSummary", () => {
     const findings: AuditFinding[] = [
       { field: "description", message: "missing", action: "add one" },
     ];
-    expect(buildEditAuditSummary(merged, findings)).toEqual({
+    expect(buildEditAuditSummary({ mergedEventData: merged, findings })).toEqual({
       pass: false,
       findings,
+      advisories: [],
     });
   });
 
   it("reports pass:true with empty findings when event_data audited clean", () => {
     const merged = { title: "OK" } as unknown as EventDraftData;
-    expect(buildEditAuditSummary(merged, [])).toEqual({
+    expect(buildEditAuditSummary({ mergedEventData: merged, findings: [] })).toEqual({
       pass: true,
       findings: [],
+      advisories: [],
+    });
+  });
+
+  it("threads advisories through the summary when event_data was audited", () => {
+    const merged = { title: "OK" } as unknown as EventDraftData;
+    const advisories: AuditFinding[] = [
+      { field: "entities", message: "no links", action: "consider adding" },
+    ];
+    expect(
+      buildEditAuditSummary({ mergedEventData: merged, findings: [], advisories }),
+    ).toEqual({
+      pass: true,
+      findings: [],
+      advisories,
     });
   });
 });

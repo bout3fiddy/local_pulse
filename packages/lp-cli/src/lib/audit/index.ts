@@ -5,6 +5,7 @@ export type {
   LivenessAuditResult,
 } from "./event-draft-audit";
 export {
+  allAuditFindings,
   auditEmbedUrlLiveness,
   auditEventDraftData,
   computeEmbedCoverage,
