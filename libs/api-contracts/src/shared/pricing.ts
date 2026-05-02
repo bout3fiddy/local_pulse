@@ -44,11 +44,7 @@ export const PricingSchema = z
           "`pricing.price_unknown: true` contradicts `pricing.free: true`. A free event isn't price-unknown — set one or the other.",
       });
     }
-    if (
-      value.price_unknown === true &&
-      typeof value.amount === "number" &&
-      value.amount > 0
-    ) {
+    if (value.price_unknown === true && typeof value.amount === "number") {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["price_unknown"],

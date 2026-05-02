@@ -251,6 +251,30 @@ describe("auditPosterContent — pure vectors", () => {
     });
     expect(result.findings.some((f) => f.vector === "session_reuse")).toBe(false);
   });
+
+  // The reuse check must walk every matching log entry: a single
+  // stale entry up front cannot suppress the rule when a later
+  // matching entry is still valid.
+  test("vector 5 fires when the first matching entry is stale but a later one is valid", async () => {
+    const resolved = await resolvePosterFile(GOOD_POSTER, true);
+    const result = await auditPosterContent([resolved], {
+      recentHashes: [
+        // First entry: stale — its disk file hash differs from the cached one.
+        {
+          hash: resolved.sha256Hex,
+          timestamp: Date.now(),
+          path: SMALL_GRAYSCALE,
+        },
+        // Second entry: no path → cache verification cannot run, so
+        // it counts as still-valid and triggers the finding.
+        {
+          hash: resolved.sha256Hex,
+          timestamp: Date.now(),
+        },
+      ],
+    });
+    expect(result.findings.some((f) => f.vector === "session_reuse")).toBe(true);
+  });
 });
 
 describe("computeEventHash", () => {

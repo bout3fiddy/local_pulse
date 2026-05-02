@@ -200,4 +200,15 @@ describe("detectNonEnglish", () => {
       ),
     ).toBe("not-en");
   });
+
+  // The Dutch stoplist must not include `door` — common English event
+  // copy ("Doors open at 8pm; door price 15") should not satisfy
+  // hasStrongDutchToken and lock the override out.
+  it("passes English event copy that mentions doors", () => {
+    expect(
+      detectNonEnglish(
+        "Doors open at 8pm; door price is 15. Two opening acts and a long headline set.",
+      ),
+    ).toBe("en");
+  });
 });

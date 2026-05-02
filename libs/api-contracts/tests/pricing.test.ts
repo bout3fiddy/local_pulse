@@ -80,6 +80,16 @@ describe("PricingSchema — strict-but-all-optional", () => {
       ).toBe(true);
     }
   });
+
+  it("rejects price_unknown=true with amount=0 (any known amount contradicts)", () => {
+    const result = PricingSchema.safeParse({ price_unknown: true, amount: 0 });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(
+        result.error.issues.some((i) => i.path.join(".") === "price_unknown"),
+      ).toBe(true);
+    }
+  });
 });
 
 describe("PricingSummarySchema — passthrough read shape", () => {

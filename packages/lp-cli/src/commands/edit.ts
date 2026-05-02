@@ -173,13 +173,22 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
       replaced = await replaceEventEntities(apiUrl, token, posterId, entities);
     }
 
-    const editableAfter = await fetchEditable(apiUrl, token, posterId);
-    const persistence = derivePersistenceCode({
-      before: editableBefore,
-      after: editableAfter,
-      flat,
-      entities,
-    });
+    // Post-write fetch is best-effort: the patch already committed,
+    // so a transient GET failure must not flip the command to a
+    // failure exit. On error, fall through with the legacy
+    // `edit_applied` envelope (no observed-persistence claim).
+    let persistence: EditPersistence = { code: "edit_applied" };
+    try {
+      const editableAfter = await fetchEditable(apiUrl, token, posterId);
+      persistence = derivePersistenceCode({
+        before: editableBefore,
+        after: editableAfter,
+        flat,
+        entities,
+      });
+    } catch {
+      // Swallow — the writes succeeded; we just can't observe persistence.
+    }
 
     if (jsonOutput) {
       const shaped = formatEditJsonOutput({ eventResult, replaced, persistence });

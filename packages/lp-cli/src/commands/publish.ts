@@ -113,7 +113,11 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
     result.token,
     result.draftId,
   );
-  const summary = buildSummaryCard(result.eventData, result.advisories);
+  // Empty findings: post-publish, the event is live and `top_suggestions`
+  // would be misleading. Advisories still ride on the envelope below as
+  // `advisories[]`, so they're observable without duplicating into the
+  // summary card.
+  const summary = buildSummaryCard(result.eventData, []);
   const embedCoverage = computeEmbedCoverage(result.eventData);
   if (jsonOutput) {
     const envelope = buildPublishSuccessEnvelope({

@@ -39,6 +39,9 @@ const WHITESPACE_REGEX = /\s+/g;
  * Tokens are deliberately disjoint from English to avoid English
  * fragments lifting their own veto. */
 const STRONG_TOKENS_BY_LANG: Record<string, ReadonlySet<string>> = {
+  // Tokens deliberately disjoint from English. Words like `door`,
+  // `via`, and `die` exist in both Dutch and English event copy
+  // ("door opens at 8pm") and would defeat the override.
   nld: new Set([
     "het",
     "de",
@@ -66,12 +69,10 @@ const STRONG_TOKENS_BY_LANG: Record<string, ReadonlySet<string>> = {
     "deze",
     "uit",
     "aan",
-    "door",
     "bij",
     "tot",
     "vanaf",
     "vanavond",
-    "via",
     "podium",
     "gaan",
     "komen",
@@ -133,7 +134,6 @@ const STRONG_TOKENS_BY_LANG: Record<string, ReadonlySet<string>> = {
     "und",
     "ist",
     "der",
-    "die",
     "das",
     "nicht",
     "mit",
