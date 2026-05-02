@@ -142,11 +142,11 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
       // schema-validation surface. Constraint-violation 5xx-class
       // divergences still slip through (only the real DB sees those).
       if (Object.keys(flat).length > 0) {
-        const parsed = EventPatchSchema.safeParse(flat);
-        if (!parsed.success) {
+        const flatValidation = EventPatchSchema.safeParse(flat);
+        if (!flatValidation.success) {
           emitSchemaInvalid({
             file: `events edit ${posterId}`,
-            findings: zodIssuesToFindings(parsed.error.issues),
+            findings: zodIssuesToFindings(flatValidation.error.issues),
             jsonOutput,
           });
           return;
