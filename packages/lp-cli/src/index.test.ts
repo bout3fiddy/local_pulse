@@ -696,7 +696,7 @@ describe("localpulse", () => {
   it("bare drafts (no subcommand) errors with usage hint listing the new schema verb", () => {
     const { exitCode, stderr } = runCli("drafts");
     expect(exitCode).toBe(1);
-    expect(stderr).toContain("localpulse drafts <list|create|edit|schema|lint|delete>");
+    expect(stderr).toContain("localpulse drafts <list|create|edit|schema|lint|delete|publish>");
   });
 
   it("drafts create dry-run validates and shows audit warnings", async () => {

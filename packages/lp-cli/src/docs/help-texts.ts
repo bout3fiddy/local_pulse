@@ -14,18 +14,19 @@ export const HELP_TEXTS: Record<string, string> = {
   root: `Usage: localpulse <command> [options]
 
 Commands:
-  auth           Login and logout
-  drafts list    List your submission drafts
-  drafts create  Create a draft without publishing
-  drafts edit    View or patch a draft's fields in place
-  drafts schema  Print the JSON Schema for the event-input payload
-  drafts lint    Schema + quality audit on a local JSON (no network)
-  drafts delete  Delete a draft (single ID, or batch by --status / --older-than)
-  events publish Publish an event (audit-blocking; run \`drafts lint\` first)
-  events search  Search upcoming events
-  events show    View details of a published event (read-only)
-  events edit    Update published event fields (requires \`--set\`)
-  config         View and change CLI configuration
+  auth            Login and logout
+  drafts list     List your submission drafts
+  drafts create   Create a draft without publishing
+  drafts edit     View or patch a draft's fields in place
+  drafts schema   Print the JSON Schema for the event-input payload
+  drafts lint     Schema + quality audit on a local JSON (no network)
+  drafts delete   Delete a draft (single ID, or batch by --status / --older-than)
+  drafts publish  Publish an existing draft by ID (audit-blocking)
+  events publish  Publish an event from event.json + poster (audit-blocking; run \`drafts lint\` first)
+  events search   Search upcoming events
+  events show     View details of a published event (read-only)
+  events edit     Update published event fields (requires \`--set\`)
+  config          View and change CLI configuration
 
 Options:
   --help     Show help
@@ -85,6 +86,7 @@ Quick start:
   localpulse drafts schema
   localpulse drafts lint event.json
   localpulse drafts edit <draft_id>
+  localpulse drafts publish <draft_id>
   localpulse events show <poster_id>
 
 Local dev:
@@ -149,7 +151,7 @@ Examples:
   LP_TOKEN=lp_cli_... localpulse auth login
   localpulse auth login --device
 `,
-  drafts: `Usage: localpulse drafts <list|create|edit|schema|lint|delete> [options]
+  drafts: `Usage: localpulse drafts <list|create|edit|schema|lint|delete|publish> [options]
 
 Subcommands:
   list     List your event submission drafts
@@ -158,6 +160,7 @@ Subcommands:
   schema   Print the JSON Schema for the event-input payload (use --field for fragments)
   lint     Schema validate + quality audit on a local JSON (no network)
   delete   Delete a draft (single ID, or batch by --status / --older-than)
+  publish  Publish an existing draft by ID (audit-blocking; reuses media already on the server)
 
 Run \`localpulse drafts <subcommand> --help\` for subcommand details.
 
@@ -167,6 +170,7 @@ Iteration loop:
   3. \`localpulse drafts create event.json poster.jpg\` — read the
      post-create summary card; refine via the web editor or
      \`localpulse drafts edit <draft_id> --set ...\`.
+  4. \`localpulse drafts publish <draft_id>\` — when ready, ship it.
 
 Exit codes:
   0  success
@@ -174,7 +178,8 @@ Exit codes:
   2  authentication error (401/403)
   3  server error (5xx)
   4  pairing required (non-TTY, no credentials)
-  6  draft not found — edit / delete / lint targeted a missing ID
+  5  duplicate event — publish found an existing match; do not retry
+  6  draft not found — edit / delete / lint / publish targeted a missing ID
 
 Examples:
   localpulse drafts list
@@ -185,6 +190,7 @@ Examples:
   localpulse drafts lint event.json
   localpulse drafts create event.json poster.jpg
   localpulse drafts edit abc-123 --set title="New Title"
+  localpulse drafts publish abc-123
   localpulse drafts delete abc-123
   localpulse drafts delete --status failed --dry-run
 `,
@@ -454,6 +460,77 @@ Examples:
   localpulse drafts delete --status failed --dry-run --json
   localpulse drafts delete --status failed --older-than 24h
   localpulse drafts list --quiet | xargs -n1 localpulse drafts delete
+`,
+  "drafts.publish": `Usage: localpulse drafts publish <draft_id>
+
+Publish an existing draft by ID. Reuses media already uploaded to the
+server (no local event.json or poster files required) and runs the
+quality audit on the stored event_data before calling the publish
+endpoint.
+
+A quality audit runs and BLOCKS publish on any finding (parity with
+\`events publish\`). The backend trusts whatever was last validated
+when the draft was created/edited (no re-audit on publish), so this
+client-side gate catches drafts that drifted across CLI versions or
+via direct DB edits. The only declarative escape is
+\`is_music_event: false\` in the draft's event_data (suppresses the
+music-specific gates on non-music events).
+
+Idempotency:
+  Publish runs synchronously inside the backend with a metadata-first
+  dedupe (title, venue, datetime, ticketing/embed URLs). A duplicate
+  exits 5 with the canonical event URL — do not retry, use the
+  returned URL or edit the existing event.
+
+Arguments:
+  draft_id      UUID of the draft to publish.
+
+Options:
+  --json        Print structured JSON to stdout instead of human text.
+  --quiet       Print just the published event URL to stdout. Short form -q.
+  --help        Show this help.
+
+Quality checklist (audit findings carry the violated rule's text inline plus a charter anchor; the full prose lives on the \`/dev\` devdocs page):
+  - description.intro: 1–2 sentences, ≥60 chars, ≥10 words. The hook —
+    headliner + venue space + one concrete fact. No title echo.
+  - description.lineup_focus: 1–4 sentences. Who is playing and why this
+    pairing matters tonight.
+  - description.experience_focus: 1–4 sentences. What the night feels like —
+    room character, audience format, time arc. No logistics (doors/start/end)
+    — those live in lineup_text. No inline separators (·, |, –, —, •, /).
+  - entities: only create one when there's a canonical link. Venues,
+    venue rooms, absent actors, dead composers, and redundant band
+    members do NOT get entities.
+  - embed_urls: music events carry exactly ONE ${MUSIC_PROVIDERS_SLASHED}
+    link — the headliner's. Never invent URLs — omit if uncertain.
+  - ticketing_url: the real buy flow, not the event detail page.
+  - tags: no venue names / rooms / event titles.
+
+Iteration tip: fix audit findings via \`localpulse drafts edit\`
+before re-running publish. The audit blocks before the publish call
+so a blocked attempt costs no server work.
+
+Flow:
+  1. GET /api/drafts/{id}                     (fetch stored event_data)
+  2. Run quality audit on event_data — blocks on any finding
+  3. POST /api/drafts/{id}/publish            (PublishService: dedupe + insert + reparent media)
+
+Exit codes:
+  0  published
+  1  audit blocked (\`audit_blocking\`), schema invalid (\`schema_invalid\`),
+     or usage error
+  2  authentication error (401/403)
+  3  server error (5xx)
+  4  pairing required (non-TTY, no credentials)
+  5  duplicate event — a matching event already exists; do not retry,
+     use the returned URL or edit the existing event
+  6  draft not found — the draft_id does not exist
+
+Examples:
+  localpulse drafts publish 9c55138b-67bd-4e58-bbfe-42fd3624c645
+  localpulse drafts publish 9c55138b-67bd-4e58-bbfe-42fd3624c645 --json
+  localpulse drafts publish 9c55138b-67bd-4e58-bbfe-42fd3624c645 --quiet
+  localpulse drafts list -q | xargs -n1 localpulse drafts publish
 `,
   events: `Usage: localpulse events <publish|search|show|edit> [options]
 
