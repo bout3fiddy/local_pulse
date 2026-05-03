@@ -7,6 +7,7 @@ import { runDraftsDelete } from "./delete";
 import { runDraftsEdit } from "./edit";
 import { runDraftsLint } from "./lint";
 import { runDraftsList } from "./list";
+import { runDraftsPublish } from "./publish";
 import { runDraftsSchema } from "./schema";
 
 export async function runDraftsRouter(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
@@ -34,9 +35,12 @@ export async function runDraftsRouter(parsed: ReturnType<typeof parseArgv>, env:
   } else if (subcommand === "delete") {
     parsed.positionals = parsed.positionals.slice(1);
     await runDraftsDelete(parsed, env);
+  } else if (subcommand === "publish") {
+    parsed.positionals = parsed.positionals.slice(1);
+    await runDraftsPublish(parsed, env);
   } else {
     throw new Error(
-      "Usage: localpulse drafts <list|create|edit|schema|lint|delete>. Run `localpulse drafts --help` for details.",
+      "Usage: localpulse drafts <list|create|edit|schema|lint|delete|publish>. Run `localpulse drafts --help` for details.",
     );
   }
 }

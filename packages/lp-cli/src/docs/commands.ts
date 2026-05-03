@@ -121,8 +121,8 @@ export const EVENTS_PUBLISH_COMMAND: Command = {
 export const DRAFTS_PARENT_COMMAND: Command = {
   id: "drafts",
   label: "Drafts",
-  summary: "Create, list, inspect, edit, or delete submission drafts",
-  usage: "localpulse drafts <list|create|edit|schema|lint|delete> [options]",
+  summary: "Create, list, inspect, edit, publish, or delete submission drafts",
+  usage: "localpulse drafts <list|create|edit|schema|lint|delete|publish> [options]",
   subcommands: [
     "drafts.list",
     "drafts.create",
@@ -130,6 +130,7 @@ export const DRAFTS_PARENT_COMMAND: Command = {
     "drafts.schema",
     "drafts.lint",
     "drafts.delete",
+    "drafts.publish",
   ],
   examples: [
     { command: "localpulse drafts list" },
@@ -140,6 +141,7 @@ export const DRAFTS_PARENT_COMMAND: Command = {
     { command: "localpulse drafts lint event.json" },
     { command: "localpulse drafts create event.json poster.jpg" },
     { command: 'localpulse drafts edit abc-123 --set title="New Title"' },
+    { command: "localpulse drafts publish abc-123" },
     { command: "localpulse drafts delete abc-123" },
     { command: "localpulse drafts delete --status failed --dry-run" },
   ],
@@ -426,6 +428,57 @@ export const DRAFTS_DELETE_COMMAND: Command = {
   ],
 };
 
+export const DRAFTS_PUBLISH_COMMAND: Command = {
+  id: "drafts.publish",
+  parentId: "drafts",
+  label: "Publish draft",
+  navLabel: "Publish",
+  summary: "Publish an existing draft by ID (audit-blocking; reuses media already on the server)",
+  usage: "localpulse drafts publish <draft_id>",
+  args: [
+    {
+      name: "draft_id",
+      required: true,
+      description: "UUID of the draft to publish.",
+    },
+  ],
+  flags: [
+    { name: "--json", description: "Print structured JSON to stdout instead of human text." },
+    {
+      name: "--quiet",
+      description:
+        "Print just the published event URL to stdout (one line). Short form: `-q`. JSON wins if both flags are passed.",
+    },
+    { name: "--help", description: "Show this help." },
+  ],
+  examples: [
+    { command: "localpulse drafts publish 9c55138b-67bd-4e58-bbfe-42fd3624c645" },
+    { command: "localpulse drafts publish 9c55138b-67bd-4e58-bbfe-42fd3624c645 --json" },
+    { command: "localpulse drafts publish 9c55138b-67bd-4e58-bbfe-42fd3624c645 --quiet" },
+    {
+      label: "Publish every ready draft",
+      command: "localpulse drafts list --status ready --quiet | xargs -n1 localpulse drafts publish",
+    },
+  ],
+  auditBlocks: true,
+  auditRef: true,
+  charterRef: true,
+  checklist: [
+    "description.intro: 1–2 sentences. The hook — names the headliner, the venue space, and one concrete fact (album, year, scene moment).",
+    "description.lineup_focus: 1–4 sentences. Who is playing and why this pairing matters tonight (headliner ↔ support).",
+    "description.experience_focus: 1–4 sentences. What the night feels like — room character, audience format, time arc (doors → acts → close). No logistics dump (doors/start/end are in event_datetime_ranges; programme detail in lineup_text). No inline separators (·, |, –, —, •, /) — use sentences.",
+    "entities: only create one when there's a canonical link. Venues, venue rooms, absent actors, dead composers, and redundant band members do NOT get entities.",
+    `embed_urls: music events carry exactly ONE ${MUSIC_PROVIDERS_SLASHED} link — the headliner's. Never invent URLs — omit if uncertain.`,
+    "ticketing_url: the real buy flow, not the event detail page.",
+    "tags: no venue names / rooms / event titles.",
+  ],
+  flow: [
+    "Fetch /api/drafts/{id}                    (read stored event_data)",
+    "Run quality audit on event_data — blocks on any finding (parity with `events publish`)",
+    "POST /api/drafts/{id}/publish             (PublishService: dedupe + insert + reparent media)",
+  ],
+};
+
 export const EVENTS_SEARCH_COMMAND: Command = {
   id: "events.search",
   parentId: "events",
@@ -665,6 +718,7 @@ export const ROOT_COMMAND: Command = {
     { command: "localpulse drafts schema" },
     { command: "localpulse drafts lint event.json" },
     { command: "localpulse drafts edit <draft_id>" },
+    { command: "localpulse drafts publish <draft_id>" },
     { command: "localpulse events show <poster_id>" },
   ],
 };
@@ -699,6 +753,7 @@ export const COMMANDS: Command[] = [
   DRAFTS_SCHEMA_COMMAND,
   DRAFTS_LINT_COMMAND,
   DRAFTS_DELETE_COMMAND,
+  DRAFTS_PUBLISH_COMMAND,
   EVENTS_PARENT_COMMAND,
   EVENTS_PUBLISH_COMMAND,
   EVENTS_SEARCH_COMMAND,

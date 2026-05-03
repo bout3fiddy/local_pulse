@@ -37,3 +37,5 @@ export const draftsSchemaHelp = (): string => help("drafts.schema");
 export const draftsLintHelp = (): string => help("drafts.lint");
 
 export const draftsDeleteHelp = (): string => help("drafts.delete");
+
+export const draftsPublishHelp = (): string => help("drafts.publish");
