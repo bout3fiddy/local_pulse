@@ -105,6 +105,33 @@ describe("drafts publish failure-code mapping (via the shared classifier)", () =
     );
   });
 
+  // Regression: an earlier draft of `runDraftsPublish` collapsed every
+  // 404 from the publish call into `draft_not_found`, masking the
+  // backend's distinct `draft_media_not_found` code (which carries a
+  // different `next_action` for the missing-media recovery path).
+  // Publish-step 404s must flow through `classifyError` so the backend
+  // code reaches the agent intact.
+  it("maps publish-step 404 with backend `draft_media_not_found` to `not_found` (NOT draft_not_found)", () => {
+    const envelope = classifyError(
+      new CliApiError("Draft media not found", {
+        httpStatus: 404,
+        body: {
+          detail: {
+            code: "draft_media_not_found",
+            message: "Media for draft d1 not found",
+            details: { draft_id: "d1", media_id: "m1" },
+          },
+        },
+      }),
+    ) as Record<string, unknown>;
+    expect(envelope.code).toBe("not_found");
+    expect(envelope.code).not.toBe("draft_not_found");
+    const nextAction = envelope.next_action as Record<string, unknown>;
+    expect(nextAction.action).toBe("ask_human");
+    expect(nextAction.reason).toBe("media_id_unknown");
+    expect(nextAction.media_id).toBe("m1");
+  });
+
   it("maps backend `missing_draft_media` (422) to `schema_invalid` with target_field=media", () => {
     const envelope = classifyError(
       new CliApiError("Missing draft media", {

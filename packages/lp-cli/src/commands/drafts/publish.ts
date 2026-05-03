@@ -105,7 +105,14 @@ export async function runDraftsPublish(parsed: ReturnType<typeof parseArgv>, env
     const validation = validateEventDraftData(draft.event_data ?? {});
     eventData = validation.ok ? validation.data! : null;
   } catch (err) {
-    reportFetchOrPublishError(err, draftId, jsonOutput);
+    // Fetch 404 is unambiguously "draft doesn't exist" — short-circuit
+    // to the dedicated human/JSON not-found block (same shape as
+    // `drafts edit` / `drafts delete`).
+    if (err instanceof CliApiError && err.httpStatus === 404) {
+      reportDraftNotFound(draftId, { jsonOutput });
+      return;
+    }
+    emitError(classifyError(err), { jsonOutput });
     return;
   }
 
@@ -131,7 +138,12 @@ export async function runDraftsPublish(parsed: ReturnType<typeof parseArgv>, env
   try {
     publishResult = await publishDraft(apiUrl, token, draftId);
   } catch (err) {
-    reportFetchOrPublishError(err, draftId, jsonOutput);
+    // Publish-step 404 can be `draft_not_found` OR `draft_media_not_found`
+    // OR generic `media_not_found` — each has a distinct backend `code`
+    // and a distinct `next_action` in `lib/emit/remedies.ts`. Always
+    // route through `classifyError` so the right recovery path reaches
+    // the agent; never collapse to `draft_not_found` here.
+    emitError(classifyError(err), { jsonOutput });
     return;
   }
 
@@ -175,12 +187,4 @@ export async function runDraftsPublish(parsed: ReturnType<typeof parseArgv>, env
       }),
     );
   }
-}
-
-function reportFetchOrPublishError(err: unknown, draftId: string, jsonOutput: boolean): void {
-  if (err instanceof CliApiError && err.httpStatus === 404) {
-    reportDraftNotFound(draftId, { jsonOutput });
-    return;
-  }
-  emitError(classifyError(err), { jsonOutput });
 }
