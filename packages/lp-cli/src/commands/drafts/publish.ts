@@ -1,5 +1,6 @@
 import { stdout } from "node:process";
 
+import { EXIT } from "../../docs/flags";
 import {
   hasOption,
   reportDraftNotFound,
@@ -11,7 +12,7 @@ import {
   classifyError,
   emitError,
   emitProgress,
-  type SuccessEnvelope,
+  type FailureEnvelope,
 } from "../../lib/emit";
 import { ensureAuthenticatedToken } from "../../lib/auth";
 import {
@@ -40,34 +41,7 @@ import {
 import { draftsPublishHelp } from "../../help";
 import { reportAdvisories, reportAuditFindings } from "../_shared";
 import { buildPublishSuccessEnvelope } from "../publish";
-
-import type { PublishDraftResult } from "../../lib/wire";
-
-/**
- * Minimal `published` envelope for the rare case where the stored
- * `event_data` failed client-side schema validation but the backend
- * still accepted the publish (legacy rows pre-dating a schema reshape;
- * the backend's own validator is the source of truth). Skips the
- * summary card and embed coverage because they would crash on missing
- * fields, but keeps the same `status` / `code` / `published_new`
- * discriminants `events publish` emits so agents branch identically.
- */
-export function buildDraftsPublishMinimalEnvelope(args: {
-  publishResult: PublishDraftResult;
-  draftId: string;
-}): SuccessEnvelope {
-  return {
-    status: "success",
-    code: "published",
-    draft_id: args.draftId,
-    publish_status: args.publishResult.status,
-    poster_id: args.publishResult.poster_id,
-    event_url: args.publishResult.event_url,
-    published_new: !args.publishResult.is_duplicate,
-    check_warnings: [],
-    advisories: [],
-  };
-}
+import { filterKnownEventDataKeys } from "./edit";
 
 export async function runDraftsPublish(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
   if (hasOption(parsed, "help")) {
@@ -94,16 +68,41 @@ export async function runDraftsPublish(parsed: ReturnType<typeof parseArgv>, env
   // validated when the draft was created/edited (no re-audit on
   // publish), so a draft that drifted via an older CLI version or
   // direct DB edit could publish dirty without this gate.
-  let eventData: EventDraftData | null;
+  let eventData: EventDraftData;
   try {
     const draft = await fetchDraft(apiUrl, token, draftId);
-    // Legacy rows from before a schema reshape can store an event_data
-    // the current `.strict()` schema rejects. Mirror `drafts edit --set`
-    // and skip the client-side audit on those rather than auditing an
-    // invalid shape; the backend's own validator stays the gate (422 →
-    // `schema_invalid` via the shared classifier).
-    const validation = validateEventDraftData(draft.event_data ?? {});
-    eventData = validation.ok ? validation.data! : null;
+    // Strip legacy/unknown top-level keys before validation, mirroring
+    // `drafts edit --set`. The backend serializer passes stored
+    // event_data through as-is, so a row written by an older CLI can
+    // carry fields no longer in the current `.strict()` schema.
+    const filtered = filterKnownEventDataKeys(
+      (draft.event_data ?? {}) as Record<string, unknown>,
+    );
+    const validation = validateEventDraftData(filtered);
+    if (!validation.ok) {
+      // Fail closed: skipping the audit on a malformed draft would
+      // bypass the audit-blocking contract for exactly the legacy
+      // drafts this command is meant to publish. The user fixes the
+      // shape via `drafts edit --set ...` first, then re-runs.
+      const firstField = validation.findings[0]?.field ?? "event_data";
+      const envelope: FailureEnvelope = {
+        status: "failure",
+        code: "schema_invalid",
+        message: `Draft ${draftId} event_data fails the current schema; fix via \`localpulse drafts edit ${draftId} --set ...\` before publishing.`,
+        next_action: {
+          action: "fix_input",
+          target_field: firstField,
+          diagnostic_command: `localpulse drafts edit ${draftId}`,
+        },
+        exit_code: EXIT.general,
+        draft_id: draftId,
+        findings: validation.findings,
+        stage: "read",
+      };
+      emitError(envelope, { jsonOutput });
+      return;
+    }
+    eventData = validation.data!;
   } catch (err) {
     // Fetch 404 is unambiguously "draft doesn't exist" — short-circuit
     // to the dedicated human/JSON not-found block (same shape as
@@ -116,14 +115,16 @@ export async function runDraftsPublish(parsed: ReturnType<typeof parseArgv>, env
     return;
   }
 
-  const auditFindings: AuditFinding[] = [];
-  const auditAdvisories: AuditFinding[] = [];
-  if (eventData) {
-    const baseAudit = auditEventDraftData(eventData);
-    const livenessAudit = await auditEmbedUrlLiveness(eventData);
-    auditFindings.push(...baseAudit.findings, ...livenessAudit.findings);
-    auditAdvisories.push(...baseAudit.advisories, ...livenessAudit.advisories);
-  }
+  const baseAudit = auditEventDraftData(eventData);
+  const livenessAudit = await auditEmbedUrlLiveness(eventData);
+  const auditFindings: AuditFinding[] = [
+    ...baseAudit.findings,
+    ...livenessAudit.findings,
+  ];
+  const auditAdvisories: AuditFinding[] = [
+    ...baseAudit.advisories,
+    ...livenessAudit.advisories,
+  ];
   if (reportAuditFindings(auditFindings, { jsonOutput }) === "block") {
     return;
   }
@@ -147,20 +148,16 @@ export async function runDraftsPublish(parsed: ReturnType<typeof parseArgv>, env
     return;
   }
 
+  const summary = buildSummaryCard(eventData, []);
   if (jsonOutput) {
-    // Summary card and embed coverage skip the eventData=null path —
-    // both crash on missing fields. Agents can still read the canonical
-    // discriminants (`status`, `code`, `published_new`, `event_url`).
-    const envelope: SuccessEnvelope = eventData
-      ? buildPublishSuccessEnvelope({
-          publishResult,
-          draftId,
-          summary: buildSummaryCard(eventData, []),
-          checkWarnings: [],
-          advisories: auditAdvisories,
-          embedCoverage: computeEmbedCoverage(eventData),
-        })
-      : buildDraftsPublishMinimalEnvelope({ publishResult, draftId });
+    const envelope = buildPublishSuccessEnvelope({
+      publishResult,
+      draftId,
+      summary,
+      checkWarnings: [],
+      advisories: auditAdvisories,
+      embedCoverage: computeEmbedCoverage(eventData),
+    });
     stdout.write(`${JSON.stringify(envelope)}\n`);
     return;
   }
@@ -180,11 +177,9 @@ export async function runDraftsPublish(parsed: ReturnType<typeof parseArgv>, env
       styles,
     }),
   );
-  if (eventData) {
-    stdout.write(
-      formatSummaryCard(buildSummaryCard(eventData, []), {
-        closer: "Event is live. Refine in the web editor if anything looks off.",
-      }),
-    );
-  }
+  stdout.write(
+    formatSummaryCard(summary, {
+      closer: "Event is live. Refine in the web editor if anything looks off.",
+    }),
+  );
 }

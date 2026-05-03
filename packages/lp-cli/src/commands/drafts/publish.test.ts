@@ -1,65 +1,7 @@
-import { describe, expect, it, test } from "bun:test";
+import { describe, expect, it } from "bun:test";
 
 import { CliApiError } from "../../lib/wire";
 import { classifyError } from "../../lib/emit";
-import { buildDraftsPublishMinimalEnvelope } from "./publish";
-
-describe("buildDraftsPublishMinimalEnvelope", () => {
-  // Regression: when client-side schema validation rejects the stored
-  // event_data (legacy rows pre-dating a schema reshape), we still want
-  // to emit a `published` envelope on a successful POST so agents see
-  // success on the same `code` they branch on for `events publish`.
-  test("emits status=success + code=published with the canonical discriminants", () => {
-    const envelope = buildDraftsPublishMinimalEnvelope({
-      publishResult: {
-        status: "ok",
-        poster_id: "p1",
-        event_url: "/events/amsterdam/e/foo--p1/",
-        is_duplicate: false,
-      },
-      draftId: "d1",
-    });
-    expect(envelope.status).toBe("success");
-    expect(envelope.code).toBe("published");
-    expect(envelope.draft_id).toBe("d1");
-    expect(envelope.poster_id).toBe("p1");
-    expect(envelope.event_url).toBe("/events/amsterdam/e/foo--p1/");
-    expect(envelope.publish_status).toBe("ok");
-    expect(envelope.published_new).toBe(true);
-  });
-
-  // Regression: the canonical duplicate-state field is `published_new`
-  // (mirrors `events publish`); the backend's `is_duplicate` boolean
-  // must NOT leak through. Two redundant duplicate-state fields invite
-  // agents to branch on the wrong one.
-  test("inverts is_duplicate=true into published_new=false and strips is_duplicate", () => {
-    const envelope = buildDraftsPublishMinimalEnvelope({
-      publishResult: {
-        status: "ok",
-        poster_id: "p1",
-        event_url: "/x/",
-        is_duplicate: true,
-      },
-      draftId: "d1",
-    });
-    expect(envelope.published_new).toBe(false);
-    expect(envelope).not.toHaveProperty("is_duplicate");
-  });
-
-  test("carries empty check_warnings and advisories arrays (parity with events publish envelope)", () => {
-    const envelope = buildDraftsPublishMinimalEnvelope({
-      publishResult: {
-        status: "ok",
-        poster_id: "p1",
-        event_url: "/x/",
-        is_duplicate: false,
-      },
-      draftId: "d1",
-    });
-    expect(envelope.check_warnings).toEqual([]);
-    expect(envelope.advisories).toEqual([]);
-  });
-});
 
 describe("drafts publish failure-code mapping (via the shared classifier)", () => {
   // Regression: the `drafts publish <id>` flow must reuse the existing
