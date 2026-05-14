@@ -2,7 +2,7 @@ import { createEffect, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
 import { buildEventPath } from '@localpulse/api-contracts';
-import type { EventDetail, PosterMedia } from '@localpulse/api-contracts';
+import type { EventDetail } from '@localpulse/api-contracts';
 
 // Mirror the SEO route in `services/backend/src/services/seo/metadata.ts`
 // so the share-sheet preview rendered from `document.head` on client-side
@@ -84,14 +84,25 @@ export function trimShareDescription(value: string | null | undefined): string {
   return `${truncated}…`;
 }
 
-export function pickPrimaryImage(detail: EventDetail): PosterMedia | null {
-  let fallback: PosterMedia | null = null;
-  for (const media of detail.poster_media) {
-    if (media.media_type !== 'image') continue;
-    if (media.is_primary) return media;
-    if (fallback === null) fallback = media;
+// Mirror `resolveImageDimensions` in
+// `services/backend/src/services/seo/metadata.ts`: prefer the primary
+// image's dimensions, fall back to any image-type media row that
+// carries width and height. This decouples dimension lookup from URL
+// lookup (the URL is `detail.poster_url`, canonical for the event).
+export function pickImageDimensions(
+  detail: EventDetail,
+): { width: number; height: number } | null {
+  for (const m of detail.poster_media) {
+    if (m.is_primary && m.media_type === 'image' && m.width && m.height) {
+      return { width: m.width, height: m.height };
+    }
   }
-  return fallback;
+  for (const m of detail.poster_media) {
+    if (m.media_type === 'image' && m.width && m.height) {
+      return { width: m.width, height: m.height };
+    }
+  }
+  return null;
 }
 
 export function useEventShareMeta(
@@ -129,7 +140,7 @@ export function useEventShareMeta(
     const description = trimShareDescription(value.event.description);
     const rawImage = (value.poster_url ?? '').trim();
     const imageUrl = rawImage ? absolutizeUrl(rawImage) : null;
-    const primaryImage = pickPrimaryImage(value);
+    const dimensions = pickImageDimensions(value);
     // Derive the canonical URL from the event detail (not
     // `window.location.href`) because SolidJS router updates the URL
     // and `createResource` settles independently — reading
@@ -161,9 +172,9 @@ export function useEventShareMeta(
       set('twitterCard', 'summary_large_image');
       set('ogImage', imageUrl);
       set('twitterImage', imageUrl);
-      if (primaryImage?.width && primaryImage?.height) {
-        set('ogImageWidth', String(Math.trunc(primaryImage.width)));
-        set('ogImageHeight', String(Math.trunc(primaryImage.height)));
+      if (dimensions) {
+        set('ogImageWidth', String(Math.trunc(dimensions.width)));
+        set('ogImageHeight', String(Math.trunc(dimensions.height)));
       } else {
         // Event has an image but its `poster_media` row carries no
         // dimensions. Clear the home baseline 1200×630 so consumers

@@ -8,7 +8,7 @@ import type { EventDetail, PosterMedia } from '@localpulse/api-contracts';
 
 import {
   HOME_BASELINE_META,
-  pickPrimaryImage,
+  pickImageDimensions,
   resetMetaCacheForTesting,
   trimShareDescription,
   useEventShareMeta,
@@ -199,19 +199,43 @@ describe('trimShareDescription', () => {
   });
 });
 
-describe('pickPrimaryImage', () => {
-  it('returns the primary image when present', () => {
-    const primary = makePosterMedia({ id: 'a', is_primary: true });
-    const secondary = makePosterMedia({ id: 'b', is_primary: false });
+describe('pickImageDimensions', () => {
+  it('returns the primary image dimensions when present', () => {
+    const primary = makePosterMedia({
+      id: 'a',
+      is_primary: true,
+      width: 800,
+      height: 600,
+    });
+    const secondary = makePosterMedia({
+      id: 'b',
+      is_primary: false,
+      width: 1200,
+      height: 900,
+    });
     const detail = makeEventDetail({ poster_media: [secondary, primary] });
-    expect(pickPrimaryImage(detail)?.id).toBe('a');
+    expect(pickImageDimensions(detail)).toEqual({ width: 800, height: 600 });
   });
 
-  it('falls back to the first image when no primary is flagged', () => {
-    const first = makePosterMedia({ id: 'a', is_primary: false });
-    const second = makePosterMedia({ id: 'b', is_primary: false });
-    const detail = makeEventDetail({ poster_media: [first, second] });
-    expect(pickPrimaryImage(detail)?.id).toBe('a');
+  // Regression: matches backend `resolveImageDimensions` — when the
+  // primary image has no dimensions but a non-primary does, the
+  // backend emits the non-primary's dimensions. The frontend must
+  // do the same to keep the SPA share preview consistent.
+  it('falls back to a non-primary image with dimensions when the primary has none', () => {
+    const primary = makePosterMedia({
+      id: 'a',
+      is_primary: true,
+      width: null,
+      height: null,
+    });
+    const secondary = makePosterMedia({
+      id: 'b',
+      is_primary: false,
+      width: 1200,
+      height: 900,
+    });
+    const detail = makeEventDetail({ poster_media: [primary, secondary] });
+    expect(pickImageDimensions(detail)).toEqual({ width: 1200, height: 900 });
   });
 
   it('skips non-image media', () => {
@@ -219,15 +243,29 @@ describe('pickPrimaryImage', () => {
       id: 'video',
       media_type: 'video',
       is_primary: true,
+      width: 1920,
+      height: 1080,
     });
-    const image = makePosterMedia({ id: 'img', is_primary: false });
+    const image = makePosterMedia({
+      id: 'img',
+      is_primary: false,
+      width: 800,
+      height: 600,
+    });
     const detail = makeEventDetail({ poster_media: [video, image] });
-    expect(pickPrimaryImage(detail)?.id).toBe('img');
+    expect(pickImageDimensions(detail)).toEqual({ width: 800, height: 600 });
   });
 
-  it('returns null when no images exist', () => {
+  it('returns null when no images have dimensions', () => {
+    const detail = makeEventDetail({
+      poster_media: [makePosterMedia({ width: null, height: null })],
+    });
+    expect(pickImageDimensions(detail)).toBeNull();
+  });
+
+  it('returns null when there are no images', () => {
     const detail = makeEventDetail({ poster_media: [] });
-    expect(pickPrimaryImage(detail)).toBeNull();
+    expect(pickImageDimensions(detail)).toBeNull();
   });
 });
 
