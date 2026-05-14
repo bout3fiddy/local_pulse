@@ -1,9 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { resolve as resolvePath } from 'node:path';
+
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { EventDetail, PosterMedia } from '@localpulse/api-contracts';
 
 import {
+  HOME_BASELINE_META,
   pickPrimaryImage,
   resetMetaCacheForTesting,
   trimShareDescription,
@@ -116,6 +120,49 @@ function makeEventDetail(overrides: Partial<EventDetail> = {}): EventDetail {
     ...overrides,
   };
 }
+
+describe('HOME_BASELINE_META', () => {
+  // Drift guard: if someone edits `index.html` without updating
+  // `HOME_BASELINE_META`, the share-meta restore would write the
+  // old baseline back instead of the new one.
+  it('matches the OG / Twitter tags in index.html', () => {
+    // vitest runs with cwd at services/public-runtime
+    const indexHtmlPath = resolvePath(process.cwd(), 'index.html');
+    const html = readFileSync(indexHtmlPath, 'utf-8');
+    const pick = (regex: RegExp): string => {
+      const match = html.match(regex);
+      if (!match) throw new Error(`missing tag: ${regex}`);
+      return match[1] ?? '';
+    };
+    expect(pick(/<meta property="og:title" content="([^"]+)"/)).toBe(
+      HOME_BASELINE_META.ogTitle,
+    );
+    expect(pick(/<meta property="og:description" content="([^"]+)"/)).toBe(
+      HOME_BASELINE_META.ogDescription,
+    );
+    expect(pick(/<meta property="og:url" content="([^"]+)"/)).toBe(
+      HOME_BASELINE_META.ogUrl,
+    );
+    expect(pick(/<meta property="og:image" content="([^"]+)"/)).toBe(
+      HOME_BASELINE_META.ogImage,
+    );
+    expect(pick(/<meta property="og:image:width" content="([^"]+)"/)).toBe(
+      HOME_BASELINE_META.ogImageWidth,
+    );
+    expect(pick(/<meta property="og:image:height" content="([^"]+)"/)).toBe(
+      HOME_BASELINE_META.ogImageHeight,
+    );
+    expect(pick(/<meta name="twitter:title" content="([^"]+)"/)).toBe(
+      HOME_BASELINE_META.twitterTitle,
+    );
+    expect(pick(/<meta name="twitter:description" content="([^"]+)"/)).toBe(
+      HOME_BASELINE_META.twitterDescription,
+    );
+    expect(pick(/<meta name="twitter:image" content="([^"]+)"/)).toBe(
+      HOME_BASELINE_META.twitterImage,
+    );
+  });
+});
 
 describe('trimShareDescription', () => {
   it('falls back to the default copy when empty', () => {
@@ -320,6 +367,63 @@ describe('useEventShareMeta', () => {
         queueMicrotask(() => {
           expect(baseline.ogImage.content).toBe(BASELINE_IMAGE);
           expect(baseline.ogTitle.content).toBe(BASELINE_TITLE);
+          dispose();
+          resolve();
+        });
+      });
+    });
+  });
+
+  // Regression: navigating to a deleted/404 event leaves `detail()`
+  // null while EventPage stays mounted — the previous event's tags
+  // must NOT linger on the empty/error state.
+  it('restores baseline when detail flips from a value to null', async () => {
+    await new Promise<void>((resolve) => {
+      createRoot((dispose) => {
+        const [detail, setDetail] = createSignal<
+          EventDetail | null | undefined
+        >(makeEventDetail());
+        useEventShareMeta(detail);
+
+        queueMicrotask(() => {
+          expect(baseline.ogImage.content).toBe(
+            'https://cdn.example/poster-1.jpg',
+          );
+
+          setDetail(null);
+
+          queueMicrotask(() => {
+            expect(baseline.ogImage.content).toBe(BASELINE_IMAGE);
+            expect(baseline.ogTitle.content).toBe(BASELINE_TITLE);
+            expect(baseline.ogDescription.content).toBe(BASELINE_DESCRIPTION);
+            expect(baseline.ogUrl.content).toBe(BASELINE_URL);
+            dispose();
+            resolve();
+          });
+        });
+      });
+    });
+  });
+
+  // Regression: relative poster URLs (e.g. `/api/posters/...`) must be
+  // absolutized against the current origin so share consumers don't
+  // reject them as crawler-unreachable.
+  it('absolutizes a relative poster URL against the page origin', async () => {
+    await new Promise<void>((resolve) => {
+      createRoot((dispose) => {
+        const detailValue = makeEventDetail({
+          poster_url: '/api/posters/abc-123.jpg',
+        });
+        const [detail] = createSignal<EventDetail | undefined>(detailValue);
+        useEventShareMeta(detail);
+
+        queueMicrotask(() => {
+          expect(baseline.ogImage.content).toBe(
+            'https://localpulse.nl/api/posters/abc-123.jpg',
+          );
+          expect(baseline.twitterImage.content).toBe(
+            'https://localpulse.nl/api/posters/abc-123.jpg',
+          );
           dispose();
           resolve();
         });

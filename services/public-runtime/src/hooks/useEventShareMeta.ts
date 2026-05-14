@@ -25,37 +25,49 @@ const META_SELECTORS = {
 
 type MetaKey = keyof typeof META_SELECTORS;
 
-interface MetaCache {
-  readonly elements: Map<MetaKey, HTMLMetaElement>;
-  readonly baseline: Map<MetaKey, string>;
-}
+// Mirror of `services/public-runtime/index.html`'s baseline OG/Twitter
+// tags. Hardcoded rather than snapshotted from `document.head` because
+// on a hard-loaded event page the SEO route (`renderEventPageHtml`)
+// strips the baseline and injects the event head, so there is no
+// baseline to read at module load. Keep in sync with `index.html`.
+export const HOME_BASELINE_META: Readonly<Record<MetaKey, string>> = {
+  ogTitle: 'Local Pulse — Discover Local Events',
+  ogDescription: 'Find events, concerts, and cultural happenings near you',
+  ogUrl: 'https://localpulse.nl/',
+  ogImage: 'https://localpulse.nl/static/og-home.png',
+  ogImageWidth: '1200',
+  ogImageHeight: '630',
+  twitterTitle: 'Local Pulse — Discover Local Events',
+  twitterDescription: 'Find events, concerts, and cultural happenings near you',
+  twitterImage: 'https://localpulse.nl/static/og-home.png',
+};
 
-// Captured once on first hook construction so subsequent instances
-// restore to the original baseline — not whatever a dead-instance
-// stale effect left behind during route transitions. SolidJS Router
-// can run a unit-disposed createEffect one more time after onCleanup
-// fires; without this cache the next instance would snapshot the
-// polluted content and treat it as the "baseline".
-let cachedMeta: MetaCache | null = null;
+// Element refs are cached lazily so subsequent hook instances skip
+// the `querySelector` work and so the new instance never snapshots
+// content polluted by a disposed-instance stale effect run that
+// SolidJS Router can fire once more after `onCleanup`.
+let cachedElements: Map<MetaKey, HTMLMetaElement> | null = null;
 
-function getMetaCache(): MetaCache {
-  if (cachedMeta) return cachedMeta;
+function getMetaElements(): Map<MetaKey, HTMLMetaElement> {
+  if (cachedElements) return cachedElements;
   const elements = new Map<MetaKey, HTMLMetaElement>();
-  const baseline = new Map<MetaKey, string>();
   for (const key of Object.keys(META_SELECTORS) as MetaKey[]) {
     const el = document.head.querySelector<HTMLMetaElement>(
       META_SELECTORS[key],
     );
-    if (!el) continue;
-    elements.set(key, el);
-    baseline.set(key, el.content);
+    if (el) elements.set(key, el);
   }
-  cachedMeta = { elements, baseline };
-  return cachedMeta;
+  cachedElements = elements;
+  return cachedElements;
 }
 
 export function resetMetaCacheForTesting(): void {
-  cachedMeta = null;
+  cachedElements = null;
+}
+
+function absolutizeUrl(raw: string): string {
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return new URL(raw, window.location.origin).toString();
 }
 
 export function trimShareDescription(value: string | null | undefined): string {
@@ -81,7 +93,7 @@ export function pickPrimaryImage(detail: EventDetail): PosterMedia | null {
 export function useEventShareMeta(
   detail: Accessor<EventDetail | null | undefined>,
 ): void {
-  const { elements, baseline } = getMetaCache();
+  const elements = getMetaElements();
 
   const set = (key: MetaKey, value: string): void => {
     const element = elements.get(key);
@@ -89,16 +101,26 @@ export function useEventShareMeta(
   };
 
   const restore = (): void => {
-    for (const [key, content] of baseline) set(key, content);
+    for (const key of Object.keys(HOME_BASELINE_META) as MetaKey[]) {
+      set(key, HOME_BASELINE_META[key]);
+    }
   };
 
   createEffect(() => {
     const value = detail();
-    if (!value) return;
+    // Empty-state restore: when `detail()` flips to null (404,
+    // deleted event, fetch error) the component stays mounted, so
+    // `onCleanup` does not run. Without this, the previous event's
+    // tags would linger on the empty/error UI.
+    if (!value) {
+      restore();
+      return;
+    }
 
     const title = value.event.title.trim() || 'Event';
     const description = trimShareDescription(value.event.description);
-    const imageUrl = (value.poster_url ?? '').trim() || null;
+    const rawImage = (value.poster_url ?? '').trim();
+    const imageUrl = rawImage ? absolutizeUrl(rawImage) : null;
     const primaryImage = pickPrimaryImage(value);
     // Derive the canonical URL from the event detail (not
     // `window.location.href`) because SolidJS router updates the URL
