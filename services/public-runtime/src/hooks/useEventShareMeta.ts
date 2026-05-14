@@ -108,11 +108,15 @@ export function useEventShareMeta(
 
   createEffect(() => {
     const value = detail();
+    // `undefined` is the loading / pre-fetch state. On a hard-loaded
+    // event page the SEO route already injected the correct head, so
+    // we must NOT clobber it with the home baseline while we wait.
+    if (value === undefined) return;
     // Empty-state restore: when `detail()` flips to null (404,
     // deleted event, fetch error) the component stays mounted, so
     // `onCleanup` does not run. Without this, the previous event's
     // tags would linger on the empty/error UI.
-    if (!value) {
+    if (value === null) {
       restore();
       return;
     }
@@ -149,7 +153,22 @@ export function useEventShareMeta(
       if (primaryImage?.width && primaryImage?.height) {
         set('ogImageWidth', String(Math.trunc(primaryImage.width)));
         set('ogImageHeight', String(Math.trunc(primaryImage.height)));
+      } else {
+        // Event has an image but its `poster_media` row carries no
+        // dimensions. Clear the home baseline 1200×630 so consumers
+        // don't render the event poster with home-image dimensions.
+        set('ogImageWidth', '');
+        set('ogImageHeight', '');
       }
+    } else {
+      // No event image — backend SEO route omits image tags entirely
+      // and falls back to `twitter:card=summary`. Mirror that by
+      // clearing the home baseline so the preview doesn't advertise
+      // the Local Pulse logo as if it were the event poster.
+      set('ogImage', '');
+      set('twitterImage', '');
+      set('ogImageWidth', '');
+      set('ogImageHeight', '');
     }
   });
 

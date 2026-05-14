@@ -431,7 +431,11 @@ describe('useEventShareMeta', () => {
     });
   });
 
-  it('skips image-dimension tags when poster_media has no width or height', async () => {
+  // Regression: when the event has a poster but its media row carries
+  // no dimensions, the home 1200×630 baseline would describe the
+  // event poster with the wrong aspect ratio. Backend SEO omits the
+  // dimension tags in this case — the hook clears them to match.
+  it('clears image-dimension tags when poster_media has no width or height', async () => {
     await new Promise<void>((resolve) => {
       createRoot((dispose) => {
         const detailValue = makeEventDetail({
@@ -449,8 +453,64 @@ describe('useEventShareMeta', () => {
           expect(baseline.ogImage.content).toBe(
             'https://cdn.example/poster-1.jpg',
           );
-          expect(baseline.ogImageWidth.content).toBe(BASELINE_WIDTH);
-          expect(baseline.ogImageHeight.content).toBe(BASELINE_HEIGHT);
+          expect(baseline.ogImageWidth.content).toBe('');
+          expect(baseline.ogImageHeight.content).toBe('');
+          dispose();
+          resolve();
+        });
+      });
+    });
+  });
+
+  // Regression: when the event has no poster_url, the home og:image
+  // (logo) would advertise itself as the event's poster. Backend SEO
+  // omits image tags entirely in this case — clear them client-side.
+  it('clears image tags entirely when the event has no poster_url', async () => {
+    await new Promise<void>((resolve) => {
+      createRoot((dispose) => {
+        const detailValue = makeEventDetail({
+          poster_url: '',
+          poster_media: [],
+        });
+        const [detail] = createSignal<EventDetail | undefined>(detailValue);
+        useEventShareMeta(detail);
+
+        queueMicrotask(() => {
+          expect(baseline.ogImage.content).toBe('');
+          expect(baseline.twitterImage.content).toBe('');
+          expect(baseline.ogImageWidth.content).toBe('');
+          expect(baseline.ogImageHeight.content).toBe('');
+          // Title/description still flow through
+          expect(baseline.ogTitle.content).toBe('Jazz Night at Tivoli');
+          dispose();
+          resolve();
+        });
+      });
+    });
+  });
+
+  // Regression: `detail()` returning `undefined` is the loading
+  // state — on hard-load the SEO route's event tags are already in
+  // the head, and we must NOT clobber them with the home baseline.
+  // Only restore on confirmed null (404/error).
+  it('does not touch tags while detail is still loading (undefined)', async () => {
+    // Pre-seed the head with event-specific tags (simulating SEO
+    // hard-load output). Hook should leave them alone.
+    baseline.ogImage.content = 'https://cdn.example/server-poster.jpg';
+    baseline.ogTitle.content = 'Server Event Title';
+
+    await new Promise<void>((resolve) => {
+      createRoot((dispose) => {
+        const [detail] = createSignal<EventDetail | null | undefined>(
+          undefined,
+        );
+        useEventShareMeta(detail);
+
+        queueMicrotask(() => {
+          expect(baseline.ogImage.content).toBe(
+            'https://cdn.example/server-poster.jpg',
+          );
+          expect(baseline.ogTitle.content).toBe('Server Event Title');
           dispose();
           resolve();
         });
