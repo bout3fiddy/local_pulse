@@ -6,6 +6,7 @@ import { clearEventListCache } from '@/lib/cache/eventListCache';
 import { createTodayStatus } from '@/hooks/createTodayStatus';
 import { useLightbox } from '@/hooks/useLightbox';
 import { usePageTitle } from '@/hooks/usePageTitle';
+import { useEventShareMeta } from '@/hooks/useEventShareMeta';
 import { shareEventLink } from '@/utils/share';
 
 import { useEventPageDetail } from './useEventPageDetail';
@@ -43,6 +44,7 @@ function EventPage() {
   const lightbox = useLightbox();
 
   usePageTitle(() => detail()?.event.title);
+  useEventShareMeta(() => detail());
 
   // Coordinated reset: each hook pushes its own cleanup so the edit session's
   // onCancel / onSaveSuccess can fan out without forward-referencing any hook.

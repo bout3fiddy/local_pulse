@@ -1,0 +1,356 @@
+import { createRoot, createSignal } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import type { EventDetail, PosterMedia } from '@localpulse/api-contracts';
+
+import {
+  pickPrimaryImage,
+  resetMetaCacheForTesting,
+  trimShareDescription,
+  useEventShareMeta,
+} from './useEventShareMeta';
+
+const BASELINE_TITLE = 'Local Pulse — Discover Local Events';
+const BASELINE_DESCRIPTION =
+  'Find events, concerts, and cultural happenings near you';
+const BASELINE_URL = 'https://localpulse.nl/';
+const BASELINE_IMAGE = 'https://localpulse.nl/static/og-home.png';
+const BASELINE_WIDTH = '1200';
+const BASELINE_HEIGHT = '630';
+
+interface BaselineMeta {
+  ogTitle: HTMLMetaElement;
+  ogDescription: HTMLMetaElement;
+  ogUrl: HTMLMetaElement;
+  ogImage: HTMLMetaElement;
+  ogImageWidth: HTMLMetaElement;
+  ogImageHeight: HTMLMetaElement;
+  twitterTitle: HTMLMetaElement;
+  twitterDescription: HTMLMetaElement;
+  twitterImage: HTMLMetaElement;
+}
+
+function makeMeta(
+  attr: 'property' | 'name',
+  key: string,
+  content: string,
+): HTMLMetaElement {
+  const el = document.createElement('meta');
+  el.setAttribute(attr, key);
+  el.setAttribute('content', content);
+  document.head.appendChild(el);
+  return el;
+}
+
+function installBaseline(): BaselineMeta {
+  return {
+    ogTitle: makeMeta('property', 'og:title', BASELINE_TITLE),
+    ogDescription: makeMeta('property', 'og:description', BASELINE_DESCRIPTION),
+    ogUrl: makeMeta('property', 'og:url', BASELINE_URL),
+    ogImage: makeMeta('property', 'og:image', BASELINE_IMAGE),
+    ogImageWidth: makeMeta('property', 'og:image:width', BASELINE_WIDTH),
+    ogImageHeight: makeMeta('property', 'og:image:height', BASELINE_HEIGHT),
+    twitterTitle: makeMeta('name', 'twitter:title', BASELINE_TITLE),
+    twitterDescription: makeMeta(
+      'name',
+      'twitter:description',
+      BASELINE_DESCRIPTION,
+    ),
+    twitterImage: makeMeta('name', 'twitter:image', BASELINE_IMAGE),
+  };
+}
+
+function clearMeta(): void {
+  const selectors = [
+    'meta[property^="og:"]',
+    'meta[name^="twitter:"]',
+  ];
+  for (const selector of selectors) {
+    for (const el of document.head.querySelectorAll(selector)) el.remove();
+  }
+}
+
+function makePosterMedia(overrides: Partial<PosterMedia> = {}): PosterMedia {
+  return {
+    id: 'media-1',
+    poster_id: 'poster-1',
+    media_type: 'image',
+    storage_path: null,
+    preview_path: null,
+    sort_order: 0,
+    is_primary: true,
+    width: 1080,
+    height: 1350,
+    duration_seconds: null,
+    media_url: 'https://cdn.example/poster-1.jpg',
+    preview_url: null,
+    ...overrides,
+  };
+}
+
+function makeEventDetail(overrides: Partial<EventDetail> = {}): EventDetail {
+  return {
+    poster: {
+      poster_id: 'poster-1',
+      status: 'published',
+    },
+    event: {
+      poster_id: 'poster-1',
+      title: 'Jazz Night at Tivoli',
+      description: 'An evening of live jazz featuring local artists.',
+      event_datetime: '2026-06-12T20:00:00Z',
+      event_datetimes: [],
+      performers: [],
+      pricing: null,
+      is_sold_out: false,
+      is_cancelled: false,
+      is_postponed: false,
+      event_page_url: null,
+    } as unknown as EventDetail['event'],
+    poster_url: 'https://cdn.example/poster-1.jpg',
+    poster_media: [makePosterMedia()],
+    entities: [],
+    venue_name: 'Tivoli',
+    venue_city: 'Utrecht',
+    venue_maps_url: null,
+    ...overrides,
+  };
+}
+
+describe('trimShareDescription', () => {
+  it('falls back to the default copy when empty', () => {
+    expect(trimShareDescription(null)).toBe('Discover events on Local Pulse.');
+    expect(trimShareDescription('')).toBe('Discover events on Local Pulse.');
+    expect(trimShareDescription('   ')).toBe(
+      'Discover events on Local Pulse.',
+    );
+  });
+
+  it('truncates long descriptions with an ellipsis', () => {
+    const long = 'a'.repeat(300);
+    const result = trimShareDescription(long);
+    expect(result.endsWith('…')).toBe(true);
+    expect(result.length).toBeLessThanOrEqual(180);
+  });
+
+  it('preserves short descriptions verbatim', () => {
+    expect(trimShareDescription('  An evening of live jazz.  ')).toBe(
+      'An evening of live jazz.',
+    );
+  });
+});
+
+describe('pickPrimaryImage', () => {
+  it('returns the primary image when present', () => {
+    const primary = makePosterMedia({ id: 'a', is_primary: true });
+    const secondary = makePosterMedia({ id: 'b', is_primary: false });
+    const detail = makeEventDetail({ poster_media: [secondary, primary] });
+    expect(pickPrimaryImage(detail)?.id).toBe('a');
+  });
+
+  it('falls back to the first image when no primary is flagged', () => {
+    const first = makePosterMedia({ id: 'a', is_primary: false });
+    const second = makePosterMedia({ id: 'b', is_primary: false });
+    const detail = makeEventDetail({ poster_media: [first, second] });
+    expect(pickPrimaryImage(detail)?.id).toBe('a');
+  });
+
+  it('skips non-image media', () => {
+    const video = makePosterMedia({
+      id: 'video',
+      media_type: 'video',
+      is_primary: true,
+    });
+    const image = makePosterMedia({ id: 'img', is_primary: false });
+    const detail = makeEventDetail({ poster_media: [video, image] });
+    expect(pickPrimaryImage(detail)?.id).toBe('img');
+  });
+
+  it('returns null when no images exist', () => {
+    const detail = makeEventDetail({ poster_media: [] });
+    expect(pickPrimaryImage(detail)).toBeNull();
+  });
+});
+
+describe('useEventShareMeta', () => {
+  let baseline: BaselineMeta;
+  const originalLocation = window.location;
+
+  beforeEach(() => {
+    clearMeta();
+    baseline = installBaseline();
+    resetMetaCacheForTesting();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: new URL('https://localpulse.nl/events/utrecht/e/jazz--poster-1'),
+      writable: true,
+    });
+  });
+
+  afterEach(() => {
+    clearMeta();
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: originalLocation,
+      writable: true,
+    });
+  });
+
+  // Regression: client-side navigation to an event must overwrite the
+  // baseline OG/Twitter tags so `navigator.share` previews the poster
+  // instead of the home logo at `/static/og-home.png`.
+  it('overrides baseline OG and Twitter tags with the event poster', async () => {
+    await new Promise<void>((resolve) => {
+      createRoot((dispose) => {
+        const [detail, setDetail] = createSignal<EventDetail | undefined>(
+          undefined,
+        );
+        useEventShareMeta(detail);
+
+        setDetail(makeEventDetail());
+
+        queueMicrotask(() => {
+          expect(baseline.ogImage.content).toBe(
+            'https://cdn.example/poster-1.jpg',
+          );
+          expect(baseline.twitterImage.content).toBe(
+            'https://cdn.example/poster-1.jpg',
+          );
+          expect(baseline.ogTitle.content).toBe('Jazz Night at Tivoli');
+          expect(baseline.twitterTitle.content).toBe('Jazz Night at Tivoli');
+          expect(baseline.ogDescription.content).toBe(
+            'An evening of live jazz featuring local artists.',
+          );
+          expect(baseline.twitterDescription.content).toBe(
+            'An evening of live jazz featuring local artists.',
+          );
+          expect(baseline.ogUrl.content).toBe(
+            'https://localpulse.nl/events/utrecht/e/jazz-night-at-tivoli--poster-1/',
+          );
+          expect(baseline.ogImageWidth.content).toBe('1080');
+          expect(baseline.ogImageHeight.content).toBe('1350');
+          dispose();
+          resolve();
+        });
+      });
+    });
+  });
+
+  it('updates when detail switches to a new event', async () => {
+    await new Promise<void>((resolve) => {
+      createRoot((dispose) => {
+        const [detail, setDetail] = createSignal<EventDetail | undefined>(
+          makeEventDetail(),
+        );
+        useEventShareMeta(detail);
+
+        queueMicrotask(() => {
+          expect(baseline.ogTitle.content).toBe('Jazz Night at Tivoli');
+
+          setDetail(
+            makeEventDetail({
+              event: {
+                ...makeEventDetail().event,
+                title: 'Techno Night',
+                description: 'Underground beats all night.',
+              },
+              poster_url: 'https://cdn.example/poster-2.jpg',
+              poster_media: [
+                makePosterMedia({
+                  id: 'media-2',
+                  poster_id: 'poster-2',
+                  media_url: 'https://cdn.example/poster-2.jpg',
+                  width: 800,
+                  height: 1000,
+                }),
+              ],
+            }),
+          );
+
+          queueMicrotask(() => {
+            expect(baseline.ogTitle.content).toBe('Techno Night');
+            expect(baseline.ogImage.content).toBe(
+              'https://cdn.example/poster-2.jpg',
+            );
+            expect(baseline.ogImageWidth.content).toBe('800');
+            expect(baseline.ogImageHeight.content).toBe('1000');
+            dispose();
+            resolve();
+          });
+        });
+      });
+    });
+  });
+
+  it('restores the baseline tags on cleanup', async () => {
+    await new Promise<void>((resolve) => {
+      createRoot((dispose) => {
+        const [detail] = createSignal<EventDetail | undefined>(
+          makeEventDetail(),
+        );
+        useEventShareMeta(detail);
+
+        queueMicrotask(() => {
+          expect(baseline.ogImage.content).toBe(
+            'https://cdn.example/poster-1.jpg',
+          );
+          dispose();
+
+          queueMicrotask(() => {
+            expect(baseline.ogImage.content).toBe(BASELINE_IMAGE);
+            expect(baseline.ogTitle.content).toBe(BASELINE_TITLE);
+            expect(baseline.ogDescription.content).toBe(BASELINE_DESCRIPTION);
+            expect(baseline.ogUrl.content).toBe(BASELINE_URL);
+            expect(baseline.twitterImage.content).toBe(BASELINE_IMAGE);
+            expect(baseline.ogImageWidth.content).toBe(BASELINE_WIDTH);
+            expect(baseline.ogImageHeight.content).toBe(BASELINE_HEIGHT);
+            resolve();
+          });
+        });
+      });
+    });
+  });
+
+  it('leaves baseline tags alone while detail is undefined', async () => {
+    await new Promise<void>((resolve) => {
+      createRoot((dispose) => {
+        const [detail] = createSignal<EventDetail | undefined>(undefined);
+        useEventShareMeta(detail);
+
+        queueMicrotask(() => {
+          expect(baseline.ogImage.content).toBe(BASELINE_IMAGE);
+          expect(baseline.ogTitle.content).toBe(BASELINE_TITLE);
+          dispose();
+          resolve();
+        });
+      });
+    });
+  });
+
+  it('skips image-dimension tags when poster_media has no width or height', async () => {
+    await new Promise<void>((resolve) => {
+      createRoot((dispose) => {
+        const detailValue = makeEventDetail({
+          poster_media: [
+            makePosterMedia({
+              width: null,
+              height: null,
+            }),
+          ],
+        });
+        const [detail] = createSignal<EventDetail | undefined>(detailValue);
+        useEventShareMeta(detail);
+
+        queueMicrotask(() => {
+          expect(baseline.ogImage.content).toBe(
+            'https://cdn.example/poster-1.jpg',
+          );
+          expect(baseline.ogImageWidth.content).toBe(BASELINE_WIDTH);
+          expect(baseline.ogImageHeight.content).toBe(BASELINE_HEIGHT);
+          dispose();
+          resolve();
+        });
+      });
+    });
+  });
+});
