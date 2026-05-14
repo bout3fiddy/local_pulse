@@ -21,14 +21,18 @@ const BASELINE_URL = 'https://localpulse.nl/';
 const BASELINE_IMAGE = 'https://localpulse.nl/static/og-home.png';
 const BASELINE_WIDTH = '1200';
 const BASELINE_HEIGHT = '630';
+const BASELINE_TYPE = 'website';
+const BASELINE_CARD = 'summary_large_image';
 
 interface BaselineMeta {
+  ogType: HTMLMetaElement;
   ogTitle: HTMLMetaElement;
   ogDescription: HTMLMetaElement;
   ogUrl: HTMLMetaElement;
   ogImage: HTMLMetaElement;
   ogImageWidth: HTMLMetaElement;
   ogImageHeight: HTMLMetaElement;
+  twitterCard: HTMLMetaElement;
   twitterTitle: HTMLMetaElement;
   twitterDescription: HTMLMetaElement;
   twitterImage: HTMLMetaElement;
@@ -48,12 +52,14 @@ function makeMeta(
 
 function installBaseline(): BaselineMeta {
   return {
+    ogType: makeMeta('property', 'og:type', BASELINE_TYPE),
     ogTitle: makeMeta('property', 'og:title', BASELINE_TITLE),
     ogDescription: makeMeta('property', 'og:description', BASELINE_DESCRIPTION),
     ogUrl: makeMeta('property', 'og:url', BASELINE_URL),
     ogImage: makeMeta('property', 'og:image', BASELINE_IMAGE),
     ogImageWidth: makeMeta('property', 'og:image:width', BASELINE_WIDTH),
     ogImageHeight: makeMeta('property', 'og:image:height', BASELINE_HEIGHT),
+    twitterCard: makeMeta('name', 'twitter:card', BASELINE_CARD),
     twitterTitle: makeMeta('name', 'twitter:title', BASELINE_TITLE),
     twitterDescription: makeMeta(
       'name',
@@ -134,6 +140,9 @@ describe('HOME_BASELINE_META', () => {
       if (!match) throw new Error(`missing tag: ${regex}`);
       return match[1] ?? '';
     };
+    expect(pick(/<meta property="og:type" content="([^"]+)"/)).toBe(
+      HOME_BASELINE_META.ogType,
+    );
     expect(pick(/<meta property="og:title" content="([^"]+)"/)).toBe(
       HOME_BASELINE_META.ogTitle,
     );
@@ -151,6 +160,9 @@ describe('HOME_BASELINE_META', () => {
     );
     expect(pick(/<meta property="og:image:height" content="([^"]+)"/)).toBe(
       HOME_BASELINE_META.ogImageHeight,
+    );
+    expect(pick(/<meta name="twitter:card" content="([^"]+)"/)).toBe(
+      HOME_BASELINE_META.twitterCard,
     );
     expect(pick(/<meta name="twitter:title" content="([^"]+)"/)).toBe(
       HOME_BASELINE_META.twitterTitle,
@@ -276,6 +288,8 @@ describe('useEventShareMeta', () => {
           );
           expect(baseline.ogImageWidth.content).toBe('1080');
           expect(baseline.ogImageHeight.content).toBe('1350');
+          expect(baseline.ogType.content).toBe('event');
+          expect(baseline.twitterCard.content).toBe('summary_large_image');
           dispose();
           resolve();
         });
@@ -351,6 +365,8 @@ describe('useEventShareMeta', () => {
             expect(baseline.twitterImage.content).toBe(BASELINE_IMAGE);
             expect(baseline.ogImageWidth.content).toBe(BASELINE_WIDTH);
             expect(baseline.ogImageHeight.content).toBe(BASELINE_HEIGHT);
+            expect(baseline.ogType.content).toBe(BASELINE_TYPE);
+            expect(baseline.twitterCard.content).toBe(BASELINE_CARD);
             resolve();
           });
         });
@@ -480,6 +496,10 @@ describe('useEventShareMeta', () => {
           expect(baseline.twitterImage.content).toBe('');
           expect(baseline.ogImageWidth.content).toBe('');
           expect(baseline.ogImageHeight.content).toBe('');
+          // twitter:card flips to text-only summary when no image
+          expect(baseline.twitterCard.content).toBe('summary');
+          // og:type still flips to "event"
+          expect(baseline.ogType.content).toBe('event');
           // Title/description still flow through
           expect(baseline.ogTitle.content).toBe('Jazz Night at Tivoli');
           dispose();

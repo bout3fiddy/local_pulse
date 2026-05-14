@@ -12,12 +12,14 @@ const DEFAULT_EVENT_DESCRIPTION = 'Discover events on Local Pulse.';
 const MAX_DESCRIPTION_LENGTH = 180;
 
 const META_SELECTORS = {
+  ogType: 'meta[property="og:type"]',
   ogTitle: 'meta[property="og:title"]',
   ogDescription: 'meta[property="og:description"]',
   ogUrl: 'meta[property="og:url"]',
   ogImage: 'meta[property="og:image"]',
   ogImageWidth: 'meta[property="og:image:width"]',
   ogImageHeight: 'meta[property="og:image:height"]',
+  twitterCard: 'meta[name="twitter:card"]',
   twitterTitle: 'meta[name="twitter:title"]',
   twitterDescription: 'meta[name="twitter:description"]',
   twitterImage: 'meta[name="twitter:image"]',
@@ -31,12 +33,14 @@ type MetaKey = keyof typeof META_SELECTORS;
 // strips the baseline and injects the event head, so there is no
 // baseline to read at module load. Keep in sync with `index.html`.
 export const HOME_BASELINE_META: Readonly<Record<MetaKey, string>> = {
+  ogType: 'website',
   ogTitle: 'Local Pulse — Discover Local Events',
   ogDescription: 'Find events, concerts, and cultural happenings near you',
   ogUrl: 'https://localpulse.nl/',
   ogImage: 'https://localpulse.nl/static/og-home.png',
   ogImageWidth: '1200',
   ogImageHeight: '630',
+  twitterCard: 'summary_large_image',
   twitterTitle: 'Local Pulse — Discover Local Events',
   twitterDescription: 'Find events, concerts, and cultural happenings near you',
   twitterImage: 'https://localpulse.nl/static/og-home.png',
@@ -142,12 +146,19 @@ export function useEventShareMeta(
     // image/dimension tags.
     restore();
 
+    // og:type mirrors the SEO route, which emits `event` for event
+    // pages. Without this, an SPA-navigated event would still claim
+    // `og:type=website` from the home baseline.
+    set('ogType', 'event');
     set('ogTitle', title);
     set('ogDescription', description);
     set('ogUrl', url);
     set('twitterTitle', title);
     set('twitterDescription', description);
     if (imageUrl) {
+      // Twitter renders a large image card when present, summary
+      // (text-only) otherwise — match the backend SEO route.
+      set('twitterCard', 'summary_large_image');
       set('ogImage', imageUrl);
       set('twitterImage', imageUrl);
       if (primaryImage?.width && primaryImage?.height) {
@@ -165,6 +176,7 @@ export function useEventShareMeta(
       // and falls back to `twitter:card=summary`. Mirror that by
       // clearing the home baseline so the preview doesn't advertise
       // the Local Pulse logo as if it were the event poster.
+      set('twitterCard', 'summary');
       set('ogImage', '');
       set('twitterImage', '');
       set('ogImageWidth', '');
