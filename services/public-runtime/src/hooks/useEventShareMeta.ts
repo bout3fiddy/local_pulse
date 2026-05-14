@@ -12,6 +12,7 @@ const DEFAULT_EVENT_DESCRIPTION = 'Discover events on Local Pulse.';
 const MAX_DESCRIPTION_LENGTH = 180;
 
 const META_SELECTORS = {
+  description: 'meta[name="description"]',
   ogType: 'meta[property="og:type"]',
   ogTitle: 'meta[property="og:title"]',
   ogDescription: 'meta[property="og:description"]',
@@ -33,6 +34,7 @@ type MetaKey = keyof typeof META_SELECTORS;
 // strips the baseline and injects the event head, so there is no
 // baseline to read at module load. Keep in sync with `index.html`.
 export const HOME_BASELINE_META: Readonly<Record<MetaKey, string>> = {
+  description: 'Local Pulse - Discover events in your city',
   ogType: 'website',
   ogTitle: 'Local Pulse — Discover Local Events',
   ogDescription: 'Find events, concerts, and cultural happenings near you',
@@ -92,8 +94,11 @@ export function trimShareDescription(value: string | null | undefined): string {
 export function pickImageDimensions(
   detail: EventDetail,
 ): { width: number; height: number } | null {
+  // First pass mirrors the backend exactly — no `media_type` filter
+  // on the primary row, so a primary video with known dimensions
+  // still emits dimensions (the URL still comes from poster_url).
   for (const m of detail.poster_media) {
-    if (m.is_primary && m.media_type === 'image' && m.width && m.height) {
+    if (m.is_primary && m.width && m.height) {
       return { width: m.width, height: m.height };
     }
   }
@@ -161,6 +166,10 @@ export function useEventShareMeta(
     // pages. Without this, an SPA-navigated event would still claim
     // `og:type=website` from the home baseline.
     set('ogType', 'event');
+    // The standard `<meta name="description">` is what crawlers and
+    // SEO tools fall back to when OG description is absent — the
+    // backend SEO route updates it on hard-load, so the SPA must too.
+    set('description', description);
     set('ogTitle', title);
     set('ogDescription', description);
     set('ogUrl', url);

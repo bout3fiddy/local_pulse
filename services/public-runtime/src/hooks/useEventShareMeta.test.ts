@@ -23,8 +23,10 @@ const BASELINE_WIDTH = '1200';
 const BASELINE_HEIGHT = '630';
 const BASELINE_TYPE = 'website';
 const BASELINE_CARD = 'summary_large_image';
+const BASELINE_NAME_DESCRIPTION = 'Local Pulse - Discover events in your city';
 
 interface BaselineMeta {
+  description: HTMLMetaElement;
   ogType: HTMLMetaElement;
   ogTitle: HTMLMetaElement;
   ogDescription: HTMLMetaElement;
@@ -52,6 +54,7 @@ function makeMeta(
 
 function installBaseline(): BaselineMeta {
   return {
+    description: makeMeta('name', 'description', BASELINE_NAME_DESCRIPTION),
     ogType: makeMeta('property', 'og:type', BASELINE_TYPE),
     ogTitle: makeMeta('property', 'og:title', BASELINE_TITLE),
     ogDescription: makeMeta('property', 'og:description', BASELINE_DESCRIPTION),
@@ -74,6 +77,7 @@ function clearMeta(): void {
   const selectors = [
     'meta[property^="og:"]',
     'meta[name^="twitter:"]',
+    'meta[name="description"]',
   ];
   for (const selector of selectors) {
     for (const el of document.head.querySelectorAll(selector)) el.remove();
@@ -140,6 +144,9 @@ describe('HOME_BASELINE_META', () => {
       if (!match) throw new Error(`missing tag: ${regex}`);
       return match[1] ?? '';
     };
+    expect(pick(/<meta name="description" content="([^"]+)"/)).toBe(
+      HOME_BASELINE_META.description,
+    );
     expect(pick(/<meta property="og:type" content="([^"]+)"/)).toBe(
       HOME_BASELINE_META.ogType,
     );
@@ -238,13 +245,35 @@ describe('pickImageDimensions', () => {
     expect(pickImageDimensions(detail)).toEqual({ width: 1200, height: 900 });
   });
 
-  it('skips non-image media', () => {
+  // The first pass mirrors backend behavior exactly — no media_type
+  // filter on the primary row. A primary video with dimensions
+  // still emits its dimensions (the image URL is `poster_url`, not
+  // tied to which media-row provides dimensions).
+  it('returns the primary row dimensions even when its media_type is video', () => {
     const video = makePosterMedia({
       id: 'video',
       media_type: 'video',
       is_primary: true,
       width: 1920,
       height: 1080,
+    });
+    const image = makePosterMedia({
+      id: 'img',
+      is_primary: false,
+      width: 800,
+      height: 600,
+    });
+    const detail = makeEventDetail({ poster_media: [video, image] });
+    expect(pickImageDimensions(detail)).toEqual({ width: 1920, height: 1080 });
+  });
+
+  it('falls back to image rows when the primary has no dimensions', () => {
+    const video = makePosterMedia({
+      id: 'video',
+      media_type: 'video',
+      is_primary: true,
+      width: null,
+      height: null,
     });
     const image = makePosterMedia({
       id: 'img',
@@ -328,6 +357,9 @@ describe('useEventShareMeta', () => {
           expect(baseline.ogImageHeight.content).toBe('1350');
           expect(baseline.ogType.content).toBe('event');
           expect(baseline.twitterCard.content).toBe('summary_large_image');
+          expect(baseline.description.content).toBe(
+            'An evening of live jazz featuring local artists.',
+          );
           dispose();
           resolve();
         });
@@ -405,6 +437,9 @@ describe('useEventShareMeta', () => {
             expect(baseline.ogImageHeight.content).toBe(BASELINE_HEIGHT);
             expect(baseline.ogType.content).toBe(BASELINE_TYPE);
             expect(baseline.twitterCard.content).toBe(BASELINE_CARD);
+            expect(baseline.description.content).toBe(
+              BASELINE_NAME_DESCRIPTION,
+            );
             resolve();
           });
         });
