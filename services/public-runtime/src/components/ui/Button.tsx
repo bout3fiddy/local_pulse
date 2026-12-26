@@ -95,7 +95,7 @@ function Button(props: ButtonProps): JSX.Element {
   const content = (
     <>
       <Show when={local.loading}>
-        <Spinner size="sm" class="border-current border-t-transparent" />
+        <Spinner size="sm" />
       </Show>
       {local.children}
     </>

@@ -188,8 +188,9 @@
     height: 44px;
     padding-inline: 16px;
     background-color: var(--color-bg-primary);
-    border: 1px solid var(--color-input-border);
-    border-radius: var(--radius-xs);
+    /* Framed by hand: the wrapper is an `ink-box`. */
+    border: 1px solid transparent;
+    border-radius: 0;
     font-family: var(--font-sans);
     font-size: 16px;
     line-height: 24px;
@@ -198,6 +199,11 @@
 
   .catalog-jump-input::placeholder {
     color: var(--color-fg-placeholder);
+  }
+
+  /* The ring takes the place of the drawn frame. */
+  .catalog-jump-box:has(.catalog-jump-input:focus-visible)::after {
+    content: none;
   }
 
   /* Sits on the border so the field doesn't show two outlines. */
@@ -932,8 +938,8 @@
     height: 36px;
     padding-inline: 12px;
     background-color: var(--color-bg-primary);
-    border: 1px solid var(--color-input-border);
-    border-radius: var(--radius-xs);
+    border: 1px solid transparent;
+    border-radius: 0;
     font-family: var(--font-sans);
     font-size: 15px;
     font-weight: var(--font-weight-semibold);
@@ -1015,6 +1021,24 @@
     justify-content: space-between;
     gap: 24px;
     padding: 40px 0 36px;
+  }
+
+  /* The landmark stands on the baseline of the name. */
+  .city-heading-title {
+    display: flex;
+    align-items: last baseline;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .city-heading-title h1 {
+    min-width: 0;
+  }
+
+  .city-landmark {
+    width: auto;
+    height: 44px;
+    flex-shrink: 0;
   }
 
   .city-heading-meta {
@@ -1119,12 +1143,10 @@
 
   .city-free-checkbox::before {
     content: '';
-    width: 5px;
-    height: 9px;
-    margin-top: -2px;
-    border: solid var(--color-bg-primary);
-    border-width: 0 2px 2px 0;
-    transform: rotate(45deg);
+    width: 16px;
+    height: 16px;
+    background-color: var(--color-bg-primary);
+    mask: var(--ink-check) center / 100% 100% no-repeat;
     visibility: hidden;
   }
 
@@ -1152,7 +1174,16 @@
     width: 264px;
     flex-shrink: 0;
     position: sticky;
-    top: 24px;
+    /* Headroom for the cat. */
+    top: 44px;
+  }
+
+  /* Sits on the top rule of the rail, in the padding above it. */
+  .city-calendar-cat {
+    position: absolute;
+    right: 10px;
+    bottom: calc(100% - 1px);
+    width: 42px;
   }
 
   .catalog-calendar-rail {
@@ -1420,6 +1451,13 @@
     line-height: 24px;
     color: var(--color-fg-primary);
     margin: 0;
+  }
+
+  .city-period-art {
+    display: inline-block;
+    width: 20px;
+    margin: -4px 0 -4px 4px;
+    vertical-align: middle;
   }
 
   .city-period-count {
@@ -1697,9 +1735,9 @@
       --row-tint: var(--color-bg-secondary);
     }
 
-    .catalog-jump-input:hover,
+    .catalog-jump-box:hover,
     .city-switcher-btn:hover {
-      border-color: var(--color-fg-muted);
+      --ink-box-color: var(--color-fg-primary);
     }
 
     .catalog-select-wrap:hover {

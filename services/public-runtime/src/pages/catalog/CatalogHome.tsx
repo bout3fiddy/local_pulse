@@ -18,6 +18,7 @@ import { useMobile } from '@/design-system';
 import InkTide from '@/components/ui/InkTide';
 import InkVignette from '@/components/ui/InkVignette';
 import ActiveCitiesInk from './ActiveCitiesInk';
+import ChevronDownIcon from './ChevronDownIcon';
 import TonightPosters from './TonightPosters';
 import UtrechtHero from './UtrechtHero';
 import {
@@ -31,28 +32,6 @@ import {
   getZonedDayKey,
   groupCitiesByCountry,
 } from './catalogTimeUtils';
-
-function ChevronDownIcon(props: { rotated?: boolean }) {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-      class="catalog-chevron"
-      classList={{ 'catalog-chevron--up': props.rotated }}
-    >
-      <path
-        d="M3.5 6L8 10.5L12.5 6"
-        stroke="currentColor"
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-    </svg>
-  );
-}
 
 // What the last visit showed. Coming back renders it straight away at full height, which is
 // what lets the browser restore the scroll position; fresh numbers follow.
@@ -337,7 +316,7 @@ export default function CatalogHome() {
                 Most active cities
               </h2>
 
-              <div class="catalog-jump-box" ref={jumpContainerRef}>
+              <div class="catalog-jump-box ink-box" ref={jumpContainerRef}>
                 <input
                   type="text"
                   class="catalog-jump-input"

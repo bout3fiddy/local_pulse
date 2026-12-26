@@ -32,7 +32,7 @@ drift mistakes:
   - `tokens.json` — generated manifest (`bun run tokens:json`).
 - `assets/fonts/` — woff2 files referenced by `tokens/fonts.css`.
 - `assets/paper/` — generated paper-grain tiles behind `--paper-grain` / `--paper-tooth` (`bun run grain:generate`).
-- `assets/ink/` — pen-drawn SVG masks behind `--ink-rule`, `--ink-rule-pulse` and `--ink-stroke` (`bun run ink:generate`); consumed by `styles/components/_ink.css`.
+- `assets/ink/` — pen-drawn SVG masks behind the `--ink-*` rules, strokes, frame edges and icons (`bun run ink:generate`); consumed by `styles/components/_ink.css`.
 - `primitives/` — UI component implementations. **Two tiers**:
   - **App-level primitives** (used across features): `ModalShell`,
     `modalPrimitives`, `FilterChip`, `Spinner`, `Skeleton`, `ErrorMessage`,

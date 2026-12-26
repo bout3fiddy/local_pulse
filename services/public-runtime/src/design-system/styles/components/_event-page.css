@@ -195,11 +195,41 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: 10px;
     width: 100%;
     height: 52px;
     padding-inline: 20px;
     font-size: 16px;
     line-height: 24px;
+  }
+
+  .event-page-ticket-icon {
+    width: 22px;
+    height: 22px;
+    transform: rotate(-8deg);
+  }
+
+  .event-page-ticket-btn:is(:hover, :focus-visible) .event-page-ticket-icon {
+    animation: ticket-wiggle 0.5s ease-in-out;
+  }
+
+  @keyframes ticket-wiggle {
+    0%,
+    100% {
+      transform: rotate(-8deg);
+    }
+
+    25% {
+      transform: rotate(10deg);
+    }
+
+    50% {
+      transform: rotate(-16deg);
+    }
+
+    75% {
+      transform: rotate(4deg);
+    }
   }
 
   .event-page-ticket-host {
@@ -260,8 +290,11 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    /* Drawn as an `ink-box`; the fill stops under the stroke so nothing pokes out past the wobble. */
+    --ink-box-inset: 0;
+    padding: 3px;
     background-color: var(--color-bg-secondary);
-    border: 1px solid var(--color-border);
+    background-clip: content-box;
     overflow: hidden;
   }
 

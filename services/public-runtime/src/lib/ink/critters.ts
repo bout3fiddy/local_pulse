@@ -5,10 +5,14 @@ import { oval, type Pen, type Stroke } from './pen';
 
 const { sin, max } = Math;
 
-/** `i` is its place in the line: 1 dives, 2 is singing. */
-export function duckling(pen: Pen, t: number, i: number) {
+/** `i` is its place in the line: 1 dives now and then, 2 is singing. `dive` 0..1 upends it on demand. */
+export function duckling(
+  pen: Pen,
+  t: number,
+  i: number,
+  dive = i === 1 ? ease(clamp(sin(t * 0.8) * 5 - 3.6)) : 0,
+) {
   const { ink, shape, dot, at, palette: C } = pen;
-  const dive = i === 1 ? ease(clamp(sin(t * 0.8) * 5 - 3.6)) : 0;
   at(
     0,
     sin(t * 4 + i * 1.3) * 1.9,

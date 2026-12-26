@@ -1,5 +1,5 @@
 /**
- * Generate the SVG masks behind `--ink-rule`, `--ink-rule-pulse` and `--ink-stroke`.
+ * Generate the SVG masks behind the `--ink-*` tokens: rules, tab strokes, frame edges and icons.
  * One-shot: run after changing the pen or the strokes, commit the resulting SVGs.
  *
  *   cd services/public-runtime && bun run ink:generate
