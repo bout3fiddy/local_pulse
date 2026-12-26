@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { EventDetail, EventSummary } from '@localpulse/api-contracts';
-import type { UserPoster } from '@/lib/api/events';
 import {
   createSlug,
   createEventSlug,
   createEventSummaryFromDetail,
-  createEventSummaryFromUserPoster,
   findEventBySlug,
   getEarliestEventDate,
   getEventLocationLine,
@@ -69,25 +67,6 @@ describe('getEventLocationLine', () => {
     });
 
     expect(result).toBe('R&B Hall, St. Paul');
-  });
-});
-
-describe('createEventSummaryFromUserPoster', () => {
-  it('preserves published flag from poster payload', () => {
-    const poster: UserPoster = {
-      poster_id: 'poster-9',
-      poster_url: '/poster.jpg',
-      title: 'Poster',
-      venue_name: null,
-      venue_city: null,
-      event_date: null,
-      status: 'compiled',
-      created_at: '',
-      published: false,
-    };
-
-    const summary = createEventSummaryFromUserPoster(poster);
-    expect(summary.published).toBe(false);
   });
 });
 

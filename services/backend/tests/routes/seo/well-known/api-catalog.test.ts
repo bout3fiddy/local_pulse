@@ -1,7 +1,3 @@
-/**
- * API Catalog (RFC 9727) — route + builder tests.
- */
-
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 
@@ -41,11 +37,11 @@ afterEach(() => {
 });
 
 describe("buildApiCatalog", () => {
-  test("emits two linkset entries rooted at siteUrl", () => {
+  test("emits linkset entries for /mcp, /api/events, and /catalog.json", () => {
     const catalog = buildApiCatalog("https://localpulse.nl");
-    expect(catalog.linkset).toHaveLength(2);
+    expect(catalog.linkset).toHaveLength(3);
 
-    const [mcp, rest] = catalog.linkset;
+    const [mcp, rest, feed] = catalog.linkset;
     expect(mcp?.anchor).toBe("https://localpulse.nl/mcp");
     expect(mcp?.["service-desc"]).toEqual([
       {
@@ -58,14 +54,14 @@ describe("buildApiCatalog", () => {
     ]);
 
     expect(rest?.anchor).toBe("https://localpulse.nl/api/events");
-    // REST group intentionally omits service-desc — no OpenAPI spec exists.
-    expect(rest?.["service-desc"]).toBeUndefined();
     expect(rest?.status).toEqual([
       { href: "https://localpulse.nl/health", type: "application/json" },
     ]);
+
+    expect(feed?.anchor).toBe("https://localpulse.nl/catalog.json");
   });
 
-  test("service-doc points at the machine-readable manifest, never at /dev (which is a JS-only SPA)", () => {
+  test("service-doc points at the machine-readable manifest, never at /dev", () => {
     const catalog = buildApiCatalog("https://localpulse.nl");
     for (const entry of catalog.linkset) {
       const docLinks = entry["service-doc"];
@@ -78,27 +74,6 @@ describe("buildApiCatalog", () => {
       }
     }
   });
-
-  test("service-meta surfaces the JSON Schema (and audit-checks for the REST anchor)", () => {
-    const catalog = buildApiCatalog("https://localpulse.nl");
-    const [mcp, rest] = catalog.linkset;
-    expect(mcp?.["service-meta"]).toEqual([
-      {
-        href: "https://localpulse.nl/.well-known/localpulse/event-schema.json",
-        type: "application/schema+json",
-      },
-    ]);
-    expect(rest?.["service-meta"]).toEqual([
-      {
-        href: "https://localpulse.nl/.well-known/localpulse/event-schema.json",
-        type: "application/schema+json",
-      },
-      {
-        href: "https://localpulse.nl/.well-known/localpulse/audit-checks.json",
-        type: "application/json",
-      },
-    ]);
-  });
 });
 
 describe("GET /.well-known/api-catalog", () => {
@@ -109,7 +84,6 @@ describe("GET /.well-known/api-catalog", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("application/linkset+json");
     const body = (await res.json()) as { linkset: unknown[] };
-    expect(Array.isArray(body.linkset)).toBe(true);
-    expect(body.linkset.length).toBeGreaterThan(0);
+    expect(body.linkset).toHaveLength(3);
   });
 });

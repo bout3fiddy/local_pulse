@@ -29,10 +29,5 @@ export {
   setQuietOutput,
 } from "./output-mode";
 
-export { parseFieldValue, parseSetFlags } from "./set-flags";
-
-export type { FieldChange } from "./diff-fields";
-export { computeFieldChanges, formatDryRunValue } from "./diff-fields";
-
-export type { ReportDraftNotFoundOptions } from "./not-found";
-export { reportDraftNotFound, reportEventNotFound } from "./not-found";
+export type { ReportNotFoundOptions } from "./not-found";
+export { reportEventNotFound } from "./not-found";

@@ -2,21 +2,22 @@ import type { Styles } from "./styles";
 
 export type ConfigState = {
   apiUrl: string;
-  authOptional: boolean;
   configPath: string;
 };
 
 export function formatConfig(state: ConfigState, styles: Styles): string {
-  const lines: string[] = [];
-  lines.push(`API URL: ${styles.url(state.apiUrl)}`);
-  if (state.authOptional) {
-    lines.push(`Auth:    ${styles.dim("not required (local server)")}`);
-  }
-  lines.push(`Config:  ${styles.dim(state.configPath)}`);
-  return `${lines.join("\n")}\n`;
+  return [
+    `API URL: ${styles.url(state.apiUrl)}`,
+    `Config:  ${styles.dim(state.configPath)}`,
+    "",
+  ].join("\n");
 }
 
-export function formatConfigUpdated(apiUrl: string, configPath: string, styles: Styles): string {
+export function formatConfigUpdated(
+  apiUrl: string,
+  configPath: string,
+  styles: Styles,
+): string {
   return [
     `${styles.ok("API URL set to")} ${styles.url(apiUrl)}`,
     `Config saved to ${styles.dim(configPath)}`,

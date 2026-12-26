@@ -21,6 +21,5 @@ export async function loadEventDetailBySlug(args: {
     sql: args.sql,
     city_slug: normalizedCity,
     event_slug: args.eventSlug,
-    owner_email: null,
   });
 }

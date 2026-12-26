@@ -1,5 +1,4 @@
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
-import { useNavigate } from '@solidjs/router';
 import { Header, Footer } from '@/components/layout';
 import { usePageTitle } from '@/hooks/usePageTitle';
 
@@ -18,7 +17,6 @@ const POSTER_IMAGES = [
 
 function About() {
   usePageTitle(() => 'About');
-  const navigate = useNavigate();
   const [lightbox, setLightbox] = createSignal<{ src: string; alt: string } | null>(null);
   const [closing, setClosing] = createSignal(false);
   const [showCreator, setShowCreator] = createSignal(false);
@@ -48,10 +46,7 @@ function About() {
 
   return (
     <>
-      <Header
-        backLabel="Back to events"
-        onBack={() => void navigate('/')}
-      />
+      <Header />
       <div class="page-content-shell">
       <main class="about-page">
         <div class="about-container">

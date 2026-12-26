@@ -3,34 +3,26 @@ import { stdout } from "node:process";
 
 import pc from "picocolors";
 
-import { hasOption, parseArgv } from "./lib/runtime";
-import { resolveEnvContext } from "./lib/runtime";
+import {
+  hasOption,
+  parseArgv,
+  resolveEnvContext,
+  setColorEnabled,
+  setJsonOutput,
+  setQuietOutput,
+} from "./lib/runtime";
 import { classifyError, emitError, emitWarning } from "./lib/emit";
-import { setColorEnabled, setJsonOutput, setQuietOutput } from "./lib/runtime";
 import { rootHelp } from "./help";
-import { runAuth } from "./commands/auth";
+import { runCities } from "./commands/cities";
 import { runConfig } from "./commands/config";
-import { runDraftsRouter } from "./commands/drafts";
 import { runEventsRouter } from "./commands/events";
 import packageJson from "../package.json";
 
 const VERSION = packageJson.version;
 
-// Legacy root verbs that moved under `events <verb>` in 0.12.0. We keep
-// the names known so we can emit a precise redirect instead of the
-// generic "unknown command" error — agents on stale help text otherwise
-// have to guess where the verb went.
-const RENAMED_ROOT_VERBS: ReadonlyMap<string, string> = new Map([
-  ["publish", "events publish"],
-  ["search", "events search"],
-  ["edit", "events edit"],
-]);
-
 void main(process.argv.slice(2));
 
 async function main(argv: string[]): Promise<void> {
-  // Set color before --help / --version short-circuit; the full gate
-  // (json / quiet suppression) re-runs after parseArgv below.
   setColorEnabled(pc.isColorSupported);
 
   if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") {
@@ -43,12 +35,9 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
 
-  // A bare `--flag` as the first argv slot is always a usage error —
-  // `--json` and friends are per-command flags. Print a concrete example
-  // pointing at the canonical placement so an agent doesn't keep guessing.
   if (argv[0]!.startsWith("--")) {
     process.stderr.write(
-      `Unknown command: ${argv[0]}. Flags must follow the command name. Example: \`localpulse events publish event.json poster.jpg --json\`. Run \`localpulse --help\` for usage.\n`,
+      `Unknown command: ${argv[0]}. Flags must follow the command name. Example: \`localpulse cities --json\`. Run \`localpulse --help\` for usage.\n`,
     );
     process.exitCode = 1;
     return;
@@ -60,7 +49,6 @@ async function main(argv: string[]): Promise<void> {
   const quietOutput = hasOption(parsed, "quiet");
   setJsonOutput(jsonOutput);
   setQuietOutput(quietOutput);
-  // Suppress ANSI under --json / --quiet; otherwise defer to picocolors.
   setColorEnabled(!jsonOutput && !quietOutput && pc.isColorSupported);
   if (jsonOutput && quietOutput) {
     emitWarning(
@@ -80,27 +68,19 @@ async function main(argv: string[]): Promise<void> {
       return;
     }
 
-    if (RENAMED_ROOT_VERBS.has(command!)) {
-      const next = RENAMED_ROOT_VERBS.get(command!)!;
-      throw new Error(
-        `Unknown command: \`${command}\`. This verb moved under \`events\` in 0.12.0; use \`localpulse ${next}${rest.length > 0 ? " " + rest.join(" ") : ""}\` instead. Run \`localpulse --help\` for the full command set.`,
-      );
-    }
-
     const env = await resolveEnvContext();
 
     switch (command) {
-      case "auth":
-        await runAuth(parsed, env);
+      case "cities":
+        await runCities(parsed, env);
         break;
       case "events":
         await runEventsRouter(parsed, env);
         break;
-      case "drafts":
-        await runDraftsRouter(parsed, env);
-        break;
       default:
-        throw new Error(`Unknown command: ${command}. Run \`localpulse --help\` for usage.`);
+        throw new Error(
+          `Unknown command: ${command}. Run \`localpulse --help\` for usage.`,
+        );
     }
   } catch (error) {
     emitError(classifyError(error), { jsonOutput });

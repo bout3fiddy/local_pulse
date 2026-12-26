@@ -1,0 +1,172 @@
+import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { Route, Router } from '@solidjs/router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CatalogResponse, CityCatalogResponse } from '@/lib/api/catalog';
+import { ApiError } from '@/lib/api/client';
+import { buildEventSummary } from '@/test-utils/events';
+import { addDaysToKey, getZonedDayKey } from './catalogTimeUtils';
+import CityView from './CityView';
+
+const fetchCityCatalogMock = vi.hoisted(() => vi.fn());
+const fetchCatalogMock = vi.hoisted(() => vi.fn());
+
+vi.mock('@/lib/api/catalog', () => ({
+  fetchCityCatalog: (slug: string) => fetchCityCatalogMock(slug),
+  fetchCatalog: () => fetchCatalogMock(),
+}));
+
+function buildCityPayload(): CityCatalogResponse {
+  const today = getZonedDayKey(new Date()) ?? '2026-12-26';
+  const tomorrow = addDaysToKey(today, 1);
+
+  return {
+    city: 'Amsterdam',
+    slug: 'amsterdam',
+    country: 'Netherlands',
+    venue_count: 120,
+    total_upcoming: 4,
+    json_url: '/amsterdam.json',
+    ics_url: '/amsterdam.ics',
+    events: [
+      buildEventSummary({
+        poster_id: 'e-morning',
+        title: 'Morning Exhibition',
+        venue_name: 'Stedelijk',
+        venue_city: 'Amsterdam',
+        event_type: 'exhibition',
+        event_datetime: `${today}T11:00:00+01:00`,
+        pricing: { free: true, price_unknown: false },
+      }),
+      buildEventSummary({
+        poster_id: 'e-evening',
+        title: 'Cocktails & Comedy',
+        venue_name: 'Comedy Café',
+        venue_city: 'Amsterdam',
+        event_type: 'comedy',
+        event_datetime: `${today}T18:30:00+01:00`,
+        pricing: { amount: 18.5, currency: 'EUR', free: false, price_unknown: false },
+      }),
+      buildEventSummary({
+        poster_id: 'e-late',
+        title: 'Hang Youth: Hardkoor Nachtmis',
+        venue_name: 'Paradiso',
+        venue_city: 'Amsterdam',
+        event_type: 'concert',
+        event_datetime: `${today}T22:00:00+01:00`,
+        pricing: { amount: 31.3, currency: 'EUR', free: false, price_unknown: false },
+      }),
+      buildEventSummary({
+        poster_id: 'e-tomorrow',
+        title: 'The Vinyl Countdown Record Market',
+        venue_name: 'De Hallen',
+        venue_city: 'Amsterdam',
+        event_type: 'market',
+        event_datetime: `${tomorrow}T11:00:00+01:00`,
+        pricing: { free: true, price_unknown: false },
+      }),
+    ],
+  };
+}
+
+const SAMPLE_CATALOG: CatalogResponse = {
+  total_events: 4,
+  total_cities: 1,
+  mcp_url: '/mcp',
+  cities: [
+    {
+      city: 'Amsterdam',
+      slug: 'amsterdam',
+      country: 'Netherlands',
+      venue_count: 120,
+      today_count: 3,
+      tomorrow_count: 1,
+      next_week_count: 0,
+      upcoming_count: 4,
+      json_url: '/amsterdam.json',
+      ics_url: '/amsterdam.ics',
+    },
+  ],
+};
+
+function renderCityView() {
+  window.history.pushState({}, '', '/cities/amsterdam');
+  return render(() => (
+    <Router root={(props) => props.children}>
+      <Route path="/cities/:citySlug" component={CityView} />
+    </Router>
+  ));
+}
+
+describe('CityView', () => {
+  beforeEach(() => {
+    fetchCityCatalogMock.mockReset();
+    fetchCatalogMock.mockReset();
+    fetchCityCatalogMock.mockResolvedValue(buildCityPayload());
+    fetchCatalogMock.mockResolvedValue(SAMPLE_CATALOG);
+  });
+
+  it('renders city heading, evening & late buckets, collapsed before-18:00 accordion, and tomorrow rows', async () => {
+    renderCityView();
+
+    expect(await screen.findByRole('heading', { name: 'Amsterdam', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByText('Cocktails & Comedy')).toBeInTheDocument();
+    expect(screen.getByText('Hang Youth: Hardkoor Nachtmis')).toBeInTheDocument();
+    expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
+
+    // Before 18:00 event starts collapsed
+    expect(screen.queryByText('Morning Exhibition')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /before 18:00/i }));
+    expect(screen.getByText('Morning Exhibition')).toBeInTheDocument();
+  });
+
+  it('filters by kind tab and free entry only checkbox', async () => {
+    renderCityView();
+
+    await screen.findByText('Cocktails & Comedy');
+
+    fireEvent.click(screen.getByRole('tab', { name: /concert/i }));
+    expect(screen.getByText('Hang Youth: Hardkoor Nachtmis')).toBeInTheDocument();
+    expect(screen.queryByText('Cocktails & Comedy')).not.toBeInTheDocument();
+
+    // Reset to Everything and check Free entry only
+    fireEvent.click(screen.getByRole('tab', { name: /everything/i }));
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[checkboxes.length - 1]!);
+
+    expect(screen.queryByText('Cocktails & Comedy')).not.toBeInTheDocument();
+    expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
+  });
+
+  it('keeps the page and offers a retry when the city feed fails', async () => {
+    fetchCityCatalogMock.mockRejectedValue(new ApiError('Catalog request failed: 500', 500));
+    renderCityView();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not load events for this city.',
+    );
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Amsterdam', level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /everything/i })).not.toBeInTheDocument();
+  });
+
+  it('points to the city list when the city is unknown', async () => {
+    fetchCityCatalogMock.mockRejectedValue(new ApiError('Catalog request failed: 404', 404));
+    renderCityView();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No upcoming events are listed for this city.',
+    );
+    expect(screen.getByRole('link', { name: 'See all cities' })).toHaveAttribute('href', '/');
+  });
+
+  it('swaps a poster that fails to load for a plain block', async () => {
+    const { container } = renderCityView();
+    await screen.findByText('Cocktails & Comedy');
+
+    const before = container.querySelectorAll('img.city-event-thumb').length;
+    fireEvent.error(container.querySelector('img.city-event-thumb')!);
+
+    expect(container.querySelectorAll('img.city-event-thumb')).toHaveLength(before - 1);
+    expect(container.querySelectorAll('.catalog-poster-placeholder')).toHaveLength(1);
+  });
+});

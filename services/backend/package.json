@@ -1,7 +1,7 @@
 {
   "name": "@localpulse/backend",
   "version": "0.1.0",
-  "description": "Local Pulse backend — Hono on Bun. Serves /api/*, /mcp, /api/v1/*, SEO/static.",
+  "description": "Local Pulse backend — Hono on Bun. Read-only catalog API, /mcp, feeds, SEO/static.",
   "private": true,
   "type": "module",
   "main": "./src/server.ts",
@@ -10,7 +10,8 @@
     "start": "bun src/server.ts",
     "test": "bun test",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "migrate": "bun run scripts/migrate.ts"
+    "migrate": "bun run scripts/migrate.ts",
+    "lp:write": "bun run scripts/lp-write.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.705.0",
@@ -18,10 +19,8 @@
     "@localpulse/api-contracts": "workspace:*",
     "@localpulse/cli": "workspace:*",
     "@sentry/node": "^8.47.0",
-    "@xenova/transformers": "^2.17.2",
     "file-type": "^19.6.0",
     "hono": "^4.6.13",
-    "jose": "^5.9.6",
     "postgres": "^3.4.5",
     "sharp": "^0.33.5",
     "undici": "^6.21.0",

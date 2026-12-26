@@ -3,7 +3,7 @@
  * across the combined MCP + CLI + Charter nav catalog.
  */
 
-import { CHARTER_NAV_ITEMS, CLI_SECTION_ITEMS } from '@/content/devdocs/cliContent';
+import { CLI_SECTION_ITEMS } from '@/content/devdocs/cliContent';
 import { MCP_SECTION_ITEMS } from '@/content/devdocs/mcpContent';
 import type { NavSectionId } from '@/content/devdocs/types';
 
@@ -21,7 +21,6 @@ const NAV_SCROLL_OFFSET = 176;
 const ALL_NAV_IDS = new Set<string>([
   ...MCP_SECTION_ITEMS.map((item) => item.id),
   ...CLI_SECTION_ITEMS.map((item) => item.id),
-  ...CHARTER_NAV_ITEMS.map((item) => item.id),
 ]);
 
 const isNavSectionId = (value: string): value is NavSectionId =>

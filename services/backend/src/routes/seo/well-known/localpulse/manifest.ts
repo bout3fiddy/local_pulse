@@ -1,21 +1,11 @@
 /**
- * `/.well-known/localpulse/index.json` — single-fetch capability manifest.
- *
- * The discovery entry point an agent reaches by following the
- * `rel="agent-manifest"` Link header on `GET /`. Lists every machine-readable
- * surface the platform offers (skills, MCP card, api-catalog, event schema,
- * audit checks, charter, event example, events JSON, sitemap, health) plus
- * CLI install/auth pointers and version metadata.
- *
- * The `human_doc` link at `/dev` is intentionally tagged `text/html` and
- * called out as a SolidJS SPA — agents should NOT fetch it expecting prose.
- * They use the structured surfaces listed under `surfaces` instead.
+ * `/.well-known/localpulse/index.json` — single-fetch capability manifest
+ * for the strictly read-only Local Pulse data catalog.
  */
 
 import type { Hono } from "hono";
 
 import { CLI_VERSION } from "@localpulse/cli/docs";
-import { DEVICE_CODE, DEVICE_CODE_PATHS } from "@localpulse/api-contracts";
 
 import type { AppEnv } from "../../../../app/createApp";
 import { SEO_CACHE_CONTROL } from "../../../../config/constants";
@@ -57,26 +47,7 @@ export interface CapabilityManifest {
     readonly install_global: string;
     readonly run_one_off: string;
     readonly version: string;
-    readonly auth: {
-      readonly token_format: string;
-      readonly env_var: string;
-      readonly token_mint_url: string;
-      readonly note: string;
-      /**
-       * RFC 8628 device-code grant — agent-friendly first-pairing path.
-       * The CLI calls `initiate_url`, prints the resulting `user_code` to
-       * its operator, then polls `poll_url` until the operator approves
-       * the pairing in a browser at `verification_uri`.
-       */
-      readonly device_flow: {
-        readonly grant_type: string;
-        readonly initiate_url: string;
-        readonly poll_url: string;
-        readonly verification_uri: string;
-        readonly cli_command: string;
-        readonly note: string;
-      };
-    };
+    readonly read_only: true;
   };
 }
 
@@ -86,7 +57,7 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
   return {
     name: "Local Pulse",
     description:
-      "Event-poster discovery platform for the Netherlands. Read events via MCP; write events via the localpulse CLI; SEO-indexed event pages at /events/<slug>.",
+      "Read-only structured local-events data catalog for the Netherlands. Consume city JSON/ICS feeds, MCP tools, REST endpoints, or the read-only localpulse CLI.",
     site_url: siteUrl,
     version: {
       cli: CLI_VERSION,
@@ -96,78 +67,71 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
     human_doc: {
       href: abs("/dev"),
       type: "text/html",
-      note: "SolidJS SPA — client-rendered, not machine-fetchable. Agents should use the structured surfaces below; humans visit /dev to mint a CLI token.",
+      note: "SolidJS SPA — client-rendered human documentation for the read-only CLI and MCP server. Agents should use the structured surfaces below.",
     },
     surfaces: [
+      {
+        rel: "catalog",
+        href: abs("/catalog.json"),
+        type: "application/json",
+        description:
+          "City directory with venue counts, Europe/Amsterdam time-bucket counts, and per-city JSON/ICS feed URLs.",
+      },
+      {
+        rel: "city-feed-json",
+        href: absTemplate("/{city}.json"),
+        type: "application/json",
+        description:
+          "Full upcoming structured event list for a city slug (no row cap). `href` is a URI template.",
+      },
+      {
+        rel: "city-feed-ics",
+        href: absTemplate("/{city}.ics"),
+        type: "text/calendar; charset=utf-8",
+        description:
+          "RFC 5545 iCalendar subscription feed for a city slug. `href` is a URI template.",
+      },
       {
         rel: "agent-skills",
         href: abs("/.well-known/agent-skills/index.json"),
         type: "application/json",
         description:
-          "Index of agent-skill bodies (one per task: search-events, publish-draft, overview).",
+          "Index of agent-skill bodies (localpulse-overview, browse-events).",
       },
       {
         rel: "mcp",
         href: abs("/mcp"),
         type: "application/json",
         description:
-          "MCP JSON-RPC 2.0 over Streamable HTTP. No auth for read tools. Call `initialize` then `tools/list` to retrieve canonical inputSchema.",
+          "Read-only MCP JSON-RPC 2.0 over Streamable HTTP (no auth). Tools: localpulse.cities.list, localpulse.events.list (up to 1000/call), localpulse.events.get_detail.",
       },
       {
         rel: "mcp-server-card",
         href: abs("/.well-known/mcp/server-card.json"),
         type: "application/json",
         description:
-          "Server identity, transport URL, capabilities, and per-tool inputSchema (mirrors `tools/list`).",
+          "Server identity, transport URL, capabilities, and per-tool inputSchema/outputSchema (mirrors `tools/list`).",
       },
       {
         rel: "api-catalog",
         href: abs("/.well-known/api-catalog"),
         type: "application/linkset+json",
         description:
-          "RFC 9727 link-set listing the MCP and REST API anchors.",
-      },
-      {
-        rel: "event-schema",
-        href: abs("/.well-known/localpulse/event-schema.json"),
-        type: "application/schema+json",
-        description:
-          "JSON Schema for the CLI input shape `localpulse events publish` and `drafts lint` accept — nested `description: {intro, lineup_focus, experience_focus}` block. Stays in lock-step with `event-example`. The CLI flattens to the wire payload at the request boundary; direct REST writes to `/api/drafts` are not an agent surface.",
-      },
-      {
-        rel: "audit-checks",
-        href: abs("/.well-known/localpulse/audit-checks.json"),
-        type: "application/json",
-        description:
-          "The editorial audit categories the CLI runs before publish (blocking) and on drafts-create (warn).",
-      },
-      {
-        rel: "charter",
-        href: abs("/.well-known/localpulse/charter.md"),
-        type: "text/markdown; charset=utf-8; variant=GFM",
-        description:
-          "Editorial draft-quality charter — the canonical prose each audit finding's `charter_anchor` points at.",
-      },
-      {
-        rel: "event-example",
-        href: abs("/.well-known/localpulse/event-example.json"),
-        type: "application/json",
-        description:
-          "Minimal CLI input payload that parses against `event-schema` and audits clean after the CLI flattens it to the wire shape. The agent's copy → edit → `localpulse drafts lint event.json` → `events publish` starting point.",
+          "RFC 9727 link-set listing the catalog, MCP, and REST API anchors.",
       },
       {
         rel: "events-rest",
         href: abs("/api/events"),
         type: "application/json",
         description:
-          "Public read-only events listing. Pagination via `?cursor=...`. Allowed for crawlers (see /robots.txt).",
+          "Public read-only events listing with city/kind/free/date_from/date_to filters and SQL limit/offset pagination.",
       },
       {
         rel: "event-page",
         href: absTemplate("/events/{city}/e/{slug}"),
         type: "text/html, application/json, text/markdown; variant=GFM",
         description:
-          "Canonical per-event page. Content-negotiated via Accept header. Sibling URLs /events/{city}/e/{slug}.md and /events/{city}/e/{slug}.json bypass negotiation for cache-stable access. `href` is a URI template.",
+          "Canonical per-event page. Content-negotiated via Accept header with `.md` and `.json` sibling URLs.",
       },
       {
         rel: "sitemap",
@@ -200,20 +164,7 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
       install_global: "bun add -g @localpulse/cli",
       run_one_off: "bunx @localpulse/cli",
       version: CLI_VERSION,
-      auth: {
-        token_format: "lp_cli_<uuid>_<secret>",
-        env_var: "LP_TOKEN",
-        token_mint_url: abs("/dev"),
-        note: "Two paths to a token: (1) recommended — `localpulse auth login --device` initiates the device-flow below; the human approves once in a browser. (2) manual — operator mints a token at the token-mint URL and pastes it via --token / LP_TOKEN.",
-        device_flow: {
-          grant_type: DEVICE_CODE.RFC8628_GRANT_TYPE,
-          initiate_url: abs(DEVICE_CODE_PATHS.CODE),
-          poll_url: abs(DEVICE_CODE_PATHS.TOKEN),
-          verification_uri: abs("/dev"),
-          cli_command: "localpulse auth login --device",
-          note: "RFC 8628 device authorization grant. Agent POSTs initiate_url to get a user_code + verification_uri_complete, prints both to the operator, then polls poll_url until the operator approves the pairing. The minted lp_cli_* token is delivered straight to the polling CLI; the operator never sees it.",
-        },
-      },
+      read_only: true,
     },
   };
 }

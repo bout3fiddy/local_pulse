@@ -1,14 +1,10 @@
 /**
- * EventSummary — response shape for list endpoints (landing feed,
- * search results).
+ * EventSummary — response shape for list endpoints (catalog feed,
+ * city feeds, REST list).
  *
  * Every nullable field is `.nullable()` (always emitted, but nullable)
  * rather than `.nullable().optional()`, keeping the inferred TS type
  * free of `| undefined`.
- *
- * Datetime fields accept any ISO string here (legacy rows may lack
- * offsets); the stricter `DateTimeAmsterdam` is used on inputs we
- * control.
  */
 import { z } from "zod";
 
@@ -47,19 +43,19 @@ export const EventSummarySchema = z.object({
   is_rejected: z.boolean().default(false),
   rejection_reason: z.string().nullable(),
   rejection_details: z.string().nullable(),
-  /** Present on user-scoped listings (my-posters) to distinguish draft vs published rows. */
   published: z.boolean().optional(),
 });
 
 export type EventSummary = z.infer<typeof EventSummarySchema>;
 
-/** Paginated list response. `has_more` is the cursor-pagination flag. */
+/** Paginated list response (SQL offset pagination). */
 export const EventsResponseSchema = z.object({
   events: z.array(EventSummarySchema),
   count: z.number().int(),
   has_more: z.boolean(),
-  /** Cursor-pagination returns the next opaque cursor when `has_more` is true. */
-  next_cursor: z.string().nullable().optional(),
+  offset: z.number().int().nonnegative().optional(),
+  limit: z.number().int().positive().optional(),
+  next_offset: z.number().int().nonnegative().nullable().optional(),
 });
 
 export type EventsResponse = z.infer<typeof EventsResponseSchema>;

@@ -1,11 +1,8 @@
+import type { JSX } from 'solid-js';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
 import CalendarModal from './CalendarModal';
 import { buildEventSummary } from '@/test-utils/events';
-
-const { MockModalHeader, MockModalShell } = await vi.hoisted(
-  () => import('@/test-utils/mockModals'),
-);
 
 const { buildCalendarEventData, openCalendar } = vi.hoisted(() => ({
   buildCalendarEventData: vi.fn(() => ({ start: '2026-01-15T20:00:00Z' })),
@@ -13,12 +10,16 @@ const { buildCalendarEventData, openCalendar } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/design-system/primitives/ModalShell', () => ({
-  default: MockModalShell,
+  default: (props: { open: boolean; contentClass?: string; children: JSX.Element }) => (
+    <div data-testid="modal-shell" data-content-class={props.contentClass}>
+      {props.open ? props.children : null}
+    </div>
+  ),
 }));
 
 vi.mock('@/design-system/primitives/modalPrimitives', () => ({
   MODAL_SURFACE_MD_WARM: 'modal-surface-md modal-surface--warm',
-  ModalHeader: MockModalHeader,
+  ModalHeader: (props: { title: string }) => <div>{props.title}</div>,
 }));
 
 vi.mock('@/utils/calendar', () => ({

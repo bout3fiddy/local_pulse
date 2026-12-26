@@ -97,11 +97,11 @@ export async function fetchSitemapEvents(
 }
 
 export async function fetchFirstPosterUrl(sql: Sql): Promise<string | null> {
-  // Fetches the first published poster URL — wraps `searchEvents(limit:1)`.
+  // Fetches the first published poster URL — wraps `listEvents(limit:1)`.
   // Lazy-import the read-service to avoid a cycle at module eval time.
   try {
-    const { searchEvents } = await import("../../services/events/read-service");
-    const events = await searchEvents({ sql, limit: 1 });
+    const { listEvents } = await import("../../services/events/read-service");
+    const events = await listEvents({ sql, limit: 1 });
     if (events.length === 0) return null;
     const first = events[0] as { poster_url?: string | null };
     return first.poster_url ?? null;

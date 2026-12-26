@@ -1,15 +1,9 @@
 import { fireEvent, render, screen } from '@solidjs/testing-library';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import About from './About';
 
-vi.mock('@solidjs/router', () => ({
-  useNavigate: () => vi.fn(),
-}));
-
 vi.mock('@/components/layout', () => ({
-  Header: (props: { backLabel?: string }) => (
-    <header data-testid="header">{props.backLabel}</header>
-  ),
+  Header: () => <header data-testid="header" />,
   Footer: () => <footer data-testid="footer" />,
 }));
 
@@ -34,11 +28,5 @@ describe('About', () => {
     expect(screen.getByText('github.com/bout3fiddy')).toBeInTheDocument();
     expect(screen.getByText('localpulse.nl')).toBeInTheDocument();
     expect(screen.getByText('fiddyresearch.com')).toBeInTheDocument();
-  });
-
-  it('shows back to events in header', () => {
-    render(() => <About />);
-
-    expect(screen.getByText('Back to events')).toBeInTheDocument();
   });
 });

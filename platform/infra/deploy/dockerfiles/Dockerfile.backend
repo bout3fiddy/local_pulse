@@ -1,25 +1,19 @@
 # Backend Service — Hono on Bun (TypeScript)
 #
 # Single image for the `frontend` Railway service: ships the SolidJS
-# SPA, the `/api/*`, `/mcp`, and `/api/v1/*` routes, and runs startup
-# migrations against `public.schema_migrations` using the advisory lock
-# key 6468196066741523721n.
+# SPA, the read-only `/api/*`, `/catalog.json`, `/:city.{json,ics}`,
+# `/mcp`, and SEO/static routes, and runs startup migrations against
+# `public.schema_migrations` using advisory lock 6468196066741523721n.
 
 ARG BUN_IMAGE=oven/bun:1.3.5-debian
 
 # ============================================================================
 # STAGE 1: Frontend SPA build (Vite + SolidJS)
-#
-# The SPA imports `@localpulse/api-contracts` via a workspace dep, so we
-# must install from the repo root (where `bun.lock` + the `workspaces`
-# list live) — installing inside `services/public-runtime/` alone makes
-# bun fail with "Workspace dependency not found".
 # ============================================================================
 FROM ${BUN_IMAGE} AS ui_builder
 
 WORKDIR /app
 
-# Workspace manifests first so layer cache survives source edits.
 COPY bunfig.toml package.json bun.lock ./
 COPY libs/api-contracts/package.json ./libs/api-contracts/
 COPY services/public-runtime/package.json ./services/public-runtime/
@@ -27,19 +21,11 @@ COPY services/backend/package.json ./services/backend/
 COPY packages/lp-cli/package.json ./packages/lp-cli/
 RUN bun install --frozen-lockfile
 
-# Source needed to build the SPA:
-#   - `@localpulse/api-contracts` (contracts) is imported via workspace dep
-#   - `@localpulse/cli/*` alias in vite.config.ts resolves to
-#     `packages/lp-cli/src/*` — without the source the build dies silently
-#     with "error during build: undefined" from the alias resolver.
 COPY libs/api-contracts/ ./libs/api-contracts/
 COPY packages/lp-cli/ ./packages/lp-cli/
 COPY services/public-runtime/ ./services/public-runtime/
 
 ARG FRONTEND_BUILD_ID
-# Sentry browser DSN + environment are embedded at build time via vite `define`.
-# DSN is public per Sentry; the same SENTRY_DSN env var powers backend (runtime)
-# and frontend (build time).
 ARG SENTRY_DSN=""
 ARG ENVIRONMENT="production"
 WORKDIR /app/services/public-runtime
@@ -56,134 +42,47 @@ RUN if [ -z "${FRONTEND_BUILD_ID}" ]; then \
        bun run build
 
 # ============================================================================
-# STAGE 2: Backend install + ONNX model bake
+# STAGE 2: Backend production install
 # ============================================================================
 FROM ${BUN_IMAGE} AS backend_builder
 
 WORKDIR /app
 
-# Workspace package manifests first so layer cache survives code edits.
 COPY bunfig.toml package.json bun.lock ./
 COPY libs/api-contracts/package.json ./libs/api-contracts/
 COPY services/backend/package.json ./services/backend/
 COPY services/public-runtime/package.json ./services/public-runtime/
 COPY packages/lp-cli/package.json ./packages/lp-cli/
-# --production skips devDependencies (typescript, @types/*, @playwright/test,
-# vite toolchain) which are not imported by any runtime source. Do NOT apply
-# this flag to the ui_builder stage — Vite + vite-plugin-solid are declared
-# as devDependencies and are required to build the SPA.
 RUN bun install --production --frozen-lockfile
 
-# Prune dead artifacts from the bun content store. Bun's hoisted
-# node_modules/<pkg> entries are symlinks into node_modules/.bun/ where the
-# real bytes live; find traverses .bun/ (real dir) but skips the hoisted
-# symlinks, so one pass prunes the right copy.
-#
-# Safe because:
-#   - @xenova/transformers' ONNX backend selector gates on
-#     `process?.release?.name === 'node'` (see
-#     node_modules/.bun/@xenova+transformers@*/…/backends/onnx.js). Bun
-#     1.3.5 happens to return 'node' here, so onnxruntime-node is selected
-#     and the onnxruntime-web WASM payloads are never loaded. A sanity
-#     check below fails the build if a future Bun version changes this
-#     (e.g. returns 'bun') — without the guard, the build would later
-#     fall back to the pruned WASM and blow up with a cryptic ENOENT.
-#   - Railway runs linux/amd64 only; darwin + win32 native binaries are dead.
-#
-# NOTE: we do NOT rm -rf the onnxruntime-web package directory — Bun
-# eagerly resolves (not loads) every declared dep when it boots the
-# transformers entrypoint, and a missing symlink target causes the
-# bake step to fail with ENOENT. Instead we strip the WASM/JS binary
-# payloads inside, leaving the package.json stub intact.
-RUN set -eux; \
-    # Guard: assert the onnxruntime-node branch will be taken at runtime.
-    bun -e 'const n = process?.release?.name; if (n !== "node") { console.error("[Dockerfile.backend] FATAL: process.release.name=\"" + String(n) + "\" (expected \"node\"). @xenova/transformers will select onnxruntime-web (WASM), which the prune step below deletes. A Bun upgrade broke this assumption — either pin BUN_IMAGE to a version that returns \"node\", stop pruning WASM, or force-select onnxruntime-node another way."); process.exit(1); }'; \
-    # WASM/browser-side bundles inside onnxruntime-web (the 63 MB dist dir).
-    # `ort-*.wasm` covers `ort-wasm*.wasm`; keep only the superset pattern.
-    find node_modules -path '*onnxruntime-web/dist/ort-*.wasm'     -delete; \
-    find node_modules -path '*onnxruntime-web/dist/*.js.map'       -delete; \
-    # WASM fallbacks inside @xenova/transformers/dist/
-    find node_modules -path '*@xenova/transformers/dist/ort-wasm*.wasm' -delete; \
-    find node_modules -path '*@xenova/transformers/dist/*.map'          -delete; \
-    # Cross-platform native binaries Railway never runs (linux-amd64 only)
-    find node_modules -path '*onnxruntime-node/bin/napi-v3/darwin' -prune -exec rm -rf {} +; \
-    find node_modules -path '*onnxruntime-node/bin/napi-v3/win32'  -prune -exec rm -rf {} +; \
-    find node_modules -type d \
+# Strip non-linux native binaries (Railway runs linux-amd64 only).
+RUN find node_modules -type d \
       \( -name '*darwin-x64*' -o -name '*darwin-arm64*' \
       -o -name '*win32-x64*' -o -name '*win32-ia32*' \) \
       -prune -exec rm -rf {} +
 
-# Source for the contracts package + backend.
-# CLI source is mostly not needed at runtime — except `packages/lp-cli/src/docs/`,
-# which the backend's agent-discovery manifest + skill-content imports for
-# `CLI_VERSION` (and which transitively pulls re-export shims to api-contracts).
 COPY libs/api-contracts/ ./libs/api-contracts/
 COPY services/backend/ ./services/backend/
 COPY packages/lp-cli/src/docs/ ./packages/lp-cli/src/docs/
 
-# Pre-bake the ONNX embedding model so the first search query doesn't
-# cold-boot HuggingFace downloads from Railway's network. Mirrors the
-# Python `optimum-cli export onnx ...` step in Dockerfile.frontend.
-# HF cache env vars keep Transformers.js offline-safe at runtime.
-ENV TRANSFORMERS_CACHE=/app/.cache/huggingface \
-    HF_HUB_OFFLINE=1 \
-    EMBEDDING_MODEL_DIR=/app/.cache/huggingface
-RUN mkdir -p /app/.cache/huggingface \
- && cd services/backend \
- && HF_HUB_OFFLINE=0 bun run scripts/bake-embedding-model.ts
-
 # ============================================================================
 # STAGE 3: Runtime (slim)
-#
-# debian:bookworm-slim (~75 MB) + Bun binary + sharp's runtime libs, instead
-# of the full oven/bun:1.3.5-debian image (~340 MB). Bun is mostly-statically
-# linked but still needs glibc; bookworm-slim ships glibc 2.36 which is well
-# above Bun's minimum.
 # ============================================================================
 FROM debian:bookworm-slim
 
 ENV NODE_ENV=production \
-    EMBEDDING_MODEL_DIR=/app/.cache/huggingface \
-    TRANSFORMERS_CACHE=/app/.cache/huggingface \
-    HF_HUB_OFFLINE=1 \
     PORT=8080
 
 WORKDIR /app
 
-# ca-certificates: runtime TLS to Sentry / R2 / optional HuggingFace.
-# libstdc++6 + libgomp1: sharp's native runtime deps
-#   (sharp 0.33 bundles libvips statically, so no libvips42 needed).
-# `ffmpeg` powers the draft-media video preview frame extraction
-# (services/drafts/media-preview.ts) and full-video transcoding in
-# services/shared/video-transcoder.ts (libx264 + native AAC).
-#
-# apt ffmpeg on Debian pulls ~220 MB of codec libs. John Van Sickle's
-# static linux-amd64 build includes libx264/libx265/libvpx/etc. in a
-# single self-contained binary (ffmpeg + ffprobe ~150 MB total) — no
-# shared-lib dependencies, no dev headers.
-#
-# Tarball URL is rolling ("-release-"); we pin via sha256. If upstream
-# publishes a new release, the build fails loudly on the checksum line
-# and we update FFMPEG_SHA256 in the same commit that bumps versions.
+# ca-certificates: runtime TLS to Sentry / R2.
+# libstdc++6 + libgomp1: sharp's native runtime deps.
 USER root
-ARG FFMPEG_URL=https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz
-ARG FFMPEG_SHA256=abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates libstdc++6 libgomp1 xz-utils curl \
- && curl -fsSL "${FFMPEG_URL}" -o /tmp/ffmpeg.tar.xz \
- && echo "${FFMPEG_SHA256}  /tmp/ffmpeg.tar.xz" | sha256sum -c - \
- && mkdir -p /tmp/ffmpeg \
- && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ffmpeg --strip-components=1 \
- && install -m 0755 /tmp/ffmpeg/ffmpeg  /usr/local/bin/ffmpeg \
- && install -m 0755 /tmp/ffmpeg/ffprobe /usr/local/bin/ffprobe \
- && rm -rf /tmp/ffmpeg /tmp/ffmpeg.tar.xz \
- && apt-get purge -y --auto-remove xz-utils curl \
+      ca-certificates libstdc++6 libgomp1 \
  && rm -rf /var/lib/apt/lists/*
 
-# Bun is not installed in bookworm-slim — copy just the binary from the
-# image we use for the builder stages. Then create the `bun` user at
-# UID 1000 so chown'd files from the builders land on a consistent user.
 COPY --from=ui_builder /usr/local/bin/bun /usr/local/bin/bun
 RUN groupadd --gid 1000 bun \
  && useradd --uid 1000 --gid 1000 --home-dir /app --shell /usr/sbin/nologin bun
@@ -192,28 +91,14 @@ COPY --from=backend_builder /app/package.json /app/bun.lock /app/bunfig.toml ./
 COPY --from=backend_builder /app/node_modules ./node_modules
 COPY --from=backend_builder /app/libs/api-contracts ./libs/api-contracts
 COPY --from=backend_builder /app/packages/lp-cli/package.json ./packages/lp-cli/package.json
-# `@localpulse/cli/docs` is imported by the backend's
-# `routes/seo/well-known/localpulse/manifest.ts` (and by `skill-content.ts`)
-# to surface CLI metadata in the agent-discovery manifest. Bun's workspace
-# install places the CLI source at `/app/packages/lp-cli/src/` and the
-# api-contracts symlink at `/app/packages/lp-cli/node_modules/@localpulse/`
-# (workspace deps are scoped per-workspace, not hoisted). Both must ship
-# in the runtime image, otherwise the CLI's docs shims fail to resolve
-# `@localpulse/api-contracts/docs` at request time.
 COPY --from=backend_builder /app/packages/lp-cli/src/docs ./packages/lp-cli/src/docs
 COPY --from=backend_builder /app/packages/lp-cli/node_modules ./packages/lp-cli/node_modules
 COPY --from=backend_builder /app/services/public-runtime/package.json ./services/public-runtime/package.json
-# Bun's workspace linker places the backend's runtime deps (hono, jose,
-# postgres, @aws-sdk/*, sharp, etc.) inside services/backend/node_modules/
-# rather than hoisting to /app/node_modules. Both locations are required
-# at runtime — node resolution walks up from services/backend/src/ and
-# finds packages wherever bun actually wrote them.
 COPY --from=backend_builder /app/services/backend/node_modules ./services/backend/node_modules
 COPY --from=backend_builder /app/services/backend/src ./services/backend/src
 COPY --from=backend_builder /app/services/backend/scripts ./services/backend/scripts
 COPY --from=backend_builder /app/services/backend/tsconfig.json ./services/backend/
 COPY --from=backend_builder /app/services/backend/package.json ./services/backend/
-COPY --from=backend_builder /app/.cache/huggingface /app/.cache/huggingface
 
 # Migrations are read at boot (advisory-lock coordinated).
 COPY platform/database/postgres/migrations/ ./platform/database/postgres/migrations/
@@ -221,7 +106,6 @@ COPY platform/database/postgres/migrations/ ./platform/database/postgres/migrati
 # Frontend SPA served by the backend's SEO / static routes.
 COPY --from=ui_builder /app/services/public-runtime/dist ./services/public-runtime/dist
 
-# Sentry release/environment tags — Railway injects the git SHA at build.
 ARG SENTRY_RELEASE=""
 ARG SENTRY_ENVIRONMENT="production"
 ENV SENTRY_RELEASE=${SENTRY_RELEASE} \

@@ -7,12 +7,14 @@ import {
   type ResolvedEnv,
   type parseArgv,
 } from "../lib/runtime";
-import { CliApiError, fetchEditable } from "../lib/wire";
-import { ensureAuthenticatedToken } from "../lib/auth";
-import { currentStyles, formatEditableEvent } from "../lib/render";
+import { CliApiError, fetchEventDetail } from "../lib/wire";
+import { currentStyles, formatEventDetail } from "../lib/render";
 import { showHelp } from "../help";
 
-export async function runShow(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
+export async function runShow(
+  parsed: ReturnType<typeof parseArgv>,
+  env: ResolvedEnv,
+): Promise<void> {
   if (hasOption(parsed, "help")) {
     stdout.write(showHelp());
     return;
@@ -27,18 +29,16 @@ export async function runShow(parsed: ReturnType<typeof parseArgv>, env: Resolve
   }
 
   const jsonOutput = hasOption(parsed, "json");
-  const apiUrl = env.api_url;
-  const token = await ensureAuthenticatedToken(env, parsed);
 
   try {
-    const editable = await fetchEditable(apiUrl, token, posterId);
+    const detail = await fetchEventDetail(env.api_url, posterId);
     if (jsonOutput) {
       stdout.write(
-        `${JSON.stringify({ status: "success", code: "event_show", ...editable }, null, 2)}\n`,
+        `${JSON.stringify({ status: "success", code: "event_show", ...detail })}\n`,
       );
       return;
     }
-    stdout.write(formatEditableEvent(editable, currentStyles()));
+    stdout.write(formatEventDetail(detail, currentStyles()));
   } catch (err) {
     if (err instanceof CliApiError && err.httpStatus === 404) {
       reportEventNotFound(posterId, { jsonOutput });

@@ -1,5 +1,4 @@
 import { Show } from 'solid-js';
-import type { UploadMediaType } from '@/components/UploadModal/types';
 
 /**
  * `closing` drives a staged exit transition — CSS animates the
@@ -9,7 +8,7 @@ interface MediaLightboxProps {
   /** Resolved media URL; when `null`, the lightbox does not mount. */
   src: string | null;
   /** `'video'` renders a native video element with autoplay + controls. */
-  mediaType?: UploadMediaType;
+  mediaType?: 'image' | 'video';
   /** When true, CSS applies the `*-closing` modifier for the exit animation. */
   closing?: boolean;
   /** Invoked when the user clicks the backdrop. */

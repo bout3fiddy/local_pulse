@@ -1,0 +1,648 @@
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  onCleanup,
+} from 'solid-js';
+import { A, useNavigate, useSearchParams } from '@solidjs/router';
+import type { EventSummary } from '@localpulse/api-contracts';
+import { Header, Footer } from '@/components/layout';
+import { fetchCatalog, type CatalogCity } from '@/lib/api/catalog';
+import { fetchEvents } from '@/lib/api/events';
+import { usePageTitle } from '@/hooks/usePageTitle';
+import { useMobile } from '@/design-system';
+import TonightPosters from './TonightPosters';
+import {
+  addDaysToKey,
+  formatCount,
+  formatCountryWithArticle,
+  formatNumber,
+  formatShortDayHeading,
+  formatWeekRangeLabel,
+  getEventStartMinutes,
+  getZonedDayKey,
+  groupCitiesByCountry,
+} from './catalogTimeUtils';
+
+function ChevronDownIcon(props: { rotated?: boolean }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      class="catalog-chevron"
+      classList={{ 'catalog-chevron--up': props.rotated }}
+    >
+      <path
+        d="M3.5 6L8 10.5L12.5 6"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+  );
+}
+
+export default function CatalogHome() {
+  usePageTitle(() => 'Events by city');
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams<{ country?: string }>();
+  const isMobile = useMobile();
+
+  const todayKey = createMemo(() => getZonedDayKey(new Date()) ?? '2026-12-26');
+  const tomorrowKey = createMemo(() => addDaysToKey(todayKey(), 1));
+  // `next_week_count` is a rolling week that starts today, not the calendar week.
+  const nextSevenDaysEndKey = createMemo(() => addDaysToKey(todayKey(), 6));
+
+  const [catalog, { refetch: refetchCatalog }] = createResource(fetchCatalog);
+  // Reading a failed resource throws and would replace the page with the app-level
+  // error screen, so every read goes through this guard.
+  const catalogData = () => (catalog.error ? undefined : catalog());
+  const [tonightEventsResource] = createResource(todayKey, async (day) => {
+    try {
+      const res = await fetchEvents({
+        date_from: day,
+        date_to: day,
+        limit: 100,
+      });
+      return res.events;
+    } catch {
+      return [] as EventSummary[];
+    }
+  });
+
+  // Jump to city state
+  const [jumpQuery, setJumpQuery] = createSignal('');
+  const [jumpOpen, setJumpOpen] = createSignal(false);
+  const [jumpIndex, setJumpIndex] = createSignal(0);
+  let jumpContainerRef: HTMLDivElement | undefined;
+
+  createEffect(() => {
+    if (!jumpOpen()) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (jumpContainerRef && !jumpContainerRef.contains(e.target as Node)) {
+        setJumpOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    onCleanup(() => document.removeEventListener('mousedown', onPointerDown));
+  });
+
+  // Directory state
+  const [directoryOrder, setDirectoryOrder] = createSignal<'country' | 'az'>('country');
+  const [expandedCountries, setExpandedCountries] = createSignal<Record<string, boolean>>({});
+  const [hasInitializedExpanded, setHasInitializedExpanded] = createSignal(false);
+
+  // Later tonight country filter
+  const [selectedTonightCountry, setSelectedTonightCountry] = createSignal<string | null>(null);
+
+  const cities = createMemo(() => catalogData()?.cities ?? []);
+
+  const topActiveCities = createMemo(() =>
+    [...cities()]
+      .sort((a, b) => b.upcoming_count - a.upcoming_count || a.city.localeCompare(b.city))
+      .slice(0, 6),
+  );
+
+  const countryGroups = createMemo(() => groupCitiesByCountry(cities()));
+
+  const citiesAlpha = createMemo(() =>
+    [...cities()].sort((a, b) => a.city.localeCompare(b.city)),
+  );
+
+  // Default expand the ?country= param or the country with the most upcoming events
+  createEffect(() => {
+    const groups = countryGroups();
+    if (groups.length === 0 || hasInitializedExpanded()) return;
+    const paramCountry = searchParams.country?.trim();
+    const matched = paramCountry
+      ? groups.find((g) => g.country.toLowerCase() === paramCountry.toLowerCase())
+      : undefined;
+    const topGroup =
+      matched ??
+      [...groups].sort((a, b) => b.upcomingCount - a.upcomingCount)[0];
+    if (topGroup) {
+      setExpandedCountries({ [topGroup.country]: true });
+    }
+    setHasInitializedExpanded(true);
+  });
+
+  const activeTonightCountry = createMemo(() => {
+    const chosen = selectedTonightCountry();
+    const groups = countryGroups();
+    if (chosen && groups.some((g) => g.country === chosen)) return chosen;
+    const byToday = [...groups].sort(
+      (a, b) => b.todayCount - a.todayCount || b.upcomingCount - a.upcomingCount,
+    );
+    return byToday[0]?.country ?? '';
+  });
+
+  const jumpMatches = createMemo(() => {
+    const q = jumpQuery().trim().toLowerCase();
+    const all = cities();
+    if (!q) return topActiveCities();
+    return all
+      .filter(
+        (c) =>
+          c.city.toLowerCase().includes(q) ||
+          c.country.toLowerCase().includes(q) ||
+          c.slug.toLowerCase().includes(q),
+      )
+      .sort((a, b) => {
+        const aStarts = a.city.toLowerCase().startsWith(q) ? 0 : 1;
+        const bStarts = b.city.toLowerCase().startsWith(q) ? 0 : 1;
+        if (aStarts !== bStarts) return aStarts - bStarts;
+        return b.upcoming_count - a.upcoming_count;
+      })
+      .slice(0, 8);
+  });
+
+  const navigateToCity = (city: CatalogCity) => {
+    setJumpOpen(false);
+    setJumpQuery('');
+    navigate(`/cities/${city.slug}`);
+  };
+
+  const handleJumpKeyDown = (e: KeyboardEvent) => {
+    const matches = jumpMatches();
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setJumpOpen(true);
+      setJumpIndex((i) => Math.min(matches.length - 1, i + 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setJumpIndex((i) => Math.max(0, i - 1));
+    } else if (e.key === 'Enter') {
+      const target = matches[jumpIndex()] ?? matches[0];
+      if (target) {
+        e.preventDefault();
+        navigateToCity(target);
+      }
+    } else if (e.key === 'Escape') {
+      setJumpOpen(false);
+    }
+  };
+
+  const toggleCountry = (country: string) => {
+    setExpandedCountries((prev) => ({ ...prev, [country]: !prev[country] }));
+  };
+
+  // Tonight filtering by country & start time (prefer >= 21:00, fallback >= 18:00)
+  const tonightCountryGroup = createMemo(() =>
+    countryGroups().find((g) => g.country === activeTonightCountry()) ?? null,
+  );
+
+  const tonightCityNameSet = createMemo(() => {
+    const group = tonightCountryGroup();
+    if (!group) return new Set<string>();
+    return new Set(group.cities.map((c) => c.city.toLowerCase()));
+  });
+
+  const tonightEventsForCountry = createMemo(() => {
+    const all = tonightEventsResource() ?? [];
+    const allowedCities = tonightCityNameSet();
+    const scoped =
+      allowedCities.size > 0
+        ? all.filter((ev) => ev.venue_city && allowedCities.has(ev.venue_city.toLowerCase()))
+        : all;
+
+    const sorted = [...scoped].sort((a, b) => {
+      const minA = getEventStartMinutes(a.event_datetime) ?? 0;
+      const minB = getEventStartMinutes(b.event_datetime) ?? 0;
+      return minA - minB || a.title.localeCompare(b.title);
+    });
+
+    const late = sorted.filter((ev) => {
+      const m = getEventStartMinutes(ev.event_datetime);
+      return m !== null && m >= 21 * 60;
+    });
+    if (late.length > 0) {
+      return { fromLabel: '21:00', events: late };
+    }
+
+    const evening = sorted.filter((ev) => {
+      const m = getEventStartMinutes(ev.event_datetime);
+      return m !== null && m >= 18 * 60;
+    });
+    if (evening.length > 0) {
+      return { fromLabel: '18:00', events: evening };
+    }
+
+    return { fromLabel: '18:00', events: sorted };
+  });
+
+  const visibleTonightEvents = createMemo(() =>
+    tonightEventsForCountry().events.slice(0, isMobile() ? 6 : 12),
+  );
+
+  const todayByCity = createMemo(() => {
+    const group = tonightCountryGroup();
+    if (!group) return [];
+    return [...group.cities]
+      .filter((c) => c.today_count > 0)
+      .sort((a, b) => b.today_count - a.today_count || a.city.localeCompare(b.city))
+      .slice(0, 5);
+  });
+
+  const footerCity = createMemo(() => {
+    const all = cities();
+    return (
+      all.find((c) => c.slug === 'utrecht') ??
+      topActiveCities()[0] ?? { city: 'Utrecht', slug: 'utrecht' }
+    );
+  });
+
+  const jumpToDirectoryCountry = (country: string) => {
+    setDirectoryOrder('country');
+    setExpandedCountries((prev) => ({ ...prev, [country]: true }));
+    document.getElementById('directory')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  return (
+    <div class="catalog-page">
+      <Header />
+
+      <main class="catalog-main">
+        <header class="catalog-home-headline">
+          <h1 class="catalog-page-title">Events by city</h1>
+          <Show
+            when={catalogData()}
+            fallback={
+              <Show when={!catalog.error}>
+                <p class="catalog-home-subtitle">Loading upcoming events</p>
+              </Show>
+            }
+          >
+            {(data) => (
+              <p class="catalog-home-subtitle">
+                {formatCount(data().total_events, 'upcoming event')} in{' '}
+                {formatCount(data().total_cities, 'city', 'cities')}
+              </p>
+            )}
+          </Show>
+        </header>
+
+        <Show when={catalog.error}>
+          <div class="catalog-error-banner" role="alert">
+            <p>Could not load the city catalog.</p>
+            <button
+              type="button"
+              class="catalog-retry-btn"
+              onClick={() => refetchCatalog()}
+            >
+              Try again
+            </button>
+          </div>
+        </Show>
+
+        <Show when={catalogData()}>
+          {/* Most active cities */}
+          <section class="catalog-section catalog-active-section" aria-labelledby="most-active-heading">
+            <div class="catalog-active-toolbar">
+              <h2 id="most-active-heading" class="catalog-section-heading catalog-desktop-only">
+                Most active cities
+              </h2>
+
+              <div class="catalog-jump-box" ref={jumpContainerRef}>
+                <input
+                  type="text"
+                  class="catalog-jump-input"
+                  placeholder="Jump to city"
+                  aria-label="Jump to city"
+                  aria-expanded={jumpOpen()}
+                  aria-autocomplete="list"
+                  value={jumpQuery()}
+                  onFocus={() => {
+                    setJumpOpen(true);
+                    setJumpIndex(0);
+                  }}
+                  onInput={(e) => {
+                    setJumpQuery(e.currentTarget.value);
+                    setJumpOpen(true);
+                    setJumpIndex(0);
+                  }}
+                  onKeyDown={handleJumpKeyDown}
+                />
+                <Show when={jumpOpen() && jumpQuery().trim().length > 0}>
+                  <div class="catalog-jump-dropdown" role="listbox" aria-label="Matching cities">
+                    <Show
+                      when={jumpMatches().length > 0}
+                      fallback={<div class="catalog-jump-empty">No matching cities</div>}
+                    >
+                      <For each={jumpMatches()}>
+                        {(city, idx) => (
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={idx() === jumpIndex()}
+                            class="catalog-jump-option"
+                            classList={{ 'catalog-jump-option--active': idx() === jumpIndex() }}
+                            onMouseEnter={() => setJumpIndex(idx())}
+                            onClick={() => navigateToCity(city)}
+                          >
+                            <span class="catalog-jump-option-city">
+                              {city.city}
+                              <span class="catalog-jump-option-country">{city.country}</span>
+                            </span>
+                            <span class="catalog-jump-option-count catalog-tabular">
+                              {formatNumber(city.upcoming_count)}
+                            </span>
+                          </button>
+                        )}
+                      </For>
+                    </Show>
+                  </div>
+                </Show>
+              </div>
+            </div>
+
+            <div class="catalog-active-table">
+              <div class="catalog-active-head">
+                <div class="catalog-active-col-city">
+                  <span class="catalog-desktop-only catalog-col-head-label">City</span>
+                  <h2 class="catalog-mobile-only catalog-mobile-table-heading">
+                    Most active cities
+                  </h2>
+                </div>
+                <div class="catalog-active-col-num">
+                  <span class="catalog-col-head-label">Today</span>
+                  <span class="catalog-col-head-sub catalog-desktop-only">
+                    {formatShortDayHeading(todayKey())}
+                  </span>
+                </div>
+                <div class="catalog-active-col-num catalog-desktop-only">
+                  <span class="catalog-col-head-label">Tomorrow</span>
+                  <span class="catalog-col-head-sub">
+                    {formatShortDayHeading(tomorrowKey())}
+                  </span>
+                </div>
+                <div class="catalog-active-col-num catalog-desktop-only">
+                  <span class="catalog-col-head-label">Next 7 days</span>
+                  <span class="catalog-col-head-sub">
+                    {formatWeekRangeLabel(todayKey(), nextSevenDaysEndKey(), true)}
+                  </span>
+                </div>
+                <div class="catalog-active-col-num catalog-active-col-upcoming">
+                  <span class="catalog-col-head-label">Upcoming</span>
+                  <span class="catalog-col-head-sub catalog-desktop-only">All dates</span>
+                </div>
+              </div>
+
+              <For each={topActiveCities()}>
+                {(city) => (
+                  <div class="catalog-active-row">
+                    <div class="catalog-active-col-city catalog-active-city-cell">
+                      <A href={`/cities/${city.slug}`} class="catalog-active-city-link">
+                        {city.city}
+                      </A>
+                      <span class="catalog-active-city-country catalog-desktop-only">
+                        {city.country}
+                      </span>
+                      <span class="catalog-active-city-venues catalog-desktop-only">
+                        {formatCount(city.venue_count, 'venue')}
+                      </span>
+                      <span class="catalog-active-city-meta catalog-mobile-only">
+                        {city.country}, {formatCount(city.venue_count, 'venue')}
+                      </span>
+                    </div>
+
+                    <div class="catalog-active-col-num">
+                      <A
+                        href={`/cities/${city.slug}?date=today`}
+                        class="catalog-active-count catalog-active-count--today catalog-tabular"
+                        classList={{ 'catalog-active-count--zero': city.today_count === 0 }}
+                      >
+                        {formatNumber(city.today_count)}
+                      </A>
+                    </div>
+                    <div class="catalog-active-col-num catalog-desktop-only">
+                      <A
+                        href={`/cities/${city.slug}?date=tomorrow`}
+                        class="catalog-active-count catalog-tabular"
+                        classList={{ 'catalog-active-count--zero': city.tomorrow_count === 0 }}
+                      >
+                        {formatNumber(city.tomorrow_count)}
+                      </A>
+                    </div>
+                    <div class="catalog-active-col-num catalog-desktop-only">
+                      <A
+                        href={`/cities/${city.slug}`}
+                        class="catalog-active-count catalog-tabular"
+                        classList={{ 'catalog-active-count--zero': city.next_week_count === 0 }}
+                      >
+                        {formatNumber(city.next_week_count)}
+                      </A>
+                    </div>
+                    <div class="catalog-active-col-num catalog-active-col-upcoming">
+                      <A
+                        href={`/cities/${city.slug}`}
+                        class="catalog-active-count catalog-tabular"
+                      >
+                        {formatNumber(city.upcoming_count)}
+                      </A>
+                    </div>
+                  </div>
+                )}
+              </For>
+            </div>
+          </section>
+
+          {/* All cities directory */}
+          <section id="directory" class="catalog-section catalog-directory-section">
+            <div class="catalog-directory-header">
+              <h2 class="catalog-section-heading catalog-directory-title">
+                All {formatCount(catalogData()!.total_cities, 'city', 'cities')}
+              </h2>
+              <div class="catalog-directory-tabs" role="tablist" aria-label="City directory order">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={directoryOrder() === 'country'}
+                  class="catalog-directory-tab"
+                  classList={{ 'catalog-directory-tab--active': directoryOrder() === 'country' }}
+                  onClick={() => setDirectoryOrder('country')}
+                >
+                  By country
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={directoryOrder() === 'az'}
+                  class="catalog-directory-tab"
+                  classList={{ 'catalog-directory-tab--active': directoryOrder() === 'az' }}
+                  onClick={() => setDirectoryOrder('az')}
+                >
+                  A to Z
+                </button>
+              </div>
+            </div>
+
+            <p class="catalog-directory-mobile-caption catalog-mobile-only">
+              Numbers are upcoming events
+            </p>
+
+            <Show
+              when={directoryOrder() === 'country'}
+              fallback={
+                <div class="catalog-az-grid">
+                  <For each={citiesAlpha()}>
+                    {(city) => (
+                      <A href={`/cities/${city.slug}`} class="catalog-dir-city-link">
+                        <span class="catalog-dir-city-name">{city.city}</span>
+                        <span class="catalog-dir-city-count catalog-tabular">
+                          {formatNumber(city.upcoming_count)}
+                        </span>
+                      </A>
+                    )}
+                  </For>
+                </div>
+              }
+            >
+              <div class="catalog-countries-list">
+                <div class="catalog-countries-head catalog-desktop-only">
+                  <span class="catalog-countries-head-name">Country</span>
+                  <span class="catalog-countries-head-num">Cities</span>
+                  <span class="catalog-countries-head-num">Upcoming</span>
+                </div>
+
+                <For each={countryGroups()}>
+                  {(group) => {
+                    const isExpanded = () => !!expandedCountries()[group.country];
+                    return (
+                      <div class="catalog-country-group">
+                        <button
+                          type="button"
+                          class="catalog-country-row"
+                          classList={{ 'catalog-country-row--open': isExpanded() }}
+                          aria-expanded={isExpanded()}
+                          onClick={() => toggleCountry(group.country)}
+                        >
+                          <span class="catalog-country-name">{group.country}</span>
+                          <span class="catalog-country-preview catalog-desktop-only">
+                            <Show when={!isExpanded()}>{group.previewText}</Show>
+                          </span>
+                          <span class="catalog-country-cities catalog-tabular catalog-desktop-only">
+                            {formatNumber(group.cityCount)}
+                          </span>
+                          <span class="catalog-country-cities catalog-mobile-only">
+                            {formatCount(group.cityCount, 'city', 'cities')}
+                          </span>
+                          <span class="catalog-country-upcoming catalog-tabular catalog-desktop-only">
+                            {formatNumber(group.upcomingCount)}
+                          </span>
+                          <span class="catalog-country-chevron">
+                            <ChevronDownIcon rotated={isExpanded()} />
+                          </span>
+                        </button>
+
+                        <Show when={isExpanded()}>
+                          <div class="catalog-country-cities-grid">
+                            <For each={group.cities}>
+                              {(city) => (
+                                <A href={`/cities/${city.slug}`} class="catalog-dir-city-link">
+                                  <span class="catalog-dir-city-name">{city.city}</span>
+                                  <span class="catalog-dir-city-count catalog-tabular">
+                                    {formatNumber(city.upcoming_count)}
+                                  </span>
+                                </A>
+                              )}
+                            </For>
+                          </div>
+                        </Show>
+                      </div>
+                    );
+                  }}
+                </For>
+              </div>
+            </Show>
+          </section>
+
+          {/* Later tonight */}
+          <Show when={visibleTonightEvents().length > 0 || todayByCity().length > 0}>
+            <section class="catalog-section catalog-tonight-section">
+              <div class="catalog-tonight-header">
+                <h2 class="catalog-tonight-heading">
+                  <span class="catalog-desktop-only">
+                    Later tonight, from {tonightEventsForCountry().fromLabel}
+                  </span>
+                  <span class="catalog-mobile-only">Later tonight</span>
+                </h2>
+
+                <div class="catalog-tonight-controls">
+                  <span class="catalog-tonight-meta catalog-desktop-only">
+                    {formatNumber(visibleTonightEvents().length)} of today’s{' '}
+                    {formatCount(tonightCountryGroup()?.todayCount ?? 0, 'event')} in
+                  </span>
+                  <span class="catalog-tonight-meta catalog-mobile-only">
+                    From {tonightEventsForCountry().fromLabel}, in
+                  </span>
+                  <label class="catalog-select-wrap">
+                    <span class="sr-only">Country for tonight</span>
+                    <select
+                      class="catalog-select"
+                      value={activeTonightCountry()}
+                      onChange={(e) => setSelectedTonightCountry(e.currentTarget.value)}
+                    >
+                      <For each={countryGroups()}>
+                        {(group) => (
+                          <option value={group.country}>
+                            {formatCountryWithArticle(group.country)}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                    <ChevronDownIcon />
+                  </label>
+                </div>
+              </div>
+
+              <Show when={visibleTonightEvents().length > 0}>
+                <TonightPosters events={visibleTonightEvents()} />
+              </Show>
+
+              <Show when={todayByCity().length > 0}>
+                <div class="catalog-today-by-city">
+                  <h3 class="catalog-today-by-city-heading">Today by city</h3>
+                  <div class="catalog-today-by-city-list">
+                    <For each={todayByCity()}>
+                      {(city) => (
+                        <A
+                          href={`/cities/${city.slug}?date=today`}
+                          class="catalog-today-city-item"
+                        >
+                          <span class="catalog-today-city-name">{city.city}</span>
+                          <span class="catalog-today-city-count catalog-tabular">
+                            {formatNumber(city.today_count)}
+                          </span>
+                        </A>
+                      )}
+                    </For>
+                    <Show when={tonightCountryGroup()}>
+                      {(group) => (
+                        <button
+                          type="button"
+                          class="catalog-today-city-all"
+                          onClick={() => jumpToDirectoryCountry(group().country)}
+                        >
+                          All {formatCount(group().cityCount, 'city', 'cities')}
+                        </button>
+                      )}
+                    </Show>
+                  </div>
+                </div>
+              </Show>
+            </section>
+          </Show>
+        </Show>
+      </main>
+
+      <Footer cityName={footerCity().city} citySlug={footerCity().slug} />
+    </div>
+  );
+}

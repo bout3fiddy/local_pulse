@@ -1,12 +1,5 @@
 /**
- * Search orchestration.
- *
- * Responsibilities:
- *   1. Shape caller inputs into the SQL parameter set (filters,
- *      time-window, timezone).
- *   2. Encode the query text to a pgvector literal (or pass null when
- *      the encoder is unavailable, falling back to BM25-only).
- *   3. Run the RRF hybrid search SQL verbatim.
+ * Structured event query filtering and listing (no free-text search or embeddings).
  */
 
 import type { Sql } from "postgres";
@@ -14,12 +7,8 @@ import type { Sql } from "postgres";
 import {
   FETCH_EVENT_ROWS_QUERY,
   FETCH_PAST_EVENT_ROWS_QUERY,
-  FETCH_SEARCH_ROWS_QUERY,
-  TEXT_SEARCH_CONFIG,
-  TRGM_SIMILARITY_LIMIT,
   runUnsafe,
 } from "../../db/queries/events";
-import { encode, toPgVectorLiteral } from "../../embeddings/encoder";
 import { computeTimeWindow, resolveTimezoneName, type TimeIntent } from "./time-window";
 
 export interface EventRowRaw {
@@ -43,6 +32,7 @@ export interface EventQueryFilterSpec {
   window_end: Date | null;
   weekend_only: boolean;
   weekend_timezone: string | null;
+  free_only: boolean;
 }
 
 function normalizeFilterValue(value: string | null | undefined): string | null {
@@ -51,7 +41,9 @@ function normalizeFilterValue(value: string | null | undefined): string | null {
   return v || null;
 }
 
-function normalizeFilterTags(value: string | readonly string[] | null | undefined): string[] | null {
+function normalizeFilterTags(
+  value: string | readonly string[] | null | undefined,
+): string[] | null {
   if (value === null || value === undefined) return null;
   const sources = typeof value === "string" ? value.split(",") : [...value];
   const tags = sources
@@ -116,24 +108,26 @@ export function buildEventQueryFilterSpec(args: {
   timezone?: string | null;
   now?: Date;
   window_start?: Date | null;
+  window_end?: Date | null;
+  free?: boolean | null;
 }): EventQueryFilterSpec {
   const time = deriveTimeFilters({
     time_intent: args.time_intent ?? null,
     timezone: args.timezone ?? null,
     now: args.now,
   });
-  // Explicit `window_start` from the caller (e.g. landing feed's
-  // "hide past events" cutoff) wins when no time_intent derived one.
   const windowStart = time.window_start ?? args.window_start ?? null;
+  const windowEnd = time.window_end ?? args.window_end ?? null;
   return {
     city: normalizeFilterValue(args.city ?? null),
     event_type: normalizeFilterValue(args.event_type ?? null),
     venue: normalizeFilterValue(args.venue ?? null),
     tags: normalizeFilterTags(args.genre ?? null),
     window_start: windowStart,
-    window_end: time.window_end,
+    window_end: windowEnd,
     weekend_only: time.weekend_only,
     weekend_timezone: time.weekend_timezone,
+    free_only: args.free === true,
   };
 }
 
@@ -145,104 +139,12 @@ export function hasStructuredFilters(spec: EventQueryFilterSpec): boolean {
       spec.tags ||
       spec.window_start ||
       spec.window_end ||
-      spec.weekend_only,
+      spec.weekend_only ||
+      spec.free_only,
   );
 }
 
-async function computeQueryEmbedding(text: string): Promise<string | null> {
-  try {
-    const vec = await encode(text);
-    if (vec === null) return null;
-    return toPgVectorLiteral(vec);
-  } catch (err) {
-    console.warn("[search] embedding encode failed:", err);
-    return null;
-  }
-}
-
-export interface SearchRowsArgs {
-  sql: Sql;
-  query: string;
-  limit: number;
-  time_intent?: TimeIntent | null;
-  city?: string | null;
-  timezone?: string | null;
-  now?: Date;
-}
-
-export async function searchRows(args: SearchRowsArgs): Promise<EventRowRaw[]> {
-  const rawQuery = (args.query ?? "").trim();
-  const hasCityFilter = Boolean(args.city && args.city.trim());
-  if (!rawQuery && !args.time_intent && !hasCityFilter) return [];
-
-  const spec = buildEventQueryFilterSpec({
-    city: args.city ?? null,
-    time_intent: args.time_intent ?? null,
-    timezone: args.timezone ?? null,
-    now: args.now,
-  });
-
-  if (rawQuery) {
-    const vecLiteral = await computeQueryEmbedding(rawQuery);
-    return runSearchInTransaction(args.sql, {
-      query: rawQuery,
-      limit: args.limit,
-      spec,
-      vecLiteral,
-    });
-  }
-  if (hasStructuredFilters(spec)) {
-    return runUnsafe<EventRowRaw>(args.sql, FETCH_EVENT_ROWS_QUERY, [
-      spec.city,
-      spec.venue,
-      spec.event_type,
-      spec.tags,
-      spec.window_start,
-      spec.window_end,
-      spec.weekend_only,
-      spec.weekend_timezone,
-      args.limit,
-      0,
-    ]);
-  }
-  return [];
-}
-
-async function runSearchInTransaction(
-  sql: Sql,
-  args: {
-    query: string;
-    limit: number;
-    spec: EventQueryFilterSpec;
-    vecLiteral: string | null;
-  },
-): Promise<EventRowRaw[]> {
-  // pg_trgm threshold must be scoped to the transaction so pooled
-  // connections don't bleed the lowered limit across requests.
-  const result = await sql.begin(async (tx) => {
-    await tx.unsafe(`SELECT set_config('pg_trgm.similarity_threshold', $1, TRUE)`, [
-      String(TRGM_SIMILARITY_LIMIT),
-    ]);
-    return tx.unsafe(FETCH_SEARCH_ROWS_QUERY, [
-      TEXT_SEARCH_CONFIG,
-      args.query,
-      args.limit,
-      args.spec.city,
-      args.spec.venue,
-      args.spec.event_type,
-      args.spec.tags,
-      args.spec.window_start,
-      args.spec.window_end,
-      args.spec.weekend_only,
-      args.spec.weekend_timezone,
-      args.vecLiteral,
-    ]);
-  });
-  return result as unknown as EventRowRaw[];
-}
-
-/** Upcoming + undated list. Cursor-aware wrapper around
- *  `FETCH_EVENT_ROWS_QUERY`. */
+/** Upcoming + undated list using SQL LIMIT + OFFSET directly. */
 export async function listEventRows(args: {
   sql: Sql;
   spec: EventQueryFilterSpec;
@@ -258,13 +160,13 @@ export async function listEventRows(args: {
     args.spec.window_end,
     args.spec.weekend_only,
     args.spec.weekend_timezone,
+    args.spec.free_only,
     args.limit,
     args.offset,
   ]);
 }
 
-/** Past-only list. Mirrors `listEventRows` but uses the inverse date
- *  predicate and orders most-recent-past first. */
+/** Past-only list (most-recent-past first). */
 export async function listPastEventRows(args: {
   sql: Sql;
   spec: EventQueryFilterSpec;
@@ -280,6 +182,7 @@ export async function listPastEventRows(args: {
     args.spec.window_end,
     args.spec.weekend_only,
     args.spec.weekend_timezone,
+    args.spec.free_only,
     args.limit,
     args.offset,
   ]);

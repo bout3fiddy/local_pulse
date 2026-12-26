@@ -24,8 +24,8 @@ describe("prepare-release", () => {
   it("writes a publish manifest with no workspace dependencies", async () => {
     const manifest = JSON.parse(await readFile(join(STAGING_DIR, "package.json"), "utf-8"));
     expect(manifest.name).toBe("@localpulse/cli");
+    expect(manifest.version).toBe("0.20.0");
     expect(manifest.bin).toEqual({ localpulse: "./localpulse.js" });
-    expect(manifest.dependencies).toEqual({ zod: expect.any(String) });
     expect(manifest.dependencies).not.toHaveProperty("@localpulse/api-contracts");
     const serialized = JSON.stringify(manifest);
     expect(serialized).not.toContain("workspace:");
@@ -36,10 +36,6 @@ describe("prepare-release", () => {
     const bundlePath = join(STAGING_DIR, "localpulse.js");
     const bundle = await readFile(bundlePath, "utf-8");
     expect(bundle).not.toContain('from "@localpulse/api-contracts"');
-    // Audit-rule registry id — every build inlines `AUDIT_RULES`, which
-    // ships rule text with each emitted finding via `inline_rule` +
-    // `charter_anchor`.
-    expect(bundle).toContain("voice.banned_phrase_paragraph");
     expect(bundle.startsWith("#!/usr/bin/env bun\n")).toBe(true);
 
     const result = Bun.spawnSync({
@@ -48,11 +44,10 @@ describe("prepare-release", () => {
       stderr: "pipe",
     });
     expect(result.exitCode).toBe(0);
-    const version = new TextDecoder().decode(result.stdout).trim();
-    expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(new TextDecoder().decode(result.stdout).trim()).toBe("0.20.0");
   });
 
-  it("emits an executable bundle that runs via its shebang (no explicit interpreter)", async () => {
+  it("emits an executable bundle that runs via its shebang", async () => {
     const bundlePath = join(STAGING_DIR, "localpulse.js");
     const { statSync } = await import("node:fs");
     const mode = statSync(bundlePath).mode & 0o777;
@@ -64,7 +59,6 @@ describe("prepare-release", () => {
       stderr: "pipe",
     });
     expect(result.exitCode).toBe(0);
-    const version = new TextDecoder().decode(result.stdout).trim();
-    expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(new TextDecoder().decode(result.stdout).trim()).toBe("0.20.0");
   });
 });

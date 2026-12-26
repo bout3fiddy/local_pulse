@@ -1,4 +1,4 @@
-import { createUniqueId, mergeProps } from "solid-js";
+import { mergeProps } from "solid-js";
 
 interface LogoMarkProps {
   readonly size?: number;
@@ -17,10 +17,6 @@ const PATH_BOTTOM =
 
 function LogoMark(rawProps: LogoMarkProps) {
   const props = mergeProps({ size: 32, title: "Local Pulse" }, rawProps);
-  const uid = createUniqueId();
-  const fillId = `lp-${uid}-fill`;
-  const strokeId = `lp-${uid}-stroke`;
-  const domeId = `lp-${uid}-dome`;
   return (
     <svg
       width={props.size}
@@ -32,59 +28,9 @@ function LogoMark(rawProps: LogoMarkProps) {
       xmlns="http://www.w3.org/2000/svg"
     >
       <title>{props.title}</title>
-      <defs>
-        <linearGradient
-          id={fillId}
-          gradientUnits="userSpaceOnUse"
-          x1="1676"
-          y1="378"
-          x2="383"
-          y2="1671"
-        >
-          <stop offset="0%" stop-color="#c95d2f" />
-          <stop offset="55%" stop-color="#b2491f" />
-          <stop offset="100%" stop-color="#923814" />
-        </linearGradient>
-        <linearGradient
-          id={strokeId}
-          gradientUnits="userSpaceOnUse"
-          x1="1676"
-          y1="378"
-          x2="383"
-          y2="1671"
-        >
-          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
-          <stop offset="35%" stop-color="#ffe5d0" stop-opacity="0.65" />
-          <stop offset="65%" stop-color="#a04017" stop-opacity="0.5" />
-          <stop offset="100%" stop-color="#5a2008" stop-opacity="0.65" />
-        </linearGradient>
-        <radialGradient
-          id={domeId}
-          cx="78%"
-          cy="10%"
-          r="58%"
-          gradientUnits="objectBoundingBox"
-        >
-          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22" />
-          <stop offset="55%" stop-color="#ffffff" stop-opacity="0" />
-        </radialGradient>
-      </defs>
-      <g transform={SQUARE_TRANSFORM}>
-        <path
-          fill={`url(#${fillId})`}
-          stroke={`url(#${strokeId})`}
-          stroke-width="1.5"
-          stroke-linejoin="round"
-          d={PATH_TOP}
-        />
-        <path
-          fill={`url(#${fillId})`}
-          stroke={`url(#${strokeId})`}
-          stroke-width="1.5"
-          stroke-linejoin="round"
-          d={PATH_BOTTOM}
-        />
-        <path fill={`url(#${domeId})`} d={PATH_TOP} />
+      <g transform={SQUARE_TRANSFORM} fill="var(--color-action-primary)">
+        <path d={PATH_TOP} />
+        <path d={PATH_BOTTOM} />
       </g>
     </svg>
   );

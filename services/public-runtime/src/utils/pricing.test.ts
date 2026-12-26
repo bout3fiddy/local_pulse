@@ -41,4 +41,9 @@ describe('formatPricingPayload (sanity)', () => {
   it('formats a numeric amount with the currency symbol', () => {
     expect(formatPricingPayload({ amount: 15, currency: 'EUR' })).toBe('€15');
   });
+
+  it('shows both decimals for amounts with cents', () => {
+    expect(formatPricingPayload({ amount: 18.5, currency: 'EUR' })).toBe('€18.50');
+    expect(formatPricingPayload({ min: 7.5, max: 10, currency: 'EUR' })).toBe('€7.50 - €10');
+  });
 });

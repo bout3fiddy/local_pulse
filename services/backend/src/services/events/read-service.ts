@@ -1,20 +1,13 @@
 /**
- * Event read-service — the stable surface MCP and CLI import, layered on
- * the search + detail modules.
- *
- * Three entry points cover the full read surface:
- *   - `searchEvents`     — list + search (hybrid RRF + time / city filters).
- *   - `getEventSummary`  — compact card for MCP + CLI.
- *   - `getEventDetail`   — full detail with optional owner-visible fields.
- *
- * Downstream callers (MCP tool handlers, CLI routes) must import from
- * this file, NOT the underlying primitives — a future SQL/encoder swap
- * should only have to change one seam.
+ * Read-only event & catalog read-service — shared by REST, catalog feeds, and MCP.
  */
 
 import {
   BATCH_MAX_POSTER_IDS,
   createSlug,
+  type CatalogCity,
+  type CatalogResponse,
+  type CityCatalogFeed,
   type CityCount,
   type EventDetail,
   type EventSummary,
@@ -23,10 +16,11 @@ import type { Sql } from "postgres";
 
 import {
   FETCH_BY_POSTER_PREFIX_QUERY,
+  FETCH_CATALOG_CITIES_QUERY,
   FETCH_CITY_COUNTS_QUERY,
+  FETCH_CITY_FEED_EVENTS_QUERY,
   FETCH_ENTITIES_FOR_POSTER_QUERY,
   FETCH_ENTITIES_FOR_POSTERS_QUERY,
-  FETCH_OWNER_POSTER_ROW_QUERY,
   FETCH_POSTER_ROW_QUERY,
   FETCH_POSTER_ROWS_BATCH_QUERY,
   FETCH_SLUG_CANDIDATES_QUERY,
@@ -36,10 +30,9 @@ import {
   fetchMediaForPoster,
   fetchMediaForPosters,
 } from "../../db/queries/poster-media";
-import {
-  EVENT_SLUG_LOOKUP_LIMIT,
-} from "../../db/queries/events-constants";
+import { EVENT_SLUG_LOOKUP_LIMIT } from "../../db/queries/events-constants";
 import { getSettings } from "../../config/env";
+import { toAbsoluteUrl } from "../seo/url";
 import {
   buildEventDetail,
   buildMockEventDetail,
@@ -68,7 +61,6 @@ import {
   buildEventQueryFilterSpec,
   listEventRows,
   listPastEventRows,
-  searchRows,
   type EventRowRaw,
 } from "./search";
 import { buildEventSummary } from "./summary";
@@ -76,119 +68,75 @@ import type { TimeIntent } from "./time-window";
 import { isUuid } from "../../shared/uuid";
 
 // ---------------------------------------------------------------------------
-// Public interface
+// Structured event listing (no free-text search)
 // ---------------------------------------------------------------------------
 
-export interface SearchEventsArgs {
+export interface ListEventsArgs {
   sql: Sql;
-  query?: string;
   limit: number;
+  offset?: number;
   time_intent?: TimeIntent | null;
   city?: string | null;
   event_type?: string | null;
   venue?: string | null;
   genre?: string | readonly string[] | null;
   timezone?: string | null;
-  offset?: number;
   now?: Date;
   window_start?: Date | null;
+  window_end?: Date | null;
+  free?: boolean | null;
 }
 
-/** Search + list rolled into one call. When `query` is empty, behaves like
- *  the landing feed (time/city/venue filters apply). */
-export async function searchEvents(
-  args: SearchEventsArgs,
-): Promise<EventSummary[]> {
-  const sql = args.sql;
-  const trimmedQuery = (args.query ?? "").trim();
-  const hasFilters = Boolean(
-    args.time_intent ||
-      args.city ||
-      args.event_type ||
-      args.venue ||
-      args.genre ||
-      args.window_start,
-  );
-
-  let rows: EventRowRaw[];
-  if (trimmedQuery || hasFilters) {
-    if (trimmedQuery) {
-      rows = await searchRows({
-        sql,
-        query: trimmedQuery,
-        limit: args.limit,
-        time_intent: args.time_intent ?? null,
-        city: args.city ?? null,
-        timezone: args.timezone ?? null,
-        now: args.now,
-      });
-    } else {
-      const spec = buildEventQueryFilterSpec({
-        city: args.city ?? null,
-        event_type: args.event_type ?? null,
-        venue: args.venue ?? null,
-        genre: args.genre ?? null,
-        time_intent: args.time_intent ?? null,
-        timezone: args.timezone ?? null,
-        now: args.now,
-        window_start: args.window_start ?? null,
-      });
-      rows = await listEventRows({
-        sql,
-        spec,
-        limit: args.limit,
-        offset: args.offset ?? 0,
-      });
-    }
-  } else {
-    // Pure list — no filters, no search term.
-    const spec = buildEventQueryFilterSpec({
-      city: null,
-      event_type: null,
-      venue: null,
-      genre: null,
-    });
-    rows = await listEventRows({
-      sql,
-      spec,
-      limit: args.limit,
-      offset: args.offset ?? 0,
-    });
-  }
-
-  return rowsToSummaries(sql, rows);
-}
-
-/** Past-only feed for the landing's Past tab. Same filter surface as
- *  `searchEvents` (city / venue / event_type / genre) but the SQL
- *  uses `EVENT_PAST_PREDICATE_SQL` and orders most-recent-past first. */
-export interface SearchPastEventsArgs {
-  sql: Sql;
-  limit: number;
-  city?: string | null;
-  event_type?: string | null;
-  venue?: string | null;
-  genre?: string | readonly string[] | null;
-  offset?: number;
-}
-
-export async function searchPastEvents(
-  args: SearchPastEventsArgs,
-): Promise<EventSummary[]> {
-  const { sql } = args;
+export async function listEvents(args: ListEventsArgs): Promise<EventSummary[]> {
   const spec = buildEventQueryFilterSpec({
     city: args.city ?? null,
     event_type: args.event_type ?? null,
     venue: args.venue ?? null,
     genre: args.genre ?? null,
+    time_intent: args.time_intent ?? null,
+    timezone: args.timezone ?? null,
+    now: args.now,
+    window_start: args.window_start ?? null,
+    window_end: args.window_end ?? null,
+    free: args.free ?? null,
   });
-  const rows = await listPastEventRows({
-    sql,
+  const rows = await listEventRows({
+    sql: args.sql,
     spec,
     limit: args.limit,
     offset: args.offset ?? 0,
   });
-  return rowsToSummaries(sql, rows);
+  return rowsToSummaries(args.sql, rows);
+}
+
+export interface ListPastEventsArgs {
+  sql: Sql;
+  limit: number;
+  offset?: number;
+  city?: string | null;
+  event_type?: string | null;
+  venue?: string | null;
+  genre?: string | readonly string[] | null;
+  free?: boolean | null;
+}
+
+export async function listPastEvents(
+  args: ListPastEventsArgs,
+): Promise<EventSummary[]> {
+  const spec = buildEventQueryFilterSpec({
+    city: args.city ?? null,
+    event_type: args.event_type ?? null,
+    venue: args.venue ?? null,
+    genre: args.genre ?? null,
+    free: args.free ?? null,
+  });
+  const rows = await listPastEventRows({
+    sql: args.sql,
+    spec,
+    limit: args.limit,
+    offset: args.offset ?? 0,
+  });
+  return rowsToSummaries(args.sql, rows);
 }
 
 async function rowsToSummaries(
@@ -211,34 +159,23 @@ async function rowsToSummaries(
   return summaries;
 }
 
-/** Fetch event detail by poster_id. Optional `ownerEmail` unlocks
- *  owner-visible rows (status = enriched, unpublished drafts, etc.). */
+// ---------------------------------------------------------------------------
+// Event detail & batch (published-only)
+// ---------------------------------------------------------------------------
+
 export async function getEventDetail(args: {
   sql: Sql;
   poster_id: string;
-  owner_email?: string | null;
-  include_private?: boolean;
   visual_test_mode?: boolean;
 }): Promise<EventDetail | null> {
   if (args.visual_test_mode) return buildMockEventDetail(args.poster_id);
-  // Non-UUID input is a 404, not a 500. Without this guard the DB cast
-  // fails and postgres.js surfaces an unhandled 500 —
-  // short-circuit cleanly.
   if (!isUuid(args.poster_id)) return null;
 
   const { sql } = args;
   const rows = await runUnsafe<EventDetailRow>(sql, FETCH_POSTER_ROW_QUERY, [
     args.poster_id,
   ]);
-  let row: EventDetailRow | undefined = rows[0];
-  if (!row && args.owner_email) {
-    const ownerRows = await runUnsafe<EventDetailRow>(
-      sql,
-      FETCH_OWNER_POSTER_ROW_QUERY,
-      [args.poster_id, args.owner_email],
-    );
-    row = ownerRows[0];
-  }
+  const row = rows[0];
   if (!row) return null;
 
   const maxMedia = getSettings().media.maxPosterMediaFiles;
@@ -248,7 +185,8 @@ export async function getEventDetail(args: {
       args.poster_id,
     ]),
   ]);
-  const posterMedia = groupMediaByPoster(mediaRows).get(String(args.poster_id)) ?? [];
+  const posterMedia =
+    groupMediaByPoster(mediaRows).get(String(args.poster_id)) ?? [];
 
   const posterUrl = buildPosterUrl(row.file_path);
   return buildEventDetail({
@@ -256,23 +194,16 @@ export async function getEventDetail(args: {
     posterUrl,
     posterMedia,
     entityRows,
-    includePrivate: args.include_private ?? false,
+    includePrivate: false,
   });
 }
 
-/** Batch detail fetch — at most `BATCH_MAX_POSTER_IDS` (100) per call,
- *  published-only rows (no owner path). Route-layer validation already
- *  enforces the cap; the `.slice` here is a defence-in-depth guard so
- *  non-route callers (MCP, tests) can't accidentally push an unbounded
- *  list through the indexed `= ANY($1::uuid[])` lookup. */
 export async function getEventsBatch(args: {
   sql: Sql;
   poster_ids: readonly string[];
   visual_test_mode?: boolean;
 }): Promise<Record<string, EventDetail>> {
   if (args.poster_ids.length === 0) return {};
-  // Drop non-UUID strings so Postgres' `= ANY($1::uuid[])` cast doesn't
-  // crash on garbage input — missing ids fall out silently.
   const ids = args.poster_ids.filter(isUuid).slice(0, BATCH_MAX_POSTER_IDS);
   if (ids.length === 0) return {};
 
@@ -312,12 +243,10 @@ export async function getEventsBatch(args: {
   return result;
 }
 
-/** Slug-based detail lookup. */
 export async function getEventBySlug(args: {
   sql: Sql;
   city_slug: string | null;
   event_slug: string;
-  owner_email?: string | null;
 }): Promise<EventDetail | null> {
   const { sql } = args;
   const parsed = parseEventSlug(args.event_slug);
@@ -333,7 +262,6 @@ export async function getEventBySlug(args: {
       return getEventDetail({
         sql,
         poster_id: String(row.poster_id),
-        owner_email: args.owner_email ?? null,
       });
     }
   }
@@ -358,12 +286,15 @@ export async function getEventBySlug(args: {
       return getEventDetail({
         sql,
         poster_id: String(row.poster_id),
-        owner_email: args.owner_email ?? null,
       });
     }
   }
   return null;
 }
+
+// ---------------------------------------------------------------------------
+// City counts & Catalog rollups
+// ---------------------------------------------------------------------------
 
 export interface CityCountRow {
   slug_key: string | null;
@@ -371,25 +302,7 @@ export interface CityCountRow {
   count: bigint | number | string;
 }
 
-/** Pure row → CityCount projection. Split out so tests can pin
- *  label/slug/count normalisation without a live DB.
- *
- *  Slugs go through `createSlug` (not `createCitySlug`) so the chip's
- *  slug key matches what `filterEventsByCitySlug` applies to each
- *  event's `venue_city` on the client. Using `createCitySlug` here
- *  would strip postal prefixes / short country tokens server-side
- *  while the client filter keeps them, so a chip labelled "Utrecht"
- *  (slug `utrecht`) would filter to zero if its underlying events
- *  had `venue_city = "3511 BD Utrecht"` (client slug
- *  `3511-bd-utrecht`). Two SQL rows that happen to collapse to the
- *  same frontend slug get merged (count summed, highest-count label
- *  wins) so the response has unique slugs and the chip row stays
- *  sorted by count. */
 export function mapCityCountRows(rows: readonly CityCountRow[]): CityCount[] {
-  // `topCount` is the highest *individual* row count seen for this
-  // slug — comparing new rows against `count` (the running total)
-  // would silently depend on SQL ordering, since an inflated total
-  // always beats any single later row.
   const bySlug = new Map<
     string,
     { city: string; count: number; topCount: number }
@@ -428,41 +341,173 @@ export async function getCityCounts(args: {
   return mapCityCountRows(rows);
 }
 
-/** Compact summary accessor used by CLI + MCP card lists. */
-export async function getEventSummary(args: {
+export interface CatalogCityRow {
+  slug_key: string | null;
+  display_city: string | null;
+  venue_count: bigint | number | string;
+  today_count: bigint | number | string;
+  tomorrow_count: bigint | number | string;
+  next_week_count: bigint | number | string;
+  upcoming_count: bigint | number | string;
+}
+
+const KNOWN_NON_NL_CITY_COUNTRIES: Readonly<Record<string, string>> = {
+  antwerp: "Belgium",
+  antwerpen: "Belgium",
+  brussels: "Belgium",
+  brussel: "Belgium",
+  ghent: "Belgium",
+  gent: "Belgium",
+  berlin: "Germany",
+  cologne: "Germany",
+  koln: "Germany",
+  hamburg: "Germany",
+  munich: "Germany",
+  london: "United Kingdom",
+  paris: "France",
+};
+
+export function inferCityCountry(citySlug: string): string {
+  return KNOWN_NON_NL_CITY_COUNTRIES[citySlug] ?? "Netherlands";
+}
+
+interface MergedCatalogCity extends CatalogCity {
+  readonly rawKeys: string[];
+}
+
+export function mapCatalogCityRows(
+  rows: readonly CatalogCityRow[],
+): MergedCatalogCity[] {
+  const bySlug = new Map<
+    string,
+    {
+      city: string;
+      topCount: number;
+      venue_count: number;
+      today_count: number;
+      tomorrow_count: number;
+      next_week_count: number;
+      upcoming_count: number;
+      rawKeys: string[];
+    }
+  >();
+
+  for (const row of rows) {
+    const display = (row.display_city ?? "").trim();
+    const rawKey = (row.slug_key ?? display).trim().toLowerCase();
+    if (!display || !rawKey) continue;
+    const slug = createSlug(display);
+    if (!slug) continue;
+    const upcoming = Number(row.upcoming_count);
+    if (!Number.isFinite(upcoming) || upcoming <= 0) continue;
+
+    const venues = Math.max(0, Number(row.venue_count) || 0);
+    const today = Math.max(0, Number(row.today_count) || 0);
+    const tomorrow = Math.max(0, Number(row.tomorrow_count) || 0);
+    const nextWeek = Math.max(0, Number(row.next_week_count) || 0);
+
+    const existing = bySlug.get(slug);
+    if (!existing) {
+      bySlug.set(slug, {
+        city: display,
+        topCount: upcoming,
+        venue_count: venues,
+        today_count: today,
+        tomorrow_count: tomorrow,
+        next_week_count: nextWeek,
+        upcoming_count: upcoming,
+        rawKeys: [rawKey],
+      });
+      continue;
+    }
+    if (upcoming > existing.topCount) {
+      existing.city = display;
+      existing.topCount = upcoming;
+    }
+    existing.venue_count += venues;
+    existing.today_count += today;
+    existing.tomorrow_count += tomorrow;
+    existing.next_week_count += nextWeek;
+    existing.upcoming_count += upcoming;
+    if (!existing.rawKeys.includes(rawKey)) existing.rawKeys.push(rawKey);
+  }
+
+  return [...bySlug.entries()]
+    .map(([slug, v]) => ({
+      city: v.city,
+      slug,
+      country: inferCityCountry(slug),
+      venue_count: v.venue_count,
+      today_count: v.today_count,
+      tomorrow_count: v.tomorrow_count,
+      next_week_count: v.next_week_count,
+      upcoming_count: v.upcoming_count,
+      json_url: `/${slug}.json`,
+      ics_url: `/${slug}.ics`,
+      rawKeys: v.rawKeys,
+    }))
+    .sort((a, b) => b.upcoming_count - a.upcoming_count || a.city.localeCompare(b.city));
+}
+
+export async function getCatalog(args: {
   sql: Sql;
-  poster_id: string;
-}): Promise<EventSummary | null> {
-  const { sql } = args;
-  const rows = await runUnsafe<EventDetailRow>(sql, FETCH_POSTER_ROW_QUERY, [
-    args.poster_id,
-  ]);
-  const row = rows[0];
-  if (!row) return null;
-  // Project detail-row into an `EventRowRaw`-shaped object so we can
-  // reuse buildSummaryFromRow directly.
-  const pseudoRow: EventRowRaw = {
-    poster_id: String(row.poster_id),
-    file_path: row.file_path,
-    enriched_at: row.enriched_at,
-    search_blob: row.search_blob,
-    is_safe: true,
-    rejection_reason: null,
-    rejection_details: null,
-    next_event_datetime: null,
-    last_event_datetime: null,
-  };
-  const media = await fetchMediaForPoster(
-    sql,
-    args.poster_id,
-    getSettings().media.maxPosterMediaFiles,
+  siteUrl?: string;
+}): Promise<CatalogResponse> {
+  const rows = await runUnsafe<CatalogCityRow>(
+    args.sql,
+    FETCH_CATALOG_CITIES_QUERY,
+    [],
   );
-  const mediaByPoster = groupMediaByPoster(media);
-  return buildSummaryFromRow(pseudoRow, { mediaByPoster });
+  const merged = mapCatalogCityRows(rows);
+  const cities: CatalogCity[] = merged.map(({ rawKeys: _raw, ...c }) => c);
+  const totalEvents = cities.reduce((sum, c) => sum + c.upcoming_count, 0);
+  const siteUrl = args.siteUrl ?? getSettings().services.siteUrl;
+  return {
+    total_events: totalEvents,
+    total_cities: cities.length,
+    mcp_url: toAbsoluteUrl("/mcp", siteUrl),
+    cities,
+  };
+}
+
+export async function getCityCatalogFeed(args: {
+  sql: Sql;
+  citySlug: string;
+}): Promise<CityCatalogFeed | null> {
+  const normalizedSlug = createSlug(args.citySlug);
+  if (!normalizedSlug) return null;
+
+  const catalogRows = await runUnsafe<CatalogCityRow>(
+    args.sql,
+    FETCH_CATALOG_CITIES_QUERY,
+    [],
+  );
+  const merged = mapCatalogCityRows(catalogRows);
+  const match = merged.find((c) => c.slug === normalizedSlug);
+  if (!match) return null;
+
+  const eventRows = await runUnsafe<EventRowRaw>(
+    args.sql,
+    FETCH_CITY_FEED_EVENTS_QUERY,
+    [match.rawKeys as unknown as string[]],
+  );
+  const events = await rowsToSummaries(args.sql, eventRows);
+  if (events.length === 0) return null;
+
+  return {
+    city: match.city,
+    slug: match.slug,
+    country: match.country,
+    venue_count: match.venue_count,
+    total_upcoming: events.length,
+    json_url: match.json_url,
+    ics_url: match.ics_url,
+    events,
+  };
 }
 
 // ---------------------------------------------------------------------------
-// Row → summary helper (shared between list + search paths)
+// Row → summary helper
 // ---------------------------------------------------------------------------
 
 function buildSummaryFromRow(
@@ -480,8 +525,7 @@ function buildSummaryFromRow(
   const posterUrl = buildPosterUrl(row.file_path);
   const eventDatetime = parseEventDatetime(blob);
   const eventDatetimes = parseEventDatetimes(blob);
-  const rawPricing = blob.pricing;
-  const pricingSummary = buildPricingSummary(rawPricing);
+  const pricingSummary = buildPricingSummary(blob.pricing);
 
   const isSafe = row.is_safe ?? true;
   const isRejected = isSafe === null ? false : !isSafe;
@@ -528,5 +572,4 @@ async function fetchEntitiesForPosters(
   return out;
 }
 
-// Re-export the most-used types so downstream callers import from one spot.
 export type { EventRowRaw, EventSummary, EventDetail };

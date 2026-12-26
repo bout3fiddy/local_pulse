@@ -1,49 +1,68 @@
 /**
- * Per-tool argument + output schemas and enum/limit constants.
- *
- * Wire-contract tool names, descriptions, sample payloads, and devdocs
- * metadata live in `./registry.ts` (the `MCP_TOOLS` map). This module
- * exports only the Zod schemas + the enum/limit constants they close over,
- * so the registry and any consumer that needs raw validation share one
- * source.
+ * Per-tool argument + output schemas and enum/limit constants for the
+ * read-only Local Pulse MCP catalog server.
  */
 import { z } from "zod";
 
 import { MCP_TIME_INTENTS } from "../search/intents";
+import { LIST_LIMIT_DEFAULT, LIST_LIMIT_MAX } from "../search/limits";
 import { PricingSummarySchema } from "../shared/pricing";
 
-// `strict()` enforces no extra keys; the backend trims whitespace on
-// receipt.
-
-// MCP uses the narrower pair (today|weekend) — see errors.ts note. The
-// `SEARCH_TIME_INTENT_VALUES` export is kept as a stable name for wire-
-// contract docs (skill bodies, server card); it now derives from the
-// `TIME_INTENTS` registry in `search/intents.ts` so adding/removing an
-// intent in the registry drives this export too.
-export const SEARCH_TIME_INTENT_VALUES = MCP_TIME_INTENTS;
-export const SEARCH_LIMIT = { MIN: 1, MAX: 25, DEFAULT: 10 } as const;
-export const SEARCH_CURSOR = { MIN: 0, MAX: 200, DEFAULT: 0 } as const;
+export const EVENTS_LIST_TIME_INTENT_VALUES = MCP_TIME_INTENTS;
+export const EVENTS_LIST_LIMIT = {
+  MIN: 1,
+  MAX: LIST_LIMIT_MAX,
+  DEFAULT: LIST_LIMIT_DEFAULT,
+} as const;
 export const CARD_PREVIEWS_CAP = 3;
 export const MEDIA_PREVIEWS_CAP = 20;
 
-export const SearchEventsArgsSchema = z
+// ---------------------------------------------------------------------------
+// 1. localpulse.cities.list
+// ---------------------------------------------------------------------------
+
+export const CitiesListArgsSchema = z.object({}).strict();
+export type CitiesListArgs = z.infer<typeof CitiesListArgsSchema>;
+
+export const McpCityItemSchema = z.object({
+  city: z.string(),
+  slug: z.string(),
+  country: z.string(),
+  venue_count: z.number().int().nonnegative(),
+  upcoming_count: z.number().int().nonnegative(),
+  json_url: z.string(),
+  ics_url: z.string(),
+});
+
+export type McpCityItem = z.infer<typeof McpCityItemSchema>;
+
+export const CitiesListResultSchema = z.object({
+  cities: z.array(McpCityItemSchema),
+  total_events: z.number().int().nonnegative(),
+});
+
+export type CitiesListResult = z.infer<typeof CitiesListResultSchema>;
+
+// ---------------------------------------------------------------------------
+// 2. localpulse.events.list
+// ---------------------------------------------------------------------------
+
+export const EventsListArgsSchema = z
   .object({
-    query: z.string().max(200).default(""),
     city: z.string().min(1).max(120).nullable().optional(),
-    time_intent: z.enum(SEARCH_TIME_INTENT_VALUES).nullable().optional(),
+    date_from: z.string().max(64).nullable().optional(),
+    date_to: z.string().max(64).nullable().optional(),
+    time_intent: z.enum(EVENTS_LIST_TIME_INTENT_VALUES).nullable().optional(),
     timezone: z.string().max(64).nullable().optional(),
+    kind: z.string().min(1).max(64).nullable().optional(),
+    free: z.boolean().nullable().optional(),
     limit: z
       .number()
       .int()
-      .min(SEARCH_LIMIT.MIN)
-      .max(SEARCH_LIMIT.MAX)
-      .default(SEARCH_LIMIT.DEFAULT),
-    cursor: z
-      .number()
-      .int()
-      .min(SEARCH_CURSOR.MIN)
-      .max(SEARCH_CURSOR.MAX)
-      .default(SEARCH_CURSOR.DEFAULT),
+      .min(EVENTS_LIST_LIMIT.MIN)
+      .max(EVENTS_LIST_LIMIT.MAX)
+      .default(EVENTS_LIST_LIMIT.DEFAULT),
+    offset: z.number().int().min(0).default(0),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -56,7 +75,11 @@ export const SearchEventsArgsSchema = z
     }
   });
 
-export type SearchEventsArgs = z.infer<typeof SearchEventsArgsSchema>;
+export type EventsListArgs = z.infer<typeof EventsListArgsSchema>;
+
+// ---------------------------------------------------------------------------
+// 3. localpulse.events.get_detail
+// ---------------------------------------------------------------------------
 
 export const EVENT_DETAIL_SECTIONS = [
   "event",
@@ -79,9 +102,6 @@ export type EventDetailArgs = z.infer<typeof EventDetailArgsSchema>;
 
 // ---------------------------------------------------------------------------
 // Output schemas — advertised via `tools/list.outputSchema`.
-//
-// Every field matters: Schmid's "every piece of text is context" applies to
-// shape too. Handlers project through these; they never return raw DB rows.
 // ---------------------------------------------------------------------------
 
 export const McpPricingSchema = z.object({
@@ -109,13 +129,14 @@ export const McpCardSchema = z.object({
 
 export type McpCard = z.infer<typeof McpCardSchema>;
 
-export const SearchEventsResultSchema = z.object({
+export const EventsListResultSchema = z.object({
   results: z.array(McpCardSchema),
-  cursor: z.number().int(),
-  next_cursor: z.number().int().nullable(),
+  offset: z.number().int().nonnegative(),
+  limit: z.number().int().positive(),
+  next_offset: z.number().int().nonnegative().nullable(),
 });
 
-export type SearchEventsResult = z.infer<typeof SearchEventsResultSchema>;
+export type EventsListResult = z.infer<typeof EventsListResultSchema>;
 
 export const McpEventVenueSchema = z.object({
   name: z.string().nullable(),
@@ -174,6 +195,4 @@ export const EventDetailResultSchema = z.object({
 
 export type EventDetailResult = z.infer<typeof EventDetailResultSchema>;
 
-// `PricingSummarySchema` re-exported for the registry's sample-shape
-// helpers to match the upstream Pricing type exactly.
 export { PricingSummarySchema };
