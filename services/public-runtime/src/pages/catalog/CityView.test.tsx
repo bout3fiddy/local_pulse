@@ -18,13 +18,14 @@ vi.mock('@/lib/api/catalog', () => ({
 function buildCityPayload(): CityCatalogResponse {
   const today = getZonedDayKey(new Date()) ?? '2026-12-26';
   const tomorrow = addDaysToKey(today, 1);
+  const inThreeDays = addDaysToKey(today, 3);
 
   return {
     city: 'Amsterdam',
     slug: 'amsterdam',
     country: 'Netherlands',
     venue_count: 120,
-    total_upcoming: 4,
+    total_upcoming: 5,
     json_url: '/amsterdam.json',
     ics_url: '/amsterdam.ics',
     events: [
@@ -63,6 +64,16 @@ function buildCityPayload(): CityCatalogResponse {
         event_type: 'market',
         event_datetime: `${tomorrow}T11:00:00+01:00`,
         pricing: { free: true, price_unknown: false },
+        tags: ['family-friendly'],
+      }),
+      buildEventSummary({
+        poster_id: 'e-later',
+        title: 'Puppet Theatre Afternoon',
+        venue_name: 'De Krakeling',
+        venue_city: 'Amsterdam',
+        event_type: 'theatre',
+        event_datetime: `${inThreeDays}T14:00:00+01:00`,
+        pricing: { amount: 12, currency: 'EUR', free: false, price_unknown: false },
         tags: ['family-friendly'],
       }),
     ],
@@ -138,12 +149,19 @@ describe('CityView', () => {
     expect(screen.queryByText('Cocktails & Comedy')).not.toBeInTheDocument();
     expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
 
-    // Toggle Family friendly button (0 today, 1 tomorrow -> auto-refocuses to tomorrow)
+    // Toggle Family friendly button (0 today, 1 tomorrow, 1 in 3 days -> auto-refocuses to tomorrow and continues into following days)
     fireEvent.click(freeBtn);
     const familyBtn = screen.getByRole('button', { name: /^family friendly/i });
     fireEvent.click(familyBtn);
     expect(familyBtn).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
+    expect(screen.getByText('Puppet Theatre Afternoon')).toBeInTheDocument();
+
+    // Undoing Family friendly restores the original Today view
+    fireEvent.click(familyBtn);
+    expect(familyBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Cocktails & Comedy')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /back to today/i })).not.toBeInTheDocument();
   });
 
   it('draws the empty stage only when filters leave zero matching events', async () => {

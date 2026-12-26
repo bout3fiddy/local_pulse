@@ -17,7 +17,11 @@ export type CalendarSelection =
 
 interface CalendarRailProps {
   todayKey: string;
+  tomorrowKey: string;
+  weekendKeys: string[];
+  nextWeekKeys: string[];
   selection: CalendarSelection;
+  activeDayKey?: string | null;
   countsByDay: Map<string, number>;
   todayCount: number;
   tomorrowCount: number;
@@ -54,11 +58,38 @@ export default function CalendarRail(props: CalendarRailProps) {
     buildLaterMonthCounts(props.todayKey, props.countsByDay),
   );
 
+  const activeShortcut = createMemo<CalendarSelection['kind'] | null>(() => {
+    const scrolled = props.activeDayKey;
+    if (scrolled) {
+      if (scrolled === props.todayKey) return 'today';
+      if (scrolled === props.tomorrowKey) return 'tomorrow';
+      if (props.weekendKeys.includes(scrolled)) return 'weekend';
+      if (props.nextWeekKeys.includes(scrolled)) return 'next-week';
+      return null;
+    }
+    return props.selection.kind;
+  });
+
   const isSelectedDay = (dayKey: string | null) => {
     if (!dayKey) return false;
+    if (props.activeDayKey) return dayKey === props.activeDayKey;
     if (props.selection.kind === 'day') return props.selection.dayKey === dayKey;
     if (props.selection.kind === 'today') return dayKey === props.todayKey;
+    if (props.selection.kind === 'tomorrow') return dayKey === props.tomorrowKey;
+    if (props.selection.kind === 'weekend') return props.weekendKeys.includes(dayKey);
     return false;
+  };
+
+  const isActiveLaterMonth = (monthKey: string, isOverflow?: boolean) => {
+    const scrolled = props.activeDayKey;
+    if (scrolled) {
+      const scrolledMonth = scrolled.slice(0, 7);
+      if (isOverflow) {
+        return scrolledMonth >= monthKey.replace(/\+$/, '');
+      }
+      return scrolledMonth === monthKey;
+    }
+    return props.selection.kind === 'month' && props.selection.monthKey === monthKey;
   };
 
   return (
@@ -67,7 +98,7 @@ export default function CalendarRail(props: CalendarRailProps) {
         <button
           type="button"
           class="catalog-calendar-shortcut"
-          classList={{ 'catalog-calendar-shortcut--active': props.selection.kind === 'today' }}
+          classList={{ 'catalog-calendar-shortcut--active': activeShortcut() === 'today' }}
           onClick={() => props.onSelect({ kind: 'today' })}
         >
           <span>Today</span>
@@ -76,7 +107,7 @@ export default function CalendarRail(props: CalendarRailProps) {
         <button
           type="button"
           class="catalog-calendar-shortcut"
-          classList={{ 'catalog-calendar-shortcut--active': props.selection.kind === 'tomorrow' }}
+          classList={{ 'catalog-calendar-shortcut--active': activeShortcut() === 'tomorrow' }}
           onClick={() => props.onSelect({ kind: 'tomorrow' })}
         >
           <span>Tomorrow</span>
@@ -85,7 +116,7 @@ export default function CalendarRail(props: CalendarRailProps) {
         <button
           type="button"
           class="catalog-calendar-shortcut"
-          classList={{ 'catalog-calendar-shortcut--active': props.selection.kind === 'weekend' }}
+          classList={{ 'catalog-calendar-shortcut--active': activeShortcut() === 'weekend' }}
           onClick={() => props.onSelect({ kind: 'weekend' })}
         >
           <span>This weekend</span>
@@ -94,7 +125,7 @@ export default function CalendarRail(props: CalendarRailProps) {
         <button
           type="button"
           class="catalog-calendar-shortcut"
-          classList={{ 'catalog-calendar-shortcut--active': props.selection.kind === 'next-week' }}
+          classList={{ 'catalog-calendar-shortcut--active': activeShortcut() === 'next-week' }}
           onClick={() => props.onSelect({ kind: 'next-week' })}
         >
           <span>Next week</span>
@@ -166,9 +197,10 @@ export default function CalendarRail(props: CalendarRailProps) {
               type="button"
               class="catalog-later-month-row"
               classList={{
-                'catalog-later-month-row--active':
-                  props.selection.kind === 'month' &&
-                  props.selection.monthKey === month.monthKey,
+                'catalog-later-month-row--active': isActiveLaterMonth(
+                  month.monthKey,
+                  month.isOverflow,
+                ),
               }}
               onClick={() =>
                 props.onSelect({

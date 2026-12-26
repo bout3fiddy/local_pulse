@@ -38,10 +38,10 @@ import {
   indexEventsByDay,
   isEventFamilyFriendly,
   isEventFree,
-  parseDayKey,
 } from './catalogTimeUtils';
 
 const TOP_KINDS_LIMIT = 6;
+const CONTINUATION_PAGE_DAYS = 7;
 
 function parseDateParam(
   raw: string | undefined,
@@ -105,6 +105,10 @@ export default function CityView() {
   const [tomorrowExpanded, setTomorrowExpanded] = createSignal(false);
   const [expandedWeekDays, setExpandedWeekDays] = createSignal<Record<string, boolean>>({});
   const [visibleWeekCount, setVisibleWeekCount] = createSignal(1);
+  const [continuationDayLimit, setContinuationDayLimit] = createSignal(CONTINUATION_PAGE_DAYS);
+  const [preAutoRefocusSelection, setPreAutoRefocusSelection] =
+    createSignal<CalendarSelection | null>(null);
+  const [scrollDayKey, setScrollDayKey] = createSignal<string | null>(null);
 
   // Popovers & mobile calendar sheet
   const [citySwitcherOpen, setCitySwitcherOpen] = createSignal(false);
@@ -114,6 +118,7 @@ export default function CityView() {
 
   let switcherRef: HTMLDivElement | undefined;
   let moreKindsRef: HTMLDivElement | undefined;
+  let streamRef: HTMLDivElement | undefined;
 
   // Reset per-city state when navigating to a different city
   createEffect(() => {
@@ -125,7 +130,54 @@ export default function CityView() {
     setTomorrowExpanded(false);
     setExpandedWeekDays({});
     setVisibleWeekCount(1);
+    setContinuationDayLimit(CONTINUATION_PAGE_DAYS);
+    setPreAutoRefocusSelection(null);
+    setScrollDayKey(null);
     setSelection(parseDateParam(searchParams.date, todayKey()));
+  });
+
+  // Track which day section is currently near the top of the viewport while scrolling
+  createEffect(() => {
+    // Re-sync when selection or filtered events change
+    selection();
+    filteredEvents();
+    let rafId: number | null = null;
+
+    const updateVisibleDay = () => {
+      rafId = null;
+      if (!streamRef || window.scrollY < 40) {
+        setScrollDayKey(null);
+        return;
+      }
+      const sections = streamRef.querySelectorAll<HTMLElement>('[data-day-key]');
+      if (sections.length === 0) {
+        setScrollDayKey(null);
+        return;
+      }
+      const threshold = 180;
+      let active: string | null = null;
+      for (const el of sections) {
+        const key = el.dataset.dayKey;
+        if (!key) continue;
+        if (el.getBoundingClientRect().top <= threshold) {
+          active = key;
+        } else {
+          break;
+        }
+      }
+      setScrollDayKey(active ?? sections[0]?.dataset.dayKey ?? null);
+    };
+
+    const onScroll = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(updateVisibleDay);
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onCleanup(() => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    });
   });
 
   // Close popovers on outside click / Escape
@@ -254,6 +306,7 @@ export default function CityView() {
     }),
   );
 
+  const nextWeekKeys = createMemo(() => visibleWeeks()[0]?.dayKeys ?? []);
   const nextWeekCount = createMemo(() => visibleWeeks()[0]?.total ?? 0);
 
   const followingWeekPreview = createMemo(() => {
@@ -265,98 +318,75 @@ export default function CityView() {
     return { ...range, count };
   });
 
-  // Focused view days when a single day, weekend, or later month is chosen
-  const focusedDayGroups = createMemo(() => {
+  // Continuous stream starting from a chosen calendar day, weekend, or later month
+  const continuationStream = createMemo(() => {
     const sel = selection();
-    if (sel.kind === 'day') {
-      return [{ dayKey: sel.dayKey, events: eventsByDay().get(sel.dayKey) ?? [] }];
+    if (sel.kind !== 'day' && sel.kind !== 'weekend' && sel.kind !== 'month') {
+      return null;
     }
-    if (sel.kind === 'weekend') {
-      return weekendEventsByDay();
+
+    const startKey =
+      sel.kind === 'day'
+        ? sel.dayKey
+        : sel.kind === 'weekend'
+          ? (weekendKeys()[0] ?? todayKey())
+          : `${sel.monthKey.replace(/\+$/, '')}-01`;
+
+    const map = eventsByDay();
+    const upcomingWithEvents = [...map.keys()]
+      .filter((k) => k >= startKey && (map.get(k)?.length ?? 0) > 0)
+      .sort();
+
+    const orderedKeys: string[] = [];
+    if (sel.kind === 'day' && upcomingWithEvents.length > 0 && !map.has(sel.dayKey)) {
+      orderedKeys.push(sel.dayKey);
     }
-    if (sel.kind === 'month') {
-      const map = eventsByDay();
-      const matchingKeys = [...map.keys()]
-        .filter((k) => {
-          if (sel.isOverflow) {
-            const threshold = sel.monthKey.replace(/\+$/, '');
-            return k.slice(0, 7) >= threshold;
-          }
-          return k.startsWith(sel.monthKey);
-        })
-        .sort();
-      return matchingKeys.map((dayKey) => ({
+    for (const k of upcomingWithEvents) {
+      if (!orderedKeys.includes(k)) orderedKeys.push(k);
+    }
+
+    const limit = continuationDayLimit();
+    const visibleKeys = orderedKeys.slice(0, limit);
+    const remainingKeys = orderedKeys.slice(limit);
+    const remainingEvents = remainingKeys.reduce(
+      (sum, k) => sum + (map.get(k)?.length ?? 0),
+      0,
+    );
+
+    return {
+      startKey,
+      days: visibleKeys.map((dayKey) => ({
         dayKey,
         events: map.get(dayKey) ?? [],
-      }));
-    }
-    return null;
-  });
-
-  const refocusToFirstUpcomingIfEmpty = () => {
-    const sel = selection();
-    const byDay = eventsByDay();
-    const hasMatchesInSelection = () => {
-      if (sel.kind === 'today') return todayEvents().length > 0;
-      if (sel.kind === 'tomorrow') return tomorrowEvents().length > 0;
-      if (sel.kind === 'weekend') return weekendCount() > 0;
-      if (sel.kind === 'next-week') return nextWeekCount() > 0;
-      if (sel.kind === 'day') return (byDay.get(sel.dayKey)?.length ?? 0) > 0;
-      if (sel.kind === 'month') {
-        const prefix = sel.monthKey.replace(/\+$/, '');
-        return [...byDay.keys()].some((k) =>
-          sel.monthKey.endsWith('+') ? k >= prefix : k.startsWith(prefix),
-        );
-      }
-      return false;
+      })),
+      remainingDays: remainingKeys.length,
+      remainingEvents,
     };
-    if (hasMatchesInSelection()) return;
-
-    const firstUpcomingDay = [...byDay.keys()]
-      .filter((dayKey) => dayKey >= todayKey() && (byDay.get(dayKey)?.length ?? 0) > 0)
-      .sort()[0];
-    if (!firstUpcomingDay) return;
-
-    setSelection({ kind: 'day', dayKey: firstUpcomingDay });
-    setSearchParams({ date: firstUpcomingDay }, { replace: true });
-  };
-
-  // Auto-refocus on initial load when URL has ?family=1 / ?free=1 and no explicit ?date=
-  createEffect(() => {
-    if (!cityFeed()) return;
-    if (searchParams.date) return;
-    if (!familyOnly() && !freeOnly()) return;
-    refocusToFirstUpcomingIfEmpty();
   });
 
-  const toggleFamilyOnly = () => {
-    setFamilyOnly((prev) => !prev);
-    refocusToFirstUpcomingIfEmpty();
+  const selectionHasMatches = (sel: CalendarSelection) => {
+    const byDay = eventsByDay();
+    if (sel.kind === 'today') return todayEvents().length > 0;
+    if (sel.kind === 'tomorrow') return tomorrowEvents().length > 0;
+    if (sel.kind === 'weekend') return weekendCount() > 0;
+    if (sel.kind === 'next-week') return nextWeekCount() > 0;
+    if (sel.kind === 'day') return (byDay.get(sel.dayKey)?.length ?? 0) > 0;
+    if (sel.kind === 'month') {
+      const prefix = sel.monthKey.replace(/\+$/, '');
+      return [...byDay.keys()].some((k) =>
+        sel.monthKey.endsWith('+') ? k >= prefix : k.startsWith(prefix),
+      );
+    }
+    return false;
   };
 
-  const toggleFreeOnly = () => {
-    setFreeOnly((prev) => !prev);
-    refocusToFirstUpcomingIfEmpty();
-  };
-
-  const selectKind = (next: string | null) => {
-    setActiveKind(next);
-    refocusToFirstUpcomingIfEmpty();
-  };
-
-  const handleSelectDate = (next: CalendarSelection) => {
-    setSelection(next);
-    setMobileCalendarOpen(false);
-
+  const syncDateParam = (next: CalendarSelection) => {
     if (next.kind === 'today') {
       setSearchParams({ date: undefined }, { replace: true });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (next.kind === 'tomorrow') {
       setSearchParams({ date: 'tomorrow' }, { replace: true });
-      document.getElementById('section-tomorrow')?.scrollIntoView({ behavior: 'smooth' });
     } else if (next.kind === 'next-week') {
       setSearchParams({ date: 'next-week' }, { replace: true });
-      document.getElementById('section-next-week')?.scrollIntoView({ behavior: 'smooth' });
     } else if (next.kind === 'weekend') {
       setSearchParams({ date: 'weekend' }, { replace: true });
     } else if (next.kind === 'day') {
@@ -365,6 +395,96 @@ export default function CityView() {
       setSearchParams({ date: next.monthKey.replace(/\+$/, '') }, { replace: true });
     }
   };
+
+  const reconcileSelectionAfterFilter = () => {
+    setScrollDayKey(null);
+    setContinuationDayLimit(CONTINUATION_PAGE_DAYS);
+
+    // If an earlier filter auto-refocused away from the user's chosen date, restore it once it has matches again.
+    const saved = preAutoRefocusSelection();
+    if (saved && selectionHasMatches(saved)) {
+      setSelection(saved);
+      syncDateParam(saved);
+      setPreAutoRefocusSelection(null);
+      return;
+    }
+
+    const current = selection();
+    if (selectionHasMatches(current)) return;
+
+    const byDay = eventsByDay();
+    const firstUpcomingDay = [...byDay.keys()]
+      .filter((dayKey) => dayKey >= todayKey() && (byDay.get(dayKey)?.length ?? 0) > 0)
+      .sort()[0];
+    if (!firstUpcomingDay) return;
+
+    if (!preAutoRefocusSelection()) {
+      setPreAutoRefocusSelection(current);
+    }
+    const next: CalendarSelection =
+      firstUpcomingDay === todayKey()
+        ? { kind: 'today' }
+        : { kind: 'day', dayKey: firstUpcomingDay };
+    setSelection(next);
+    syncDateParam(next);
+  };
+
+  // Auto-refocus on initial load when URL has ?family=1 / ?free=1 and no explicit ?date=
+  createEffect(() => {
+    if (!cityFeed()) return;
+    if (searchParams.date) return;
+    if (!familyOnly() && !freeOnly()) return;
+    reconcileSelectionAfterFilter();
+  });
+
+  const toggleFamilyOnly = () => {
+    setFamilyOnly((prev) => !prev);
+    reconcileSelectionAfterFilter();
+  };
+
+  const toggleFreeOnly = () => {
+    setFreeOnly((prev) => !prev);
+    reconcileSelectionAfterFilter();
+  };
+
+  const selectKind = (next: string | null) => {
+    setActiveKind(next);
+    reconcileSelectionAfterFilter();
+  };
+
+  const handleSelectDate = (next: CalendarSelection) => {
+    setPreAutoRefocusSelection(null);
+    setScrollDayKey(null);
+    setContinuationDayLimit(CONTINUATION_PAGE_DAYS);
+    setSelection(next);
+    setMobileCalendarOpen(false);
+    syncDateParam(next);
+
+    if (next.kind === 'today') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (next.kind === 'tomorrow') {
+      window.requestAnimationFrame(() =>
+        document.getElementById('section-tomorrow')?.scrollIntoView({ behavior: 'smooth' }),
+      );
+    } else if (next.kind === 'next-week') {
+      window.requestAnimationFrame(() =>
+        document.getElementById('section-next-week')?.scrollIntoView({ behavior: 'smooth' }),
+      );
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const activeMobileShortcut = createMemo<CalendarSelection['kind'] | null>(() => {
+    const scrolled = scrollDayKey();
+    if (scrolled) {
+      if (scrolled === todayKey()) return 'today';
+      if (scrolled === tomorrowKey()) return 'tomorrow';
+      if (weekendKeys().includes(scrolled)) return 'weekend';
+      return 'day';
+    }
+    return selection().kind;
+  });
 
   // City switcher matches
   const switcherCities = createMemo(() => {
@@ -394,32 +514,6 @@ export default function CityView() {
   const toggleWeekDay = (dayKey: string) => {
     setExpandedWeekDays((prev) => ({ ...prev, [dayKey]: !prev[dayKey] }));
   };
-
-  const focusedHeading = createMemo(() => {
-    const sel = selection();
-    if (sel.kind === 'day') {
-      return {
-        primary: getWeekdayName(sel.dayKey, false),
-        secondary: formatDayMonth(sel.dayKey, false),
-      };
-    }
-    if (sel.kind === 'weekend') {
-      const keys = weekendKeys();
-      const range =
-        keys.length > 1
-          ? formatWeekRangeLabel(keys[0]!, keys[keys.length - 1]!, false)
-          : formatLongDayHeading(keys[0]!);
-      return { primary: 'This weekend', secondary: range };
-    }
-    if (sel.kind === 'month') {
-      const yearPart = parseDayKey(`${sel.monthKey.replace(/\+$/, '')}-01`)?.year;
-      return {
-        primary: sel.label,
-        secondary: yearPart ? String(yearPart) : '',
-      };
-    }
-    return null;
-  });
 
   return (
     <div class="catalog-page">
@@ -547,7 +641,7 @@ export default function CityView() {
             <button
               type="button"
               class="city-mobile-date-tab"
-              classList={{ 'city-mobile-date-tab--active': selection().kind === 'today' }}
+              classList={{ 'city-mobile-date-tab--active': activeMobileShortcut() === 'today' }}
               onClick={() => handleSelectDate({ kind: 'today' })}
             >
               <span class="city-mobile-date-label">Tonight</span>
@@ -558,7 +652,7 @@ export default function CityView() {
             <button
               type="button"
               class="city-mobile-date-tab"
-              classList={{ 'city-mobile-date-tab--active': selection().kind === 'tomorrow' }}
+              classList={{ 'city-mobile-date-tab--active': activeMobileShortcut() === 'tomorrow' }}
               onClick={() => handleSelectDate({ kind: 'tomorrow' })}
             >
               <span class="city-mobile-date-label">Tomorrow</span>
@@ -569,7 +663,7 @@ export default function CityView() {
             <button
               type="button"
               class="city-mobile-date-tab"
-              classList={{ 'city-mobile-date-tab--active': selection().kind === 'weekend' }}
+              classList={{ 'city-mobile-date-tab--active': activeMobileShortcut() === 'weekend' }}
               onClick={() => handleSelectDate({ kind: 'weekend' })}
             >
               <span class="city-mobile-date-label">Weekend</span>
@@ -582,7 +676,7 @@ export default function CityView() {
               class="city-mobile-date-tab"
               classList={{
                 'city-mobile-date-tab--active':
-                  selection().kind === 'day' || selection().kind === 'month',
+                  activeMobileShortcut() === 'day' || activeMobileShortcut() === 'month',
               }}
               onClick={() => setMobileCalendarOpen(true)}
             >
@@ -717,7 +811,11 @@ export default function CityView() {
               <InkVignette name="perch" class="city-calendar-cat" />
               <CalendarRail
                 todayKey={todayKey()}
+                tomorrowKey={tomorrowKey()}
+                weekendKeys={weekendKeys()}
+                nextWeekKeys={nextWeekKeys()}
                 selection={selection()}
+                activeDayKey={scrollDayKey()}
                 countsByDay={countsByDay()}
                 todayCount={todayEvents().length}
                 tomorrowCount={tomorrowEvents().length}
@@ -727,13 +825,17 @@ export default function CityView() {
               />
             </div>
 
-            <div class="city-stream">
+            <div class="city-stream" ref={streamRef}>
               <Show
-                when={focusedDayGroups()}
+                when={continuationStream()}
                 fallback={
                   <>
                     {/* Today / Tonight */}
-                    <section id="section-today" class="city-stream-section">
+                    <section
+                      id="section-today"
+                      class="city-stream-section"
+                      data-day-key={todayKey()}
+                    >
                       <div class="city-stream-day-head ink-rule ink-rule--pulse">
                         <h2 class="city-stream-heading">
                           <span class="catalog-desktop-only">
@@ -825,7 +927,11 @@ export default function CityView() {
                     </section>
 
                     {/* Tomorrow */}
-                    <section id="section-tomorrow" class="city-stream-section city-stream-section--spaced">
+                    <section
+                      id="section-tomorrow"
+                      class="city-stream-section city-stream-section--spaced"
+                      data-day-key={tomorrowKey()}
+                    >
                       <div class="city-stream-day-head city-stream-day-head--ruled ink-rule">
                         <h2 class="city-stream-heading">
                           Tomorrow{' '}
@@ -914,7 +1020,10 @@ export default function CityView() {
                                 {(day) => {
                                   const isOpen = () => !!expandedWeekDays()[day.dayKey];
                                   return (
-                                    <div class="city-week-day-group">
+                                    <div
+                                      class="city-week-day-group"
+                                      data-day-key={day.dayKey}
+                                    >
                                       <button
                                         type="button"
                                         class="city-week-day-row"
@@ -995,61 +1104,77 @@ export default function CityView() {
                   </>
                 }
               >
-                {(groups) => {
-                  const totalFocused = () =>
-                    groups().reduce((sum, g) => sum + g.events.length, 0);
-                  return (
-                    <section class="city-stream-section">
-                      <div class="city-focused-bar">
-                        <button
-                          type="button"
-                          class="city-back-today-btn"
-                          onClick={() => handleSelectDate({ kind: 'today' })}
-                        >
-                          Back to today
-                        </button>
-                      </div>
-
-                      <Show when={focusedHeading()}>
-                        {(heading) => (
-                          <div class="city-stream-day-head city-stream-day-head--ruled ink-rule">
-                            <h2 class="city-stream-heading">
-                              {heading().primary}{' '}
-                              <span class="city-stream-heading-light">
-                                {heading().secondary}
-                              </span>
-                            </h2>
-                            <p class="city-stream-count">
-                              {formatCount(totalFocused(), 'event')}
-                            </p>
-                          </div>
-                        )}
-                      </Show>
-
-                      <Show
-                        when={totalFocused() > 0}
-                        fallback={
-                          <Show when={!cityData.loading}>
-                            <InkVignette name="stage" class="city-empty-art" />
-                            <p class="city-empty-note">
-                              No events listed for this selection.
-                            </p>
-                          </Show>
-                        }
+                {(stream) => (
+                  <div class="city-continuation-stream">
+                    <div class="city-focused-bar">
+                      <button
+                        type="button"
+                        class="city-back-today-btn"
+                        onClick={() => handleSelectDate({ kind: 'today' })}
                       >
-                        <For each={groups()}>
-                          {(dayGroup) => (
-                            <Show when={dayGroup.events.length > 0}>
-                              <Show when={groups().length > 1}>
-                                <div class="city-period-head ink-rule ink-rule--bottom ink-rule--fine">
-                                  <h3 class="city-period-title">
+                        Back to today
+                      </button>
+                    </div>
+
+                    <Show
+                      when={stream().days.length > 0}
+                      fallback={
+                        <Show when={!cityData.loading}>
+                          <InkVignette name="stage" class="city-empty-art" />
+                          <p class="city-empty-note">
+                            No events listed from this date onward with the current filters.
+                          </p>
+                        </Show>
+                      }
+                    >
+                      <For each={stream().days}>
+                        {(dayGroup, idx) => (
+                          <section
+                            class="city-stream-section"
+                            classList={{ 'city-stream-section--spaced': idx() > 0 }}
+                            data-day-key={dayGroup.dayKey}
+                          >
+                            <div
+                              class="city-stream-day-head city-stream-day-head--ruled ink-rule"
+                              classList={{ 'ink-rule--pulse': idx() === 0 }}
+                            >
+                              <h2 class="city-stream-heading">
+                                <Show
+                                  when={dayGroup.dayKey === tomorrowKey()}
+                                  fallback={
+                                    <>
+                                      {getWeekdayName(dayGroup.dayKey, false)}{' '}
+                                      <span class="city-stream-heading-light catalog-desktop-only">
+                                        {formatDayMonth(dayGroup.dayKey, false)}
+                                      </span>
+                                      <span class="city-stream-heading-light catalog-mobile-only">
+                                        {formatDayMonth(dayGroup.dayKey, true)}
+                                      </span>
+                                    </>
+                                  }
+                                >
+                                  Tomorrow{' '}
+                                  <span class="city-stream-heading-light catalog-desktop-only">
                                     {formatLongDayHeading(dayGroup.dayKey)}
-                                  </h3>
-                                  <span class="city-period-count">
-                                    {formatCount(dayGroup.events.length, 'event')}
                                   </span>
-                                </div>
-                              </Show>
+                                  <span class="city-stream-heading-light catalog-mobile-only">
+                                    {formatShortDayHeading(dayGroup.dayKey)}
+                                  </span>
+                                </Show>
+                              </h2>
+                              <p class="city-stream-count">
+                                {formatCount(dayGroup.events.length, 'event')}
+                              </p>
+                            </div>
+
+                            <Show
+                              when={dayGroup.events.length > 0}
+                              fallback={
+                                <p class="city-empty-note">
+                                  No events listed on this day with the current filters.
+                                </p>
+                              }
+                            >
                               <div class="city-event-list">
                                 <For each={dayGroup.events}>
                                   {(event) => (
@@ -1061,12 +1186,30 @@ export default function CityView() {
                                 </For>
                               </div>
                             </Show>
-                          )}
-                        </For>
+                          </section>
+                        )}
+                      </For>
+
+                      <Show when={stream().remainingDays > 0}>
+                        <button
+                          type="button"
+                          class="city-show-next-week-btn"
+                          onClick={() =>
+                            setContinuationDayLimit((n) => n + CONTINUATION_PAGE_DAYS)
+                          }
+                        >
+                          <span class="city-show-next-week-label">
+                            Show more days
+                          </span>
+                          <span class="city-show-next-week-count">
+                            {formatCount(stream().remainingEvents, 'event')} across{' '}
+                            {formatCount(stream().remainingDays, 'day')}
+                          </span>
+                        </button>
                       </Show>
-                    </section>
-                  );
-                }}
+                    </Show>
+                  </div>
+                )}
               </Show>
             </div>
           </div>
@@ -1092,7 +1235,11 @@ export default function CityView() {
         </div>
         <CalendarRail
           todayKey={todayKey()}
+          tomorrowKey={tomorrowKey()}
+          weekendKeys={weekendKeys()}
+          nextWeekKeys={nextWeekKeys()}
           selection={selection()}
+          activeDayKey={scrollDayKey()}
           countsByDay={countsByDay()}
           todayCount={todayEvents().length}
           tomorrowCount={tomorrowEvents().length}
