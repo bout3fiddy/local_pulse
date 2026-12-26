@@ -119,7 +119,7 @@ describe('CityView', () => {
     expect(screen.getByText('Morning Exhibition')).toBeInTheDocument();
   });
 
-  it('filters by kind tab and free entry only checkbox', async () => {
+  it('filters by kind tab, family friendly, and free toggle buttons', async () => {
     renderCityView();
 
     await screen.findByText('Cocktails & Comedy');
@@ -128,13 +128,20 @@ describe('CityView', () => {
     expect(screen.getByText('Hang Youth: Hardkoor Nachtmis')).toBeInTheDocument();
     expect(screen.queryByText('Cocktails & Comedy')).not.toBeInTheDocument();
 
-    // Reset to Everything and check Free entry only
+    // Reset to Everything and toggle Free
     fireEvent.click(screen.getByRole('tab', { name: /everything/i }));
-    const checkboxes = screen.getAllByRole('checkbox');
-    fireEvent.click(checkboxes[checkboxes.length - 1]!);
+    const freeBtn = screen.getByRole('button', { name: /^free/i });
+    fireEvent.click(freeBtn);
+    expect(freeBtn).toHaveAttribute('aria-pressed', 'true');
 
     expect(screen.queryByText('Cocktails & Comedy')).not.toBeInTheDocument();
     expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
+
+    // Toggle Family friendly button (priority 1)
+    fireEvent.click(freeBtn);
+    const familyBtn = screen.getByRole('button', { name: /^family friendly/i });
+    fireEvent.click(familyBtn);
+    expect(familyBtn).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('draws the empty stage only when the filters leave nothing for today', async () => {

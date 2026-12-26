@@ -1057,15 +1057,94 @@
   .city-filter-bar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 24px;
+    gap: 20px;
     border-bottom: 1px solid var(--color-border);
+    padding-bottom: 4px;
+  }
+
+  .city-priority-filters {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .city-priority-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 13px;
+    border-radius: var(--radius-xs);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--color-fg-primary);
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  }
+
+  .city-priority-filter--primary {
+    background-color: var(--color-bg-secondary);
+    border: 1.5px solid var(--color-fg-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .city-priority-filter--primary:hover {
+    background-color: var(--color-bg-tertiary);
+  }
+
+  .city-priority-filter--secondary {
+    background-color: transparent;
+    border: 1px solid var(--color-border-hover);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .city-priority-filter--secondary:hover {
+    background-color: var(--color-bg-secondary);
+    border-color: var(--color-fg-muted);
+  }
+
+  .city-priority-filter--active,
+  .city-priority-filter--active:hover {
+    background-color: var(--color-fg-primary);
+    border-color: var(--color-fg-primary);
+    color: var(--color-bg-primary);
+  }
+
+  .city-priority-check {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    background-color: currentcolor;
+    mask: var(--ink-check) center / 100% 100% no-repeat;
+  }
+
+  .city-priority-count {
+    font-size: 13px;
+    font-weight: var(--font-weight-normal);
+    color: var(--color-fg-muted-warm);
+  }
+
+  .city-priority-filter--active .city-priority-count {
+    color: var(--color-bg-primary);
+    opacity: 0.78;
+  }
+
+  .city-filter-divider {
+    width: 1px;
+    height: 22px;
+    background-color: var(--color-border);
+    flex-shrink: 0;
   }
 
   .city-kind-tabs {
     display: flex;
     align-items: center;
-    gap: 28px;
+    gap: 24px;
+    min-width: 0;
   }
 
   .city-kind-tab {
@@ -1113,50 +1192,6 @@
     border-radius: var(--radius-xs);
     box-shadow: var(--shadow-soft-md);
     padding: 6px;
-  }
-
-  .city-free-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 15px;
-    line-height: 22px;
-    color: var(--color-fg-primary);
-    cursor: pointer;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-
-  .city-free-checkbox {
-    appearance: none;
-    display: grid;
-    place-content: center;
-    width: 18px;
-    height: 18px;
-    margin: 0;
-    flex-shrink: 0;
-    border: 1.5px solid var(--color-border-hover);
-    border-radius: var(--radius-xs);
-    background-color: var(--color-bg-primary);
-    cursor: pointer;
-  }
-
-  .city-free-checkbox::before {
-    content: '';
-    width: 16px;
-    height: 16px;
-    background-color: var(--color-bg-primary);
-    mask: var(--ink-check) center / 100% 100% no-repeat;
-    visibility: hidden;
-  }
-
-  .city-free-checkbox:checked {
-    border-color: var(--color-fg-primary);
-    background-color: var(--color-fg-primary);
-  }
-
-  .city-free-checkbox:checked::before {
-    visibility: visible;
   }
 
   /* ------------------------------------------
@@ -1881,7 +1916,9 @@
 
   @media (min-width: 768px) and (max-width: 1100px) {
     .city-filter-bar {
-      gap: 20px;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      padding-bottom: 8px;
     }
 
     .city-kind-tabs {
@@ -1890,7 +1927,7 @@
     }
 
     .city-kind-tab,
-    .city-free-toggle {
+    .city-priority-filter {
       font-size: 14px;
     }
 
@@ -2277,6 +2314,7 @@
     .city-filter-bar {
       border-bottom: none;
       padding: 8px 20px 24px;
+      gap: 14px;
       overflow-x: auto;
       scrollbar-width: none;
     }
@@ -2285,13 +2323,13 @@
       display: none;
     }
 
-    .city-kind-tabs {
-      gap: 30px;
+    .city-priority-filter {
+      height: 40px;
+      padding: 0 14px;
     }
 
-    .city-free-toggle {
-      gap: 6px;
-      height: 44px;
+    .city-kind-tabs {
+      gap: 24px;
     }
 
     .city-kind-tab {
