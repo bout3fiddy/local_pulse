@@ -48,9 +48,9 @@
   --color-band-bg: #0a0a09;
   --color-hero-bg: #f4f4ef;
   --color-action-primary: var(--color-fg-primary);
-  --font-display: 'Anybody', 'Chivo', system-ui, sans-serif;
+  --font-display: 'Anybody', system-ui, sans-serif;
   --font-mono: 'Geist Mono', monospace;
-  --font-sans: 'Chivo', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'Anybody', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 /* Vertrektijden Light above-fold overrides */
@@ -87,13 +87,10 @@
 }
 
 /* Font faces */
+@font-face { font-family: 'Anybody'; src: url('__FONT:Anybody-Variable__') format('woff2'); font-weight: 400 700; font-style: normal; font-display: swap }
 @font-face { font-family: 'Anybody'; src: url('__FONT:Anybody-ExtraBold__') format('woff2'); font-weight: 800; font-style: normal; font-display: swap }
 @font-face { font-family: 'Geist Mono'; src: url('__FONT:GeistMono-Regular__') format('woff2'); font-weight: 400; font-style: normal; font-display: swap }
 @font-face { font-family: 'Geist Mono'; src: url('__FONT:GeistMono-Bold__') format('woff2'); font-weight: 700; font-style: normal; font-display: swap }
-@font-face { font-family: 'Chivo'; src: url('__FONT:Chivo-Regular__') format('woff2'); font-weight: 400; font-style: normal; font-display: swap }
-@font-face { font-family: 'Chivo'; src: url('__FONT:Chivo-Medium__') format('woff2'); font-weight: 500; font-style: normal; font-display: swap }
-@font-face { font-family: 'Chivo'; src: url('__FONT:Chivo-SemiBold__') format('woff2'); font-weight: 600; font-style: normal; font-display: swap }
-@font-face { font-family: 'Chivo'; src: url('__FONT:Chivo-Bold__') format('woff2'); font-weight: 700; font-style: normal; font-display: swap }
 
 /* Body base — matches <body class="bg-bg-primary text-fg-primary font-sans antialiased"> */
 body {

@@ -37,19 +37,27 @@ describe('catalog styles', () => {
     expect(helpers.match(/display:\s*[\w-]+/g)).toEqual(['display: none', 'display: none']);
   });
 
-  it('ships a Chivo face for every font-weight token', () => {
+  it('ships an Anybody face covering every font-weight token', () => {
     // A missing face silently falls back to a lighter one.
     const weights = [...read('tokens/index.css').matchAll(/--font-weight-\w+:\s*(\d+)/g)].map(
-      (match) => match[1],
+      (match) => Number(match[1]),
     );
     expect(weights.length).toBeGreaterThan(0);
 
     for (const file of ['tokens/fonts.css', 'tokens/critical.css']) {
-      const faces = read(file)
+      const ranges = read(file)
         .split('@font-face')
-        .filter((block) => block.includes("font-family: 'Chivo'"))
-        .map((block) => /font-weight:\s*(\d+)/.exec(block)?.[1]);
-      expect(faces, file).toEqual(expect.arrayContaining(weights));
+        .filter((block) => block.includes("font-family: 'Anybody'"))
+        .map((block) => /font-weight:\s*(\d+)(?:\s+(\d+))?/.exec(block))
+        .filter((match): match is RegExpExecArray => match !== null)
+        .map((match) => [Number(match[1]), Number(match[2] ?? match[1])] as const);
+
+      for (const weight of weights) {
+        expect(
+          ranges.some(([min, max]) => weight >= min && weight <= max),
+          `${file} missing Anybody weight ${weight}`,
+        ).toBe(true);
+      }
     }
   });
 

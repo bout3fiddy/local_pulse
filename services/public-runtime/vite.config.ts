@@ -6,8 +6,7 @@ import { readFileSync } from 'fs';
 
 const PRELOADED_FONT_STEMS = new Set([
   'Anybody-ExtraBold',
-  'Chivo-Regular',
-  'Chivo-SemiBold',
+  'Anybody-Variable',
 ]);
 
 /** Extract the unhashed font stem from a Vite bundle asset (handles base64url hyphens in hashes). */
