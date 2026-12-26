@@ -17,11 +17,6 @@ vi.mock('@/design-system/primitives/ModalShell', () => ({
   ),
 }));
 
-vi.mock('@/design-system/primitives/modalPrimitives', () => ({
-  MODAL_SURFACE_MD_WARM: 'modal-surface-md modal-surface--warm',
-  ModalHeader: (props: { title: string }) => <div>{props.title}</div>,
-}));
-
 vi.mock('@/utils/calendar', () => ({
   buildCalendarEventData,
   openCalendar,
@@ -35,15 +30,16 @@ const mockEvent = buildEventSummary({
 });
 
 describe('CalendarModal', () => {
-  it('uses the shared warm modal surface', () => {
+  it('uses the flat editorial calendar modal surface', () => {
     render(() => (
       <CalendarModal open={true} onOpenChange={vi.fn()} event={mockEvent} />
     ));
 
     expect(screen.getByTestId('modal-shell')).toHaveAttribute(
       'data-content-class',
-      'modal-surface-md modal-surface--warm',
+      'calendar-modal-surface',
     );
+    expect(screen.getByRole('heading', { name: 'Add to calendar' })).toBeInTheDocument();
   });
 
   it('opens the selected calendar provider and closes the modal', () => {

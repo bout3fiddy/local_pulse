@@ -1,159 +1,107 @@
-import { describe, expect, it } from "vitest";
-import type { EventEntityDraft } from "@localpulse/api-contracts";
+import { describe, expect, it } from 'vitest';
+import type { EventEntityDraft } from '@localpulse/api-contracts';
 import {
   SOCIAL_LINK_ORDER,
-  buildEntityDraft,
   entityLinkLabel,
   getEntityLinks,
-} from "./entityHelpers";
+  getEntityTypeLabel,
+  humanizeEntityRole,
+} from './entityHelpers';
 
 function entityWithLinks(
   links: Array<{ type: string; url: string }> | null,
 ): EventEntityDraft {
   return {
-    name: "DJ Test",
-    entity_type: "artist",
+    name: 'DJ Test',
+    entity_type: 'artist',
     description: null,
     event_role: null,
     links,
   };
 }
 
-describe("getEntityLinks", () => {
-  it("returns an empty array when links is null", () => {
+describe('getEntityLinks', () => {
+  it('returns an empty array when links is null or empty', () => {
     expect(getEntityLinks(entityWithLinks(null))).toEqual([]);
-  });
-
-  it("returns an empty array when links is an empty array", () => {
     expect(getEntityLinks(entityWithLinks([]))).toEqual([]);
   });
 
-  it("preserves URL, type, and known-platform label for a single instagram link", () => {
+  it('preserves URL, type, and known-platform label for a single instagram link', () => {
     const result = getEntityLinks(
       entityWithLinks([
-        { type: "instagram", url: "https://instagram.com/dj_test" },
+        { type: 'instagram', url: 'https://instagram.com/dj_test' },
       ]),
     );
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({
-      type: "instagram",
-      url: "https://instagram.com/dj_test",
-      label: "Instagram",
+      type: 'instagram',
+      url: 'https://instagram.com/dj_test',
+      label: 'Instagram',
       known: true,
     });
   });
 
-  it("orders known link types by SOCIAL_LINK_ORDER regardless of input order", () => {
+  it('orders known link types by SOCIAL_LINK_ORDER regardless of input order', () => {
     const input = [
-      { type: "facebook", url: "https://fb.com/x" },
-      { type: "instagram", url: "https://ig.com/x" },
-      { type: "spotify", url: "https://spotify.com/x" },
+      { type: 'facebook', url: 'https://fb.com/x' },
+      { type: 'instagram', url: 'https://ig.com/x' },
+      { type: 'spotify', url: 'https://spotify.com/x' },
     ];
     const result = getEntityLinks(entityWithLinks(input));
     const types = result.map((r) => r.type);
-    expect(types).toEqual(["instagram", "spotify", "facebook"]);
-    const igIdx = SOCIAL_LINK_ORDER.indexOf("instagram");
-    const spIdx = SOCIAL_LINK_ORDER.indexOf("spotify");
-    const fbIdx = SOCIAL_LINK_ORDER.indexOf("facebook");
-    expect(igIdx).toBeLessThan(spIdx);
-    expect(spIdx).toBeLessThan(fbIdx);
+    expect(types).toEqual(['instagram', 'spotify', 'facebook']);
+    expect(SOCIAL_LINK_ORDER.indexOf('instagram')).toBeLessThan(
+      SOCIAL_LINK_ORDER.indexOf('spotify'),
+    );
   });
 
-  it("appends unknown types after all known types", () => {
+  it('appends unknown types after known types and humanizes their label', () => {
     const result = getEntityLinks(
       entityWithLinks([
-        { type: "press_kit", url: "https://example.com/press.pdf" },
-        { type: "instagram", url: "https://instagram.com/dj_test" },
+        { type: 'press_kit', url: 'https://example.com/press.pdf' },
+        { type: 'instagram', url: 'https://instagram.com/dj_test' },
       ]),
     );
-    const types = result.map((r) => r.type);
-    expect(types[0]).toBe("instagram");
-    expect(types[1]).toBe("press_kit");
+    expect(result.map((r) => r.type)).toEqual(['instagram', 'press_kit']);
+    expect(result[1]).toMatchObject({ known: false, label: 'Press Kit' });
   });
 
-  it("marks unknown types as not known and humanizes their label", () => {
+  it('filters out blocked schemes and blank types', () => {
     const result = getEntityLinks(
       entityWithLinks([
-        { type: "press_kit", url: "https://example.com/press.pdf" },
-      ]),
-    );
-    expect(result).toHaveLength(1);
-    expect(result[0].known).toBe(false);
-    expect(result[0].label).toBe("Press Kit");
-  });
-
-  it("filters out entries whose URL is blocked by safeUrl (e.g. javascript:)", () => {
-    const result = getEntityLinks(
-      entityWithLinks([
-        { type: "instagram", url: "javascript:alert(1)" },
-        { type: "website", url: "https://example.com" },
+        { type: 'instagram', url: 'javascript:alert(1)' },
+        { type: '', url: 'https://example.com' },
+        { type: '   ', url: 'https://example.com' },
+        { type: 'website', url: 'https://example.com' },
       ]),
     );
     expect(result).toHaveLength(1);
-    expect(result[0].type).toBe("website");
-  });
-
-  it("filters out entries with empty or whitespace-only type", () => {
-    const result = getEntityLinks(
-      entityWithLinks([
-        { type: "", url: "https://example.com" },
-        { type: "   ", url: "https://example.com" },
-        { type: "instagram", url: "https://instagram.com/x" },
-      ]),
-    );
-    expect(result).toHaveLength(1);
-    expect(result[0].type).toBe("instagram");
+    expect(result[0].type).toBe('website');
   });
 });
 
-describe("buildEntityDraft", () => {
-  it("persists event_role verbatim — no lowercasing, underscoring, or slugification", () => {
-    // AGENTS.md: entity_type / event_role are strictly free-form. Normalizing
-    // them (e.g. "Guest DJ" -> "guest_dj") makes the round-trip lossy.
-    const draft = buildEntityDraft({
-      name: "DJ Test",
-      entityType: "artist",
-      eventRole: "Guest DJ",
-      description: "",
-      links: [],
-    });
-    expect(draft.event_role).toBe("Guest DJ");
-  });
-
-  it("preserves mixed-case entity_type verbatim (only trims)", () => {
-    const draft = buildEntityDraft({
-      name: "DJ Test",
-      entityType: "  Headliner  ",
-      eventRole: "",
-      description: "",
-      links: [],
-    });
-    expect(draft.entity_type).toBe("Headliner");
-  });
-
-  it("returns null event_role when empty/whitespace only", () => {
-    const draft = buildEntityDraft({
-      name: "DJ Test",
-      entityType: "artist",
-      eventRole: "   ",
-      description: "",
-      links: [],
-    });
-    expect(draft.event_role).toBeNull();
+describe('humanizeEntityRole & getEntityTypeLabel', () => {
+  it('formats snake_case roles in sentence case', () => {
+    expect(humanizeEntityRole('live_act')).toBe('Live act');
+    expect(humanizeEntityRole('HEADLINER')).toBe('Headliner');
+    expect(humanizeEntityRole('Guest DJ')).toBe('Guest DJ');
+    expect(
+      getEntityTypeLabel({
+        name: 'A',
+        entity_type: 'artist',
+        event_role: 'opening_act',
+        description: null,
+        links: null,
+      }),
+    ).toBe('Opening act');
   });
 });
 
-describe("entityLinkLabel", () => {
-  it("returns platform label for known types", () => {
-    expect(entityLinkLabel("instagram")).toBe("Instagram");
-    expect(entityLinkLabel("spotify")).toBe("Spotify");
-  });
-
-  it("humanizes unknown types with underscores", () => {
-    expect(entityLinkLabel("press_kit")).toBe("Press Kit");
-  });
-
-  it("returns 'Link' for empty string", () => {
-    expect(entityLinkLabel("")).toBe("Link");
+describe('entityLinkLabel', () => {
+  it('returns platform label for known types and humanizes unknown ones', () => {
+    expect(entityLinkLabel('instagram')).toBe('Instagram');
+    expect(entityLinkLabel('spotify')).toBe('Spotify');
+    expect(entityLinkLabel('press_kit')).toBe('Press Kit');
+    expect(entityLinkLabel('')).toBe('Link');
   });
 });

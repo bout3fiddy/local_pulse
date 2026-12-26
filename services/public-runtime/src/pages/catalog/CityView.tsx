@@ -8,30 +8,25 @@ import {
   onCleanup,
 } from 'solid-js';
 import { A, useNavigate, useParams, useSearchParams } from '@solidjs/router';
-import type { EventSummary } from '@localpulse/api-contracts';
 import { Header, Footer } from '@/components/layout';
 import ModalShell from '@/design-system/primitives/ModalShell';
 import { useMobile } from '@/design-system';
 import { fetchCatalog, fetchCityCatalog } from '@/lib/api/catalog';
 import { ApiError } from '@/lib/api/client';
 import { usePageTitle } from '@/hooks/usePageTitle';
-import { createEventPath } from '@/utils/event';
-import CatalogPoster from './CatalogPoster';
 import CalendarRail, { type CalendarSelection } from './CalendarRail';
+import CatalogEventRow from './CatalogEventRow';
 import {
   addDaysToKey,
   bucketTodayEvents,
   formatCount,
   formatDayMonth,
   formatEventKindLabel,
-  formatEventRowPrice,
-  formatEventTimeOrEmpty,
   formatLongDayHeading,
   formatNumber,
   formatShortDayHeading,
   formatSlugAsName,
   formatWeekRangeLabel,
-  getEventPrimaryIsoForDay,
   getMonthName,
   getWeekRangeFromOffset,
   getWeekdayName,
@@ -82,55 +77,6 @@ function parseDateParam(
     return { kind: 'month', monthKey: raw, label: getMonthName(monthNum, false) };
   }
   return { kind: 'today' };
-}
-
-function EventStreamRow(props: { event: EventSummary; dayKey: string }) {
-  const iso = () => getEventPrimaryIsoForDay(props.event, props.dayKey);
-  const time = () => formatEventTimeOrEmpty(iso());
-  const kind = () => formatEventKindLabel(props.event.event_type);
-  const price = () => formatEventRowPrice(props.event.pricing);
-
-  return (
-    <A href={createEventPath(props.event)} class="city-event-row">
-      <span class="city-event-time catalog-tabular catalog-desktop-only">{time()}</span>
-
-      <div class="city-event-thumb-wrap">
-        <CatalogPoster src={props.event.poster_url} class="city-event-thumb" />
-      </div>
-
-      <div class="city-event-main">
-        <div class="city-event-mobile-top catalog-mobile-only">
-          <span class="city-event-mobile-time catalog-tabular">{time()}</span>
-          <span
-            class="city-event-mobile-price catalog-tabular"
-            classList={{ 'city-event-price--muted': price().muted }}
-          >
-            {price().text}
-          </span>
-        </div>
-        <span class="city-event-title">{props.event.title}</span>
-        <Show when={kind()}>
-          <span class="city-event-kind catalog-desktop-only">{kind()}</span>
-        </Show>
-        <Show when={props.event.venue_name}>
-          <span class="city-event-mobile-venue catalog-mobile-only">
-            {props.event.venue_name}
-          </span>
-        </Show>
-      </div>
-
-      <span class="city-event-venue catalog-desktop-only">
-        {props.event.venue_name ?? ''}
-      </span>
-
-      <span
-        class="city-event-price catalog-tabular catalog-desktop-only"
-        classList={{ 'city-event-price--muted': price().muted }}
-      >
-        {price().text}
-      </span>
-    </A>
-  );
 }
 
 export default function CityView() {
@@ -756,7 +702,7 @@ export default function CityView() {
                         <Show when={before18Open()}>
                           <div class="city-event-list">
                             <For each={todayBuckets().before18}>
-                              {(event) => <EventStreamRow event={event} dayKey={todayKey()} />}
+                              {(event) => <CatalogEventRow event={event} dayKey={todayKey()} />}
                             </For>
                           </div>
                         </Show>
@@ -771,7 +717,7 @@ export default function CityView() {
                         </div>
                         <div class="city-event-list">
                           <For each={todayBuckets().evening}>
-                            {(event) => <EventStreamRow event={event} dayKey={todayKey()} />}
+                            {(event) => <CatalogEventRow event={event} dayKey={todayKey()} />}
                           </For>
                         </div>
                       </Show>
@@ -785,7 +731,7 @@ export default function CityView() {
                         </div>
                         <div class="city-event-list">
                           <For each={todayBuckets().late}>
-                            {(event) => <EventStreamRow event={event} dayKey={todayKey()} />}
+                            {(event) => <CatalogEventRow event={event} dayKey={todayKey()} />}
                           </For>
                         </div>
                       </Show>
@@ -823,7 +769,7 @@ export default function CityView() {
                         <div class="city-event-list">
                           <For each={visibleTomorrowEvents()}>
                             {(event) => (
-                              <EventStreamRow event={event} dayKey={tomorrowKey()} />
+                              <CatalogEventRow event={event} dayKey={tomorrowKey()} />
                             )}
                           </For>
                         </div>
@@ -917,7 +863,7 @@ export default function CityView() {
                                           >
                                             <For each={day.events}>
                                               {(event) => (
-                                                <EventStreamRow
+                                                <CatalogEventRow
                                                   event={event}
                                                   dayKey={day.dayKey}
                                                 />
@@ -1021,7 +967,7 @@ export default function CityView() {
                               <div class="city-event-list">
                                 <For each={dayGroup.events}>
                                   {(event) => (
-                                    <EventStreamRow
+                                    <CatalogEventRow
                                       event={event}
                                       dayKey={dayGroup.dayKey}
                                     />

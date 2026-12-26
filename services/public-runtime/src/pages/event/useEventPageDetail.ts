@@ -1,6 +1,7 @@
 import { createResource, createSignal, type Resource } from 'solid-js';
 import type { useParams } from '@solidjs/router';
 import type { EventDetail } from '@localpulse/api-contracts';
+import { ApiError } from '@/lib/api/client';
 import { fetchEventDetailBySlug } from '@/lib/api/events';
 
 /**
@@ -25,6 +26,8 @@ export function useEventPageDetail(
           citySlug: input.citySlug,
         });
       } catch (err) {
+        // A 404 is a definitive "not found", not a retryable load failure.
+        if (err instanceof ApiError && err.status === 404) return null;
         setFetchError(err instanceof Error ? err.message : 'Failed to load event');
         return null;
       }

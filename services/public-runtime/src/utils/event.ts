@@ -1,4 +1,5 @@
 import type { EventDetail, EventSummary } from '@localpulse/api-contracts';
+import { getZonedDate, VENUE_TIMEZONE } from './date';
 
 const UNTITLED_EVENT_TITLE = 'Untitled';
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -246,20 +247,28 @@ function getEndOfUtcDay(ms: number): number {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
 }
 
-function isDatePointToday(point: EventDatePoint, referenceMs: number): boolean {
-  const dayStart = point.isDateOnly ? point.startMs : point.startMs - (point.startMs % MS_IN_DAY);
-  const dayEnd = point.isDateOnly ? point.endExclusiveMs : getEndOfUtcDay(point.startMs);
-  return referenceMs >= dayStart && referenceMs < dayEnd;
+function getAmsterdamDayKey(input: string | Date): string | null {
+  if (typeof input === 'string' && DATE_ONLY_PATTERN.test(input)) {
+    return input;
+  }
+  const iso = input instanceof Date ? input.toISOString() : input;
+  const parts = getZonedDate(iso, VENUE_TIMEZONE);
+  if (!parts) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
 }
 
 export function isEventToday(
   event: EventSummary,
   referenceDate: Date = new Date()
 ): boolean {
-  const referenceMs = referenceDate.getTime();
-  const dates = collectEventDatePoints(event);
-  if (dates.length === 0) return false;
-  return dates.some((date) => isDatePointToday(date, referenceMs));
+  const todayKey = getAmsterdamDayKey(referenceDate);
+  if (!todayKey) return false;
+  const candidates: string[] = [];
+  if (event.event_datetime) candidates.push(event.event_datetime);
+  if (event.event_datetimes) candidates.push(...event.event_datetimes);
+  if (candidates.length === 0) return false;
+  return candidates.some((iso) => getAmsterdamDayKey(iso) === todayKey);
 }
 
 export function getNextTodayTransitionMs(

@@ -1261,6 +1261,10 @@
     color: var(--color-hero-bg);
   }
 
+  .city-event-time--date {
+    width: 140px;
+  }
+
   .city-event-thumb-wrap {
     width: 84px;
     height: 56px;
@@ -1523,6 +1527,10 @@
     .city-event-row {
       display: grid;
       grid-template-columns: 64px 84px minmax(0, 1fr) 96px;
+    }
+
+    .city-event-row--dated {
+      grid-template-columns: 140px 84px minmax(0, 1fr) 96px;
     }
 
     .city-event-time,

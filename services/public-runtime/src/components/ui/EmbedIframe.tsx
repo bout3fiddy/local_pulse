@@ -18,11 +18,12 @@ export default function EmbedIframe(props: { url: string }) {
             <div class="event-page-embed">
               <iframe
                 src={r.src}
+                title={`${r.provider.displayName} embed`}
                 width="100%"
                 height={String(r.provider.embed.iframe.height)}
                 allow={r.provider.embed.iframe.allow ?? DEFAULT_IFRAME_ALLOW}
                 loading="lazy"
-                style="border-radius: 12px; border: 0;"
+                style="border: 0;"
               />
             </div>
           }
@@ -39,10 +40,11 @@ export default function EmbedIframe(props: { url: string }) {
               >
                 <iframe
                   src={r.src}
+                  title={`${r.provider.displayName} embed`}
                   allow={r.provider.embed.iframe.allow ?? DEFAULT_IFRAME_ALLOW}
                   loading="lazy"
                   scrolling="no"
-                  style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; border-radius: 12px;"
+                  style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0;"
                 />
               </div>
             </div>

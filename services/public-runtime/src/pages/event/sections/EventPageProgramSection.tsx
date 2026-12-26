@@ -1,38 +1,25 @@
 import { Show, type Accessor } from 'solid-js';
-import type { EventDetail } from '@localpulse/api-contracts';
 import { renderInlineMarkdown } from '../richText';
 
 interface EventPageProgramSectionProps {
-  detail: Accessor<EventDetail | null>;
-  venueName: Accessor<string | null>;
+  lineupText: Accessor<string | null>;
 }
 
 export default function EventPageProgramSection(
   props: EventPageProgramSectionProps,
 ) {
-  const shouldShow = () => {
-    const d = props.detail();
-    return !!d?.event.lineup_text || (d?.event.performers?.length ?? 0) > 0;
-  };
-
-  const viewText = () => {
-    const d = props.detail();
-    return (
-      d?.event.lineup_text ??
-      `Featuring ${(d?.event.performers ?? []).join(', ')}${
-        props.venueName() ? ` at ${props.venueName()}.` : '.'
-      }`
-    );
-  };
-
   return (
-    <Show when={shouldShow()}>
-      <div class="event-page-section">
-        <span class="event-page-section-label">Program</span>
-        <div class="event-page-section-body">
-          <p innerHTML={renderInlineMarkdown(viewText())} />
-        </div>
-      </div>
+    <Show when={props.lineupText()}>
+      {(text) => (
+        <section class="event-page-section">
+          <h2 class="catalog-section-heading event-page-section-heading">
+            Program
+          </h2>
+          <div class="event-page-prose">
+            <p innerHTML={renderInlineMarkdown(text())} />
+          </div>
+        </section>
+      )}
     </Show>
   );
 }

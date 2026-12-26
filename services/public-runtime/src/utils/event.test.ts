@@ -348,39 +348,36 @@ describe('isEventToday', () => {
     expect(isEventToday(BASE_EVENT, new Date('2026-03-15T12:00:00Z'))).toBe(false);
   });
 
-  it('returns true for a date-only event during its UTC day', () => {
+  it('returns true for a date-only event during its Amsterdam calendar day', () => {
     const event = { ...BASE_EVENT, event_datetime: '2026-03-15' };
     expect(isEventToday(event, new Date('2026-03-15T10:00:00Z'))).toBe(true);
   });
 
-  it('returns false for a date-only event after its UTC day', () => {
+  it('uses Europe/Amsterdam midnight rather than UTC midnight', () => {
+    // 2026-03-15T23:30:00Z is 2026-03-16T00:30:00+01:00 in Amsterdam (CET)
+    const march15 = { ...BASE_EVENT, event_datetime: '2026-03-15T20:00:00+01:00' };
+    const march16 = { ...BASE_EVENT, event_datetime: '2026-03-16T20:00:00+01:00' };
+    const afterAmsterdamMidnight = new Date('2026-03-15T23:30:00Z');
+
+    expect(isEventToday(march15, afterAmsterdamMidnight)).toBe(false);
+    expect(isEventToday(march16, afterAmsterdamMidnight)).toBe(true);
+  });
+
+  it('returns false for a date-only event after its Amsterdam day', () => {
     const event = { ...BASE_EVENT, event_datetime: '2026-03-15' };
     expect(isEventToday(event, new Date('2026-03-16T00:00:00Z'))).toBe(false);
   });
 
-  it('returns true for a timed event after start, same UTC day', () => {
-    const event = { ...BASE_EVENT, event_datetime: '2026-03-15T14:00:00Z' };
-    expect(isEventToday(event, new Date('2026-03-15T18:00:00Z'))).toBe(true);
+  it('returns true for a timed event before and after start on the same Amsterdam day', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-15T14:00:00+01:00' };
+    expect(isEventToday(event, new Date('2026-03-15T09:00:00+01:00'))).toBe(true);
+    expect(isEventToday(event, new Date('2026-03-15T18:00:00+01:00'))).toBe(true);
   });
 
-  it('returns true for a timed event before its start but same UTC day', () => {
-    const event = { ...BASE_EVENT, event_datetime: '2026-03-15T14:00:00Z' };
-    expect(isEventToday(event, new Date('2026-03-15T09:00:00Z'))).toBe(true);
-  });
-
-  it('returns false for a timed event after midnight UTC', () => {
-    const event = { ...BASE_EVENT, event_datetime: '2026-03-15T22:00:00Z' };
-    expect(isEventToday(event, new Date('2026-03-16T00:00:01Z'))).toBe(false);
-  });
-
-  it('returns true at exact start of UTC day (inclusive)', () => {
-    const event = { ...BASE_EVENT, event_datetime: '2026-03-15T14:00:00Z' };
-    expect(isEventToday(event, new Date('2026-03-15T00:00:00Z'))).toBe(true);
-  });
-
-  it('returns false at exact midnight end (exclusive)', () => {
-    const event = { ...BASE_EVENT, event_datetime: '2026-03-15T14:00:00Z' };
-    expect(isEventToday(event, new Date('2026-03-16T00:00:00Z'))).toBe(false);
+  it('returns true at exact start of Amsterdam day and false at exact end', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-15T14:00:00+01:00' };
+    expect(isEventToday(event, new Date('2026-03-15T00:00:00+01:00'))).toBe(true);
+    expect(isEventToday(event, new Date('2026-03-16T00:00:00+01:00'))).toBe(false);
   });
 
   it('returns true for multi-day events when any date is today', () => {
@@ -388,17 +385,8 @@ describe('isEventToday', () => {
       ...BASE_EVENT,
       event_datetimes: ['2026-03-14', '2026-03-16'],
     };
-    // Reference is on 2026-03-16 — second date is today
-    expect(isEventToday(event, new Date('2026-03-16T12:00:00Z'))).toBe(true);
-  });
-
-  it('returns false for multi-day events when no date is today', () => {
-    const event = {
-      ...BASE_EVENT,
-      event_datetimes: ['2026-03-14', '2026-03-16'],
-    };
-    // Reference is 2026-03-15 — between dates, neither matches
-    expect(isEventToday(event, new Date('2026-03-15T12:00:00Z'))).toBe(false);
+    expect(isEventToday(event, new Date('2026-03-16T12:00:00+01:00'))).toBe(true);
+    expect(isEventToday(event, new Date('2026-03-15T12:00:00+01:00'))).toBe(false);
   });
 });
 

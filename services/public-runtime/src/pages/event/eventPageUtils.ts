@@ -3,16 +3,10 @@
  */
 
 import type { EventDetail, PosterMedia } from '@localpulse/api-contracts';
+import { formatVenueLine } from '@/pages/catalog/catalogTimeUtils';
 import { normalizeRichTextParagraph } from './richText';
-import { formatShortDate as formatShortDateUtil } from '@/utils/date';
 
 const POSTER_URL_SEED_PREFIX = 'poster-url-seed:';
-
-export function formatShortDateOrNull(datetime: string | null): string | null {
-  if (!datetime) return null;
-  const result = formatShortDateUtil(datetime);
-  return result || null;
-}
 
 export function buildGoogleMapsSearchUrl(
   venueName: string,
@@ -25,7 +19,7 @@ export function buildGoogleMapsSearchUrl(
 export function extractAboutParagraphs(detail: EventDetail): string[] {
   const paragraphs: string[] = [];
 
-  if (detail.event.description) {
+  if (detail.event.description && detail.event.description.trim()) {
     paragraphs.push(normalizeRichTextParagraph(detail.event.description));
   }
   if (detail.event.description_paragraphs) {
@@ -36,9 +30,55 @@ export function extractAboutParagraphs(detail: EventDetail): string[] {
   return paragraphs;
 }
 
+function normalizeForCompare(value: string): string {
+  return value.replace(/_/g, ' ').trim().toLowerCase();
+}
+
 export function collectEventTags(detail: EventDetail): string[] {
-  const tags = detail.event.tags ?? [];
-  return tags.filter((t) => !!t).slice(0, 6);
+  const rawTags = detail.event.tags ?? [];
+  const kindNormalized = detail.event.event_type
+    ? normalizeForCompare(detail.event.event_type)
+    : null;
+
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  for (const raw of rawTags) {
+    if (!raw) continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const key = normalizeForCompare(trimmed);
+    if (kindNormalized && key === kindNormalized) continue;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+    if (out.length >= 6) break;
+  }
+
+  return out;
+}
+
+export function extractHostname(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).hostname.replace(/^www\./i, '');
+  } catch {
+    return null;
+  }
+}
+
+export function splitVenueDisplay(
+  venueName: string | null | undefined,
+  city: string | null | undefined,
+): { linkText: string | null; suffix: string } {
+  const trimmedVenue = venueName?.trim() ?? '';
+  const fullLine = formatVenueLine(venueName, city);
+  if (!fullLine) return { linkText: null, suffix: '' };
+  if (!trimmedVenue) return { linkText: null, suffix: fullLine };
+  const suffix = fullLine.startsWith(trimmedVenue)
+    ? fullLine.slice(trimmedVenue.length)
+    : '';
+  return { linkText: trimmedVenue, suffix };
 }
 
 export function buildPosterMediaSeed(args: {

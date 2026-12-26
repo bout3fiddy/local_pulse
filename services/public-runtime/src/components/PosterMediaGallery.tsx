@@ -62,7 +62,8 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
     hasUserInteracted: scroll.hasUserInteracted,
   });
 
-  const usePrimaryDerivatives = (isPrimary: boolean) => isPrimary && posterDerivativesEnabled();
+  const usePrimaryDerivatives = (isPrimary: boolean) =>
+    isCardSurface() && isPrimary && posterDerivativesEnabled();
 
   // Items whose primary <img> already 404d at least once on a derivative
   // URL. Mirrors the PosterImage.tsx fallback: swap to the original src
@@ -83,7 +84,7 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
     isPrimary: boolean,
     itemId: string,
   ): PosterImageSources => {
-    if (fallbackIds().has(itemId)) return { src: sourceUrl };
+    if (!isCardSurface() || fallbackIds().has(itemId)) return { src: sourceUrl };
     return buildPosterGridSources(sourceUrl, {
       useDerivatives: usePrimaryDerivatives(isPrimary),
     });

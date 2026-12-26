@@ -6,7 +6,6 @@ export function stripMarkdownForPlainText(text: string): string {
     .replace(/`([^`]+)`/g, '$1');
 }
 
-// Preserve emphasis and entity refs so renderInlineMarkdown can still style them.
 export function normalizeRichTextParagraph(text: string): string {
   return text
     .replace(/\[([^\]]+)\]\((?!@)[^)]*\)/g, '$1')
@@ -22,12 +21,10 @@ function escapeHtml(text: string): string {
 }
 
 export function renderInlineMarkdown(text: string): string {
-  const entityRefs: string[] = [];
-  const processed = text.replace(/\[([^\]]+)\]\(@(\w+)\)/g, (_, name, type) => {
-    const idx = entityRefs.length;
-    entityRefs.push(
-      `<a class="event-page-entity-ref" href="#" role="button" tabindex="0" data-entity-name="${escapeHtml(name)}" data-entity-type="${escapeHtml(type)}">${escapeHtml(name)}</a>`
-    );
+  const entityNames: string[] = [];
+  const processed = text.replace(/\[([^\]]+)\]\(@(\w+)\)/g, (_, name: string) => {
+    const idx = entityNames.length;
+    entityNames.push(escapeHtml(name));
     return `\x00EREF${idx}\x00`;
   });
 
@@ -37,7 +34,7 @@ export function renderInlineMarkdown(text: string): string {
   html = html.replace(/\*\*([^*]+)\*\*/g, '$1');
   html = html.replace(/\*([^*]+)\*/g, '$1');
 
-  html = html.replace(/\x00EREF(\d+)\x00/g, (_, idx) => entityRefs[Number(idx)]);
+  html = html.replace(/\x00EREF(\d+)\x00/g, (_, idx) => entityNames[Number(idx)] ?? '');
 
   return html;
 }

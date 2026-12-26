@@ -6,7 +6,7 @@ export interface CalendarOptionContent {
 }
 
 export const CALENDAR_MODAL_COPY = {
-  title: 'Add to Calendar',
+  title: 'Add to calendar',
 } as const;
 
 export const CALENDAR_OPTIONS: readonly CalendarOptionContent[] = [
