@@ -23,8 +23,6 @@
   }
 
   .header-brand:focus-visible {
-    outline: var(--focus-outline);
-    outline-offset: var(--focus-outline-offset);
     border-radius: var(--radius-xs);
   }
 
@@ -38,12 +36,12 @@
     font-size: 20px;
     line-height: 24px;
     letter-spacing: -0.01em;
-    color: var(--color-fg-tertiary);
+    color: var(--color-fg-body);
     font-weight: var(--font-weight-regular);
   }
 
   .header-wordmark-bold {
-    color: var(--color-fg-primary);
+    color: var(--color-hero-bg);
     font-weight: var(--font-weight-bold);
   }
 
@@ -59,7 +57,6 @@
     line-height: 24px;
     color: var(--color-hero-bg);
     text-decoration: none;
-    transition: opacity var(--transition-fast);
   }
 
   .header-nav-link:hover {
@@ -69,8 +66,6 @@
   }
 
   .header-nav-link:focus-visible {
-    outline: var(--focus-outline);
-    outline-offset: var(--focus-outline-offset);
     border-radius: var(--radius-xs);
   }
 

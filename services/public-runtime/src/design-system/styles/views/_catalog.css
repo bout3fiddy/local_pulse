@@ -81,7 +81,7 @@
      ------------------------------------------ */
 
   .catalog-home-headline {
-    padding: 60px 0 52px;
+    padding: 60px 0 32px;
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -209,8 +209,8 @@
   .catalog-active-head {
     display: flex;
     align-items: flex-start;
-    padding: 4px 44px 12px 0;
-    border-bottom: 1px solid var(--color-border);
+    padding: 4px 0 12px;
+    border-bottom: 1px solid var(--color-hero-bg);
   }
 
   .catalog-active-col-city {
@@ -243,9 +243,10 @@
   }
 
   .catalog-active-row {
+    position: relative;
     display: flex;
-    align-items: center;
-    padding: 11px 44px 11px 0;
+    align-items: baseline;
+    padding: 11px 0;
     border-bottom: 1px solid var(--color-border);
   }
 
@@ -257,12 +258,28 @@
   .catalog-active-city-link {
     width: 320px;
     flex-shrink: 0;
-    font-size: 28px;
+    font-size: 32px;
     font-weight: var(--font-weight-bold);
     letter-spacing: -0.025em;
-    line-height: 34px;
+    line-height: 38px;
     color: var(--color-hero-bg);
     text-decoration: none;
+  }
+
+  .catalog-active-city-link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  /* The link covers the whole row, so the ring does too; around the name alone it cuts into the country. */
+  .catalog-active-city-link:focus-visible {
+    outline: none;
+  }
+
+  .catalog-active-city-link:focus-visible::after {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
   }
 
   .catalog-active-city-link:hover {
@@ -272,7 +289,7 @@
   }
 
   .catalog-active-city-country {
-    width: 120px;
+    width: 144px;
     flex-shrink: 0;
     font-size: 15px;
     line-height: 20px;
@@ -288,6 +305,8 @@
   }
 
   .catalog-active-count {
+    position: relative;
+    z-index: 1;
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
@@ -305,10 +324,12 @@
   }
 
   .catalog-active-count--today {
-    font-weight: var(--font-weight-semibold);
+    font-size: 24px;
+    font-weight: var(--font-weight-bold);
   }
 
   .catalog-active-count--zero {
+    font-size: 20px;
     font-weight: var(--font-weight-regular);
     color: var(--color-fg-muted-warm);
   }
@@ -318,7 +339,7 @@
      ------------------------------------------ */
 
   .catalog-directory-section {
-    padding-top: 104px;
+    padding: 104px 0 112px;
   }
 
   .catalog-directory-header {
@@ -360,7 +381,7 @@
   .catalog-countries-head {
     display: flex;
     padding: 4px 44px 12px 0;
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-hero-bg);
     font-size: 14px;
     font-weight: var(--font-weight-medium);
     line-height: 20px;
@@ -494,7 +515,7 @@
      ------------------------------------------ */
 
   .catalog-tonight-section {
-    padding: 104px 0 96px;
+    padding: 104px 0 0;
     display: flex;
     flex-direction: column;
     gap: 40px;
@@ -553,11 +574,6 @@
     padding-right: 4px;
   }
 
-  .catalog-select:focus-visible {
-    outline: var(--focus-outline);
-    outline-offset: var(--focus-outline-offset);
-  }
-
   .catalog-tonight-rows {
     display: flex;
     flex-direction: column;
@@ -583,7 +599,7 @@
 
   /* A short last row keeps poster height in check instead of filling the width. */
   .catalog-tonight-row--partial .catalog-tonight-card {
-    max-width: calc(var(--poster-ratio) * 200px);
+    max-width: calc(var(--poster-ratio) * 240px);
   }
 
   .catalog-tonight-poster-wrap {
@@ -749,11 +765,6 @@
     line-height: 24px;
     color: var(--color-hero-bg);
     cursor: pointer;
-  }
-
-  .city-switcher-btn:focus-visible {
-    outline: var(--focus-outline);
-    outline-offset: var(--focus-outline-offset);
   }
 
   .city-switcher-popover {
@@ -952,11 +963,6 @@
     visibility: visible;
   }
 
-  .city-free-checkbox:focus-visible {
-    outline: var(--focus-outline);
-    outline-offset: var(--focus-outline-offset);
-  }
-
   /* ------------------------------------------
      CITY VIEW — TWO-COLUMN BODY & CALENDAR RAIL
      ------------------------------------------ */
@@ -986,6 +992,7 @@
     display: flex;
     flex-direction: column;
     width: 100%;
+    border-top: 2px solid var(--color-hero-bg);
   }
 
   .catalog-calendar-shortcut {
@@ -1008,6 +1015,10 @@
   .catalog-calendar-shortcut span:last-child {
     font-size: 15px;
     color: var(--color-fg-muted-warm);
+  }
+
+  .catalog-calendar-shortcut--active {
+    border-bottom-color: var(--color-action-primary);
   }
 
   .catalog-calendar-shortcut--active,
@@ -1159,19 +1170,21 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 12px;
+    border-top: 2px solid var(--color-hero-bg);
+    padding-top: 16px;
     padding-bottom: 24px;
   }
 
   .city-stream-day-head--ruled {
-    border-bottom: 1px solid var(--color-hero-bg);
+    border-bottom: 1px solid var(--color-border);
     padding-bottom: 18px;
   }
 
   .city-stream-heading {
-    font-size: 30px;
+    font-size: 36px;
     font-weight: var(--font-weight-bold);
     letter-spacing: -0.03em;
-    line-height: 36px;
+    line-height: 42px;
     color: var(--color-hero-bg);
     margin: 0;
   }
@@ -1277,6 +1290,7 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: 50% 20%;
     display: block;
   }
 
@@ -1324,12 +1338,6 @@
     line-height: 24px;
     color: var(--color-hero-bg);
     text-align: right;
-  }
-
-  .city-event-price--muted {
-    font-size: 14px;
-    color: var(--color-fg-muted-warm);
-    white-space: nowrap;
   }
 
   .city-expand-row {
@@ -1471,6 +1479,69 @@
   }
 
   /* ------------------------------------------
+     SHARED ROW FEEDBACK, POSTER HAIRLINE, FIELD HOVER
+     ------------------------------------------ */
+
+  :is(
+      .city-event-row,
+      .catalog-active-row,
+      .catalog-country-row,
+      .city-accordion-row,
+      .city-week-day-row,
+      .city-expand-row,
+      .catalog-calendar-shortcut,
+      .catalog-later-month-row
+    ) {
+    --row-tint: transparent;
+    background-color: var(--row-tint);
+    box-shadow: -12px 0 0 var(--row-tint), 12px 0 0 var(--row-tint);
+    transition: background-color var(--transition-fast), box-shadow var(--transition-fast);
+  }
+
+  @media (hover: hover) {
+    :is(
+        .city-event-row,
+        .catalog-active-row,
+        .catalog-country-row,
+        .city-accordion-row,
+        .city-week-day-row,
+        .city-expand-row,
+        .catalog-calendar-shortcut,
+        .catalog-later-month-row
+      ):hover {
+      --row-tint: var(--color-bg-secondary);
+    }
+
+    .catalog-jump-input:hover,
+    .catalog-select-wrap:hover,
+    .city-switcher-btn:hover {
+      border-color: var(--color-fg-muted);
+    }
+  }
+
+  :is(
+      .city-event-row,
+      .catalog-active-row,
+      .catalog-country-row,
+      .city-accordion-row,
+      .city-week-day-row,
+      .city-expand-row,
+      .catalog-calendar-shortcut,
+      .catalog-later-month-row
+    ):active {
+    --row-tint: var(--color-bg-tertiary);
+  }
+
+  .city-event-thumb,
+  .catalog-tonight-poster,
+  .catalog-poster-placeholder,
+  .poster-media-item-image,
+  .poster-media-item-video {
+    outline: 1px solid var(--color-ink-a12);
+    outline-offset: -1px;
+  }
+
+  /* ------------------------------------------
      TABLET BREAKPOINT
      ------------------------------------------ */
 
@@ -1478,6 +1549,10 @@
     .catalog-main,
     .city-main {
       padding-inline: 24px;
+    }
+
+    .catalog-active-row {
+      align-items: center;
     }
 
     .catalog-country-cities-grid,
@@ -1680,13 +1755,15 @@
       color: var(--color-fg-muted-warm);
     }
 
-    .catalog-active-count {
+    .catalog-active-count,
+    .catalog-active-count--today,
+    .catalog-active-count--zero {
       font-size: 18px;
       line-height: 24px;
     }
 
     .catalog-directory-section {
-      padding: 64px 20px 0;
+      padding: 64px 20px;
     }
 
     .catalog-directory-header {
@@ -1715,7 +1792,7 @@
     }
 
     .catalog-countries-list {
-      border-top: 1px solid var(--color-border);
+      border-top: 1px solid var(--color-hero-bg);
     }
 
     .catalog-country-row {
@@ -1749,7 +1826,7 @@
     }
 
     .catalog-tonight-section {
-      padding: 64px 20px;
+      padding: 64px 20px 0;
       gap: 28px;
     }
 
@@ -1939,7 +2016,7 @@
 
     .city-filter-bar {
       border-bottom: none;
-      padding: 10px 20px 44px;
+      padding: 8px 20px 24px;
       overflow-x: auto;
       scrollbar-width: none;
     }
@@ -1954,13 +2031,11 @@
 
     .city-free-toggle {
       gap: 6px;
-      height: 40px;
+      height: 44px;
     }
 
     .city-kind-tab {
-      height: 40px;
-      border-bottom: none;
-      padding: 0;
+      height: 44px;
     }
 
     .city-body {
@@ -2028,9 +2103,6 @@
     .city-event-mobile-price {
       font-size: 14px;
       line-height: 22px;
-    }
-
-    .city-event-mobile-price:not(.city-event-price--muted) {
       color: var(--color-hero-bg);
     }
 

@@ -1,7 +1,7 @@
 @layer components {
   .site-footer {
     margin-top: auto;
-    background-color: var(--color-bg-primary);
+    background-color: var(--color-bg-secondary);
     border-top: 1px solid var(--color-border);
     width: 100%;
   }

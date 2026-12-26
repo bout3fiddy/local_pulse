@@ -156,6 +156,7 @@
   .about-quote-card-meta {
     display: flex;
     flex-direction: column;
+    gap: 4px;
     line-height: var(--line-height-snug);
   }
 

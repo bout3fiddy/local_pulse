@@ -297,14 +297,14 @@ export function formatEventRowPrice(
 ): { text: string; muted: boolean } {
   const pricing = raw as PricingPayload | null | undefined;
   if (!pricing || typeof pricing !== 'object') {
-    return { text: 'no price given', muted: true };
+    return { text: '', muted: true };
   }
   if (pricing.free === true) {
     return { text: 'Free', muted: false };
   }
   const formatted = formatPricingPayload(pricing);
   if (!formatted) {
-    return { text: 'no price given', muted: true };
+    return { text: '', muted: true };
   }
   if (formatted === 'FREE') {
     return { text: 'Free', muted: false };

@@ -33,4 +33,24 @@ describe('catalog styles', () => {
       expect(faces, file).toEqual(expect.arrayContaining(weights));
     }
   });
+
+  it('draws the active-city focus ring around the whole row', () => {
+    const css = read('styles/views/_catalog.css');
+    expect(css).toMatch(
+      /\.catalog-active-city-link:focus-visible::after\s*\{\s*outline:\s*var\(--focus-outline\);/,
+    );
+  });
+
+  it('keeps the highlighted quote author clear of the line above', () => {
+    expect(read('styles/views/_about.css')).toMatch(/\.about-quote-card-meta\s*\{[^}]*\bgap:\s*4px/);
+  });
+
+  it('gives buttons and controls a visible keyboard focus ring in @layer base', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
+    // Unlayered `outline: none` on button:focus-visible silently defeats every layered focus rule.
+    expect(css).not.toMatch(/button:focus-visible[\s\S]*?outline:\s*none/);
+    expect(css).toMatch(
+      /@layer\s+base\s*\{[\s\S]*?:where\([^)]*button[^)]*\[role='button'\][^)]*\):focus-visible\s*\{[\s\S]*?outline:\s*var\(--focus-outline\);[\s\S]*?outline-offset:\s*var\(--focus-outline-offset\);/,
+    );
+  });
 });

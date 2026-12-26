@@ -105,7 +105,7 @@ describe('catalogTimeUtils event bucketing & pricing', () => {
       text: '€10 to €20',
       muted: false,
     });
-    expect(formatEventRowPrice(null)).toEqual({ text: 'no price given', muted: true });
+    expect(formatEventRowPrice(null)).toEqual({ text: '', muted: true });
     expect(
       isEventFree(buildEventSummary({ pricing: { free: true, price_unknown: false } })),
     ).toBe(true);

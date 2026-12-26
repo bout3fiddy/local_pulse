@@ -10,7 +10,7 @@ import {
   formatVenueLine,
 } from './catalogTimeUtils';
 
-const POSTERS_PER_ROW = 4;
+const POSTERS_PER_ROW = 3;
 
 /** Used until the image reports its own size; the feed carries no dimensions. */
 const FALLBACK_POSTER_RATIO = 16 / 9;

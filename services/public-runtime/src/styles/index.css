@@ -269,11 +269,11 @@ body {
   color: var(--color-fg-primary);
 }
 
-button:focus,
-button:focus-visible,
-[role='button']:focus,
-[role='button']:focus-visible {
-  outline: none;
+@layer base {
+  :where(a, button, input, select, textarea, [role='button']):focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

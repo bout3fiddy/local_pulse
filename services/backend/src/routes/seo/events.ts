@@ -12,6 +12,8 @@
  * representation suffix) when the requested URL doesn't match.
  */
 
+import { existsSync } from "node:fs";
+
 import type { Context, Hono } from "hono";
 
 import type { EventDetail } from "@localpulse/api-contracts";
@@ -204,6 +206,21 @@ function buildHeadSnippet(metadata: EventPageMetadata, noindex: boolean): string
   return tags.join("\n");
 }
 
+export function renderEventNotFoundHtml(distDir: string): string {
+  const indexPath = resolveFrontendIndexPath(distDir);
+  if (!existsSync(indexPath)) {
+    return EVENT_NOT_FOUND_HTML;
+  }
+  let doc = readFrontendIndexHtml(indexPath);
+  doc = stripBaselineSeoTags(doc);
+  doc = replaceOrInsert(
+    doc,
+    TITLE_TAG_RE,
+    "<title>Event not found | Local Pulse</title>",
+  );
+  return insertBeforeHeadClose(doc, '<meta name="robots" content="noindex">');
+}
+
 export function renderEventPageHtml(
   metadata: EventPageMetadata,
   options: { distDir: string; noindex: boolean },
@@ -267,9 +284,13 @@ async function renderEventDetailResponse(
   });
 
   if (!detail) {
+    const body =
+      representation === "html"
+        ? renderEventNotFoundHtml(settings.services.frontendDistDir)
+        : spec.notFoundBody;
     // 404 body was chosen by Accept negotiation, so intermediaries must not
     // cross-serve a JSON/Markdown miss to an HTML requester on the same URL.
-    return new Response(spec.notFoundBody, {
+    return new Response(body, {
       status: 404,
       headers: { "Content-Type": spec.mediaType, Vary: "Accept" },
     });

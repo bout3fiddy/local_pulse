@@ -282,4 +282,46 @@ describe("event page content negotiation", () => {
     expect(mdRes.status).toBe(404);
     expect(mdRes.headers.get("Vary") ?? "").toContain("Accept");
   });
+
+  test("HTML 404 returns the styled SPA shell with noindex, status 404, and Vary: Accept", async () => {
+    getEventBySlugMock.mockImplementation(async () => null);
+    const app = await buildApp();
+
+    const res = await app.request(CANONICAL_PATH, {
+      headers: { Accept: "text/html" },
+    });
+    expect(res.status).toBe(404);
+    expect(res.headers.get("Content-Type")).toContain("text/html");
+    expect(res.headers.get("Vary") ?? "").toContain("Accept");
+
+    const html = await res.text();
+    expect(html).toContain('<div id="root"></div>');
+    expect(html).toContain('<meta name="robots" content="noindex">');
+    expect(html).not.toContain('content="Baseline"');
+    expect(html).not.toContain('"@type":"WebSite"');
+  });
+
+  test("HTML 404 falls back to plain HTML when built frontend dist is missing", async () => {
+    const prevDistDir = process.env.FRONTEND_DIST_DIR;
+    process.env.FRONTEND_DIST_DIR = "/nonexistent-frontend-dist-dir";
+    resetSettingsForTesting();
+
+    try {
+      getEventBySlugMock.mockImplementation(async () => null);
+      const app = await buildApp();
+
+      const res = await app.request(CANONICAL_PATH, {
+        headers: { Accept: "text/html" },
+      });
+      expect(res.status).toBe(404);
+      expect(res.headers.get("Content-Type")).toContain("text/html");
+      expect(res.headers.get("Vary") ?? "").toContain("Accept");
+
+      const html = await res.text();
+      expect(html).toContain("<h1>404 - Event Not Found</h1>");
+    } finally {
+      process.env.FRONTEND_DIST_DIR = prevDistDir;
+      resetSettingsForTesting();
+    }
+  });
 });
