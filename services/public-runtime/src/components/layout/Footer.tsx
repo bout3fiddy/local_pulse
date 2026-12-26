@@ -1,90 +1,75 @@
-import { For } from "solid-js";
-import { A } from "@solidjs/router";
-import { LogoMark } from "@/design-system";
-
-const FOOTER_LINKS = [
-  { label: "About", href: "/about" },
-  { label: "Privacy", href: "/privacy" },
-  { label: "Terms", href: "/terms" },
-  { label: "Developers", href: "/dev" },
-  {
-    label: "Instagram",
-    href: "https://www.instagram.com/nanda.swadhin/",
-    external: true,
-  },
-  { label: "X", href: "https://x.com/fiddyresearch", external: true },
-] as const;
+import { A } from '@solidjs/router';
 
 interface FooterProps {
-  /** True while the user is in "Show More" infinite-scroll mode — sets up
-   *  sticky positioning and the hidden translateY offset so the sticky-toggle
-   *  can animate on mobile. */
-  paginating?: boolean;
-  /** True when the sticky footer should be visible at the viewport bottom
-   *  (only meaningful while `paginating` is also true). */
-  sticky?: boolean;
+  cityName?: string;
+  citySlug?: string;
+  timezoneNote?: string;
 }
 
-/**
- * Application footer with inline brand + link row.
- */
+const DEFAULT_CITY_NAME = 'Utrecht';
+const DEFAULT_CITY_SLUG = 'utrecht';
+
 function Footer(props: FooterProps = {}) {
+  const cityName = () => props.cityName?.trim() || DEFAULT_CITY_NAME;
+  const citySlug = () => props.citySlug?.trim() || DEFAULT_CITY_SLUG;
+  const timezoneNote = () => props.timezoneNote || 'Times are local to each city';
+
   return (
-    <footer
-      class="site-footer"
-      classList={{
-        "site-footer--paginating": props.paginating,
-        "site-footer--sticky": props.sticky,
-      }}
-    >
+    <footer class="site-footer">
       <div class="site-footer-inner">
-        <div class="site-footer-brand">
-          <A href="/" class="site-footer-logo" aria-label="Local Pulse">
-            <LogoMark size={28} class="site-footer-logo-mark" />
-            <span class="site-footer-logo-wordmark" aria-hidden="true">
-              <span class="site-footer-logo-wordmark-primary">local</span>
-              <span class="site-footer-logo-wordmark-accent">Pulse</span>
-            </span>
-          </A>
+        <div class="site-footer-feeds-band">
+          <div class="site-footer-feeds-intro">
+            <h2 class="site-footer-feeds-heading">Feeds and MCP</h2>
+            <p class="site-footer-feeds-copy">
+              Each city has a calendar feed and a JSON file. Details are in the{' '}
+              <A href="/dev" class="site-footer-inline-link">
+                CLI &amp; MCP docs
+              </A>
+              .
+            </p>
+          </div>
+
+          <div class="site-footer-feeds-list">
+            <div class="site-footer-feed-row">
+              <a href={`/${citySlug()}.ics`} class="site-footer-feed-url">
+                localpulse.nl/{citySlug()}.ics
+              </a>
+              <p class="site-footer-feed-desc">Calendar feed for {cityName()}</p>
+            </div>
+            <div class="site-footer-feed-row">
+              <a href={`/${citySlug()}.json`} class="site-footer-feed-url">
+                localpulse.nl/{citySlug()}.json
+              </a>
+              <p class="site-footer-feed-desc">{cityName()} events as JSON</p>
+            </div>
+            <div class="site-footer-feed-row">
+              <a href="/mcp" class="site-footer-feed-url">
+                localpulse.nl/mcp
+              </a>
+              <p class="site-footer-feed-desc">Read-only MCP server for all cities</p>
+            </div>
+          </div>
         </div>
-        <div class="site-footer-links">
-          <For each={FOOTER_LINKS}>
-            {(link) => (
-              <FooterLink
-                href={link.href}
-                external={"external" in link && link.external}
-              >
-                {link.label}
-              </FooterLink>
-            )}
-          </For>
+
+        <div class="site-footer-bottom-band">
+          <div class="site-footer-links">
+            <A href="/about" class="site-footer-link">
+              About
+            </A>
+            <A href="/dev" class="site-footer-link">
+              CLI &amp; MCP
+            </A>
+            <A href="/privacy" class="site-footer-link">
+              Privacy
+            </A>
+            <A href="/terms" class="site-footer-link">
+              Terms
+            </A>
+          </div>
+          <p class="site-footer-tz">{timezoneNote()}</p>
         </div>
       </div>
     </footer>
-  );
-}
-
-function FooterLink(props: {
-  href: string;
-  children: string;
-  external?: boolean;
-}) {
-  if (props.external) {
-    return (
-      <a
-        href={props.href}
-        class="site-footer-link"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {props.children}
-      </a>
-    );
-  }
-  return (
-    <A href={props.href} class="site-footer-link">
-      {props.children}
-    </A>
   );
 }
 

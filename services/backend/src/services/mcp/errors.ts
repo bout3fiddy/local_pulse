@@ -110,7 +110,7 @@ export function eventNotFound(): McpErrorPayload {
   return {
     code: MCP_CODES.EVENT_NOT_FOUND,
     message:
-      "Event not found. If you have a title or venue, try localpulse.search.events instead.",
+      "Event not found. Try localpulse.events.list to browse available poster IDs.",
     httpStatus: 404,
     data: { error_code: "event_not_found" },
   };

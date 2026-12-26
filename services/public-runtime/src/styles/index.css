@@ -1,30 +1,18 @@
 @import 'tailwindcss';
 @import '../design-system/styles/components/_skeuo-btn.css';
-@import '../design-system/styles/components/_auth.css';
-@import '../design-system/styles/components/_device-approval-card.css';
-@import '../design-system/styles/components/_autocomplete.css';
 @import '../design-system/styles/components/_modal-shell.css';
-@import '../design-system/styles/components/_filter-chip-base.css';
-@import '../design-system/styles/components/_search-intent-chips.css';
-@import '../design-system/styles/components/_city-context-chips.css';
-@import '../design-system/styles/components/_city-picker.css';
-@import '../design-system/styles/components/_filter-chip-track.css';
-@import '../design-system/styles/components/_profile-menu.css';
-@import '../design-system/styles/components/_onboarding-modal.css';
 @import '../design-system/styles/components/_empty-state.css';
 @import '../design-system/styles/components/_toast.css';
 @import '../design-system/styles/components/_date-badge.css';
 @import '../design-system/styles/components/_schedule-module.css';
 @import '../design-system/styles/components/_footer.css';
 @import '../design-system/styles/components/_site-header.css';
-@import '../design-system/styles/components/_landing-hero.css';
-@import '../design-system/styles/components/_landing-filter-bar.css';
-@import '../design-system/styles/components/_poster-surfaces.css';
 @import '../design-system/styles/components/_today-badge.css';
 @import '../design-system/styles/components/_event-page.css';
 @import '../design-system/styles/components/_image-lightbox.css';
 @import '../design-system/styles/components/_shared-typography.css';
 @import '../design-system/styles/components/_page-content-shell.css';
+@import '../design-system/styles/views/_catalog.css';
 @import '../design-system/styles/views/_legal.css';
 @import '../design-system/styles/views/_about.css';
 @import '../design-system/tokens/fonts.css';
@@ -33,8 +21,6 @@
 
 /* ============================================
    ANIMATIONS
-   Shared @keyframes live in `../design-system/tokens/motion.css` (imported
-   via tokens/index.css above). Only utility wrappers live here.
    ============================================ */
 
 @utility animate-slide-in-right {
@@ -64,10 +50,6 @@
    COMPONENT LAYER
    ============================================ */
 @layer components {
-
-  /* ------------------------------------------
-     GLOBAL SCROLLBAR
-     ------------------------------------------ */
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--color-scrollbar-thumb) var(--color-scrollbar-track);
@@ -95,8 +77,6 @@
   *::-webkit-scrollbar-corner {
     background: var(--color-scrollbar-track);
   }
-
-
 }
 
 /* ============================================
@@ -111,7 +91,7 @@ html {
 }
 
 body {
-  @apply bg-bg-primary text-fg-primary font-mono antialiased;
+  @apply bg-bg-primary text-fg-primary font-sans antialiased;
   min-height: 100dvh;
   overflow-x: clip;
 }
@@ -124,7 +104,6 @@ body {
   gap: 8px;
 }
 
-/* Section title row: h2 + inline prev/next */
 .mcp-flat .mcp-section-title-row {
   display: flex;
   align-items: baseline;
@@ -140,7 +119,6 @@ body {
   flex-shrink: 0;
 }
 
-/* Sidebar CTA group — sits below nav links inside sticky container */
 .mcp-flat .mcp-sidebar-cta-group {
   display: flex;
   flex-direction: column;
@@ -155,7 +133,6 @@ body {
   font-size: 10px;
 }
 
-/* Mobile sticky CTA strip */
 .mcp-mobile-cta-strip {
   display: flex;
   gap: 8px;
@@ -180,9 +157,6 @@ body {
   }
 }
 
-/* Mobile section text tabs — horizontal scroll only. `overflow-x: auto`
-   implicitly promotes `overflow-y` to non-visible per spec; pin it to
-   `hidden` so long content never gains a vertical scroll axis. */
 .mcp-flat .mcp-mobile-section-tabs {
   display: flex;
   gap: 16px;
@@ -200,7 +174,7 @@ body {
   font-family: var(--font-sans), sans-serif;
   font-size: 13px;
   font-weight: var(--font-weight-medium);
-  color: #8A7E74;
+  color: var(--color-fg-muted);
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
@@ -215,14 +189,12 @@ body {
   color: var(--color-fg-primary);
 }
 
-.mcp-flat .mcp-mobile-section-tab[data-active="true"] {
+.mcp-flat .mcp-mobile-section-tab[data-active='true'] {
   color: var(--color-action-primary);
   font-weight: var(--font-weight-semibold);
   border-bottom-color: var(--color-action-primary);
 }
 
-/* Mobile doc type selector + section chips — sticky so the tabs stay
-   in view while scrolling through long sections. */
 .mcp-flat .mcp-mobile-doc-selector {
   display: flex;
   flex-direction: column;
@@ -248,7 +220,7 @@ body {
   font-family: var(--font-mono), monospace;
   font-size: 11px;
   font-weight: var(--font-weight-medium);
-  color: #8A7E74;
+  color: var(--color-fg-muted);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   background: none;
@@ -257,15 +229,11 @@ body {
   cursor: pointer;
 }
 
-.mcp-flat .mcp-mobile-doc-tab[data-active="true"] {
+.mcp-flat .mcp-mobile-doc-tab[data-active='true'] {
   font-weight: var(--font-weight-semibold);
   color: var(--color-action-primary);
 }
 
-/* Custom chip CSS removed — using text underline tabs on mobile */
-
-/* Prev / Next buttons — label truncates with ellipsis on narrow
-   viewports so the second button never overflows the row. */
 .mcp-flat .mcp-prev-next-btn {
   display: inline-flex;
   align-items: center;
@@ -295,54 +263,17 @@ body {
   min-width: 0;
 }
 
-/* Desktop: hide mobile-only elements */
 @media (min-width: 768px) {
   .mcp-flat .mcp-mobile-doc-selector {
     display: none;
   }
 }
 
-/* View Transitions: avoid crossfading the whole page; keep focus on named poster transitions.
-   Important: don't just disable the animation, because the UA fade-in sets `::view-transition-new(root)`
-   to start at `opacity: 0`. If we remove the animation without forcing opacity, the modal won't appear
-   until the transition ends (looks like a hitch where the grid "wins" during the open animation). */
-html.vt-active::view-transition-old(root) {
-  animation: none;
-  opacity: 0;
+.mcp-flat .cli-version-line strong {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-primary);
 }
 
-html.vt-active::view-transition-new(root) {
-  animation: none;
-  opacity: 1;
-}
-
-/* "Staging" for event expansion: keep the shared elements on top of the page snapshots,
-   and use a springier timing for the card expansion. */
-html::view-transition-group(.event-card) {
-  z-index: var(--z-modal);
-  animation-duration: 420ms;
-  animation-timing-function: var(--ease-spring);
-}
-
-html::view-transition-group(.event-poster) {
-  z-index: calc(var(--z-modal) + 1);
-  animation-duration: 420ms;
-  animation-timing-function: var(--ease-spring);
-}
-
-/* Nest poster transitions under the card transition (when supported) so the poster stays clipped
-   and moves with the card as it expands. */
-.poster-card,
-.expansion-shell {
-  view-transition-group: contain;
-}
-
-.poster-card-img,
-.poster-media-item-image {
-  view-transition-group: nearest;
-}
-
-/* Remove default browser focus outline - components handle their own focus styles */
 button:focus,
 button:focus-visible,
 [role='button']:focus,
@@ -350,9 +281,6 @@ button:focus-visible,
   outline: none;
 }
 
-/* ============================================
-   REDUCED MOTION - Accessibility
-   ============================================ */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -363,131 +291,7 @@ button:focus-visible,
     scroll-behavior: auto;
   }
 
-  /* Disable transforms that create motion */
-  .poster-card:hover,
-  .poster-card:active,
-  .hero-btn-explore:hover,
-  .header-publish-btn:hover,
   .date-badge:hover {
     transform: none;
   }
-
-  .like-button-heart--pop {
-    animation: none;
-  }
-
-  .landing-hero-content {
-    animation: none;
-  }
-
-  /* Processing button: show static indicator instead of animations */
-  .header-publish-btn--processing::after {
-    display: none;
-  }
-
-  .header-publish-spinner {
-    background: conic-gradient(white 0deg 270deg, transparent 270deg 360deg);
-  }
-}
-
-/* ---------------------------------------------------------------------------
-   Editorial charter section on /dev (pages/devdocs/cli/CharterSection.tsx).
-   Renders the full draft-quality.md markdown with prose spacing restored —
-   the devdocs "mcp-flat" reset strips default margins, so the charter body
-   has to re-establish its own rhythm.
-   --------------------------------------------------------------------------- */
-
-.mcp-flat .charter-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  line-height: 1.6;
-  color: var(--color-fg-primary);
-}
-
-.mcp-flat .charter-body .charter-heading {
-  margin-top: 1.5rem;
-  margin-bottom: 0.25rem;
-  font-size: 1.25rem;
-  font-weight: var(--font-weight-semibold);
-  scroll-margin-top: 7rem;
-}
-
-.mcp-flat .charter-body .charter-heading:first-child {
-  margin-top: 0;
-}
-
-.mcp-flat .charter-body .charter-subheading {
-  margin-top: 1rem;
-  font-size: 1rem;
-  font-weight: var(--font-weight-semibold);
-}
-
-.mcp-flat .charter-body .charter-text {
-  margin: 0;
-  color: var(--color-fg-secondary);
-}
-
-.mcp-flat .charter-body .charter-list {
-  margin: 0;
-  padding-left: 1.25rem;
-  list-style: disc;
-  color: var(--color-fg-secondary);
-}
-
-.mcp-flat .charter-body .charter-list ol.charter-list {
-  list-style: decimal;
-}
-
-.mcp-flat .charter-body .charter-list li {
-  margin: 0.125rem 0;
-}
-
-.mcp-flat .charter-body .charter-blockquote {
-  margin: 0;
-  padding: 0.5rem 1rem;
-  border-left: 3px solid var(--color-border);
-  color: var(--color-fg-secondary);
-  font-style: italic;
-}
-
-.mcp-flat .charter-body .charter-code {
-  margin: 0;
-  padding: 0.75rem 1rem;
-  background: var(--color-bg-secondary);
-  border: 1px solid var(--color-border);
-  border-radius: 0.375rem;
-  font-size: var(--mcp-fs-sm);
-  overflow-x: auto;
-}
-
-.mcp-flat .charter-body .charter-inline-code {
-  padding: 0.1rem 0.3rem;
-  background: var(--color-bg-secondary);
-  border-radius: 0.25rem;
-  font-size: 0.92em;
-}
-
-.mcp-flat .charter-body .charter-table {
-  margin: 0;
-  border-collapse: collapse;
-  width: 100%;
-  font-size: var(--mcp-fs-sm);
-}
-
-.mcp-flat .charter-body .charter-table th,
-.mcp-flat .charter-body .charter-table td {
-  padding: 0.4rem 0.6rem;
-  border: 1px solid var(--color-border);
-  text-align: left;
-}
-
-.mcp-flat .charter-toc ul {
-  padding-left: 0;
-  list-style: none;
-}
-
-.mcp-flat .cli-version-line strong {
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-fg-primary);
 }

@@ -431,6 +431,7 @@
   /* Warm-grey foreground ramp (editorial body text palette) */
   --color-fg-placeholder: #b8ada3;
   --color-fg-muted: #857a70;
+  --color-fg-muted-warm: #6e655d;
   --color-fg-body: #5a524a;
 
   /* White highlight alphas (skeuo glass / dome highlights). */

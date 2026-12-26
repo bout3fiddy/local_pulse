@@ -1,8 +1,6 @@
 import type { EventDetail, EventSummary } from '@localpulse/api-contracts';
-import type { UserPoster } from '@/lib/api/events';
 
 const UNTITLED_EVENT_TITLE = 'Untitled';
-const EMPTY_POSTER_URL = '';
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const HTML_ENTITY_PATTERN = /&[a-zA-Z0-9#]+;/;
 const MS_IN_DAY = 24 * 60 * 60 * 1000;
@@ -32,40 +30,6 @@ const DEFAULT_EVENT_SUMMARY_FIELDS = {
   rejection_details: null,
   published: true,
 } satisfies Omit<EventSummary, 'poster_id' | 'title' | 'poster_url'>;
-
-function createEventSummaryFallback(input: {
-  posterId: string;
-  title?: string | null;
-  posterUrl?: string | null;
-  eventDate?: string | null;
-  venueName?: string | null;
-  venueCity?: string | null;
-  published?: boolean;
-}): EventSummary {
-  const trimmedTitle = input.title?.trim();
-  return {
-    ...DEFAULT_EVENT_SUMMARY_FIELDS,
-    poster_id: input.posterId,
-    title: trimmedTitle && trimmedTitle.length > 0 ? trimmedTitle : UNTITLED_EVENT_TITLE,
-    poster_url: input.posterUrl ?? EMPTY_POSTER_URL,
-    event_datetime: input.eventDate ?? null,
-    venue_name: input.venueName ?? null,
-    venue_city: input.venueCity ?? null,
-    published: input.published ?? true,
-  };
-}
-
-export function createEventSummaryFromUserPoster(poster: UserPoster): EventSummary {
-  return createEventSummaryFallback({
-    posterId: poster.poster_id,
-    title: poster.title,
-    posterUrl: poster.poster_url,
-    eventDate: poster.event_date,
-    venueName: poster.venue_name,
-    venueCity: poster.venue_city,
-    published: poster.published ?? true,
-  });
-}
 
 export function createEventSummaryFromDetail(
   detail: EventDetail,

@@ -5,8 +5,10 @@ import Layout from './Layout';
 import Footer from './Footer';
 
 vi.mock('@solidjs/router', () => ({
-  A: (props: { href: string; children: JSX.Element }) => (
-    <a href={props.href}>{props.children}</a>
+  A: (props: { href: string; class?: string; children: JSX.Element }) => (
+    <a href={props.href} class={props.class}>
+      {props.children}
+    </a>
   ),
 }));
 
@@ -23,23 +25,17 @@ describe('layout components', () => {
     expect(screen.getByTestId('child')).toBeInTheDocument();
   });
 
-  it('renders flat footer links including MCP', () => {
-    render(() => <Footer />);
+  it('renders two-band feeds and site links footer', () => {
+    render(() => <Footer cityName="Amsterdam" citySlug="amsterdam" timezoneNote="All times are Dutch local time" />);
 
-    const expectedLinks = [
-      { name: /^about$/i, href: '/about' },
-      { name: /^privacy$/i, href: '/privacy' },
-      { name: /^terms$/i, href: '/terms' },
-      { name: /^developers$/i, href: '/dev' },
-      { name: /^instagram$/i, href: 'https://www.instagram.com/nanda.swadhin/' },
-      { name: /^x$/i, href: 'https://x.com/fiddyresearch' },
-    ];
-
-    for (const { name, href } of expectedLinks) {
-      expect(screen.getByRole('link', { name })).toHaveAttribute('href', href);
-    }
-
-    // No column headings in the flat footer
-    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /feeds and mcp/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /localpulse\.nl\/amsterdam\.ics/i })).toHaveAttribute('href', '/amsterdam.ics');
+    expect(screen.getByRole('link', { name: /localpulse\.nl\/amsterdam\.json/i })).toHaveAttribute('href', '/amsterdam.json');
+    expect(screen.getByRole('link', { name: /localpulse\.nl\/mcp/i })).toHaveAttribute('href', '/mcp');
+    expect(screen.getByRole('link', { name: /^about$/i })).toHaveAttribute('href', '/about');
+    expect(screen.getByRole('link', { name: /^cli & mcp$/i })).toHaveAttribute('href', '/dev');
+    expect(screen.getByRole('link', { name: /^privacy$/i })).toHaveAttribute('href', '/privacy');
+    expect(screen.getByRole('link', { name: /^terms$/i })).toHaveAttribute('href', '/terms');
+    expect(screen.getByText('All times are Dutch local time')).toBeInTheDocument();
   });
 });

@@ -1,11 +1,14 @@
 export { api, ApiError } from './client';
-export { fetchVenueSuggestions, type VenueSuggestion } from './venues';
 export {
   fetchEvents,
-  fetchPastEvents,
-  fetchCityCounts,
-  searchEvents,
-  checkCanEdit,
-  type CanEditResponse,
-  type PosterStatus,
+  fetchEventDetail,
+  fetchEventDetailBySlug,
+  fetchEventDetailsBatch,
 } from './events';
+export {
+  fetchCatalog,
+  fetchCityCatalog,
+  type CatalogCity,
+  type CatalogResponse,
+  type CityCatalogResponse,
+} from './catalog';

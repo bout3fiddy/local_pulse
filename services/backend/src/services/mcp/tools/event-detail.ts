@@ -1,12 +1,6 @@
 /**
  * `localpulse.events.get_detail` handler — sectioned detail with bounded
  * payloads projected through MCP-owned types (see `./projections.ts`).
- *
- * The `sections` argument filters which top-level slices are returned
- * (`event | entities | media | links`). Excess lengths are rejected with
- * `-32602 invalid_params`.
- *
- * `result.content[0].text` is `"Event: {title}"` per the MCP contract.
  */
 import { z } from "zod";
 
@@ -33,8 +27,6 @@ import {
 const MAX_DETAIL_SECTIONS = EVENT_DETAIL_SECTIONS.length;
 
 export type EventDetailInput = z.infer<typeof EventDetailArgsSchema>;
-
-// Re-export the contract type so callers importing via this module keep working.
 export type { EventDetailResult };
 
 interface SectionContext {
@@ -72,7 +64,6 @@ export async function handleEventDetail(
   const detail = await getEventDetail({
     sql: getPool(),
     poster_id: input.poster_id,
-    include_private: false,
   });
   if (!detail) throw eventNotFound();
 
@@ -80,7 +71,6 @@ export async function handleEventDetail(
   const frontendUrl = toAbsoluteUrl(buildEventPathFromDetail(detail), siteUrl);
   const ctx: SectionContext = { frontendUrl };
 
-  // Stable ordering + de-duplication (first-occurrence wins).
   const uniqueSections = Array.from(new Set(input.sections));
   const sectionsOut: EventDetailResult["sections"] = {};
   for (const section of uniqueSections) {

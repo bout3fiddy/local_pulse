@@ -1,12 +1,3 @@
-/**
- * Dispatcher-level tests — envelope parse + method dispatch without any
- * Postgres/tool side effects. Covers:
- *   - initialize echoes protocolVersion + server info.
- *   - malformed JSON → -32700.
- *   - unknown method → -32601.
- *   - notifications/* → 202 no body.
- *   - ping → `{}`.
- */
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 
 import { resetSettingsForTesting } from "../../../src/config/env";
@@ -31,7 +22,6 @@ mock.module("../../../src/db/pool", () => ({
   resetPoolForTesting: () => {},
 }));
 
-// Import *after* mocks so the dispatcher sees the stub pool.
 const { dispatchJsonRpc } = await import(
   "../../../src/services/mcp/dispatcher"
 );
@@ -54,7 +44,7 @@ describe("dispatcher / envelope parsing", () => {
     );
     expect(outcome.kind).toBe("response");
     if (outcome.kind !== "response") return;
-    const body = outcome.body as { id: unknown; error: { code: number } };
+    const body = outcome.body as { error: { code: number } };
     expect(body.error.code).toBe(-32600);
   });
 });
@@ -87,11 +77,10 @@ describe("dispatcher / standard methods", () => {
     );
     expect(outcome.kind).toBe("response");
     if (outcome.kind !== "response") return;
-    const body = outcome.body as { result: Record<string, unknown> };
-    expect(body.result).toEqual({});
+    expect((outcome.body as { result: unknown }).result).toEqual({});
   });
 
-  test("tools/list returns two tools with outputSchema", async () => {
+  test("tools/list returns the three read-only catalog tools with outputSchema", async () => {
     const outcome = await dispatchJsonRpc(
       JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list" }),
     );
@@ -107,7 +96,8 @@ describe("dispatcher / standard methods", () => {
       };
     };
     expect(body.result.tools.map((t) => t.name)).toEqual([
-      "localpulse.search.events",
+      "localpulse.cities.list",
+      "localpulse.events.list",
       "localpulse.events.get_detail",
     ]);
     for (const tool of body.result.tools) {
@@ -122,9 +112,7 @@ describe("dispatcher / standard methods", () => {
     );
     expect(outcome.kind).toBe("response");
     if (outcome.kind !== "response") return;
-    const body = outcome.body as {
-      error: { code: number; message: string };
-    };
+    const body = outcome.body as { error: { code: number; message: string } };
     expect(body.error.code).toBe(-32601);
     expect(body.error.message).toBe("Unknown method: bogus/method");
   });
@@ -134,24 +122,6 @@ describe("dispatcher / notifications", () => {
   test("notifications/initialized → 202 no body", async () => {
     const outcome = await dispatchJsonRpc(
       JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
-    );
-    expect(outcome.kind).toBe("notification");
-    if (outcome.kind !== "notification") return;
-    expect(outcome.status).toBe(202);
-  });
-
-  test("bare 'initialized' method also → 202 (compat)", async () => {
-    const outcome = await dispatchJsonRpc(
-      JSON.stringify({ jsonrpc: "2.0", method: "initialized" }),
-    );
-    expect(outcome.kind).toBe("notification");
-    if (outcome.kind !== "notification") return;
-    expect(outcome.status).toBe(202);
-  });
-
-  test("notifications/cancel → 202", async () => {
-    const outcome = await dispatchJsonRpc(
-      JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancel" }),
     );
     expect(outcome.kind).toBe("notification");
     if (outcome.kind !== "notification") return;

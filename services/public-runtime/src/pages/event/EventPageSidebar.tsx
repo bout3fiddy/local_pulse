@@ -2,34 +2,23 @@ import { For, Show } from 'solid-js';
 import { A } from '@solidjs/router';
 import type { EventSummary } from '@localpulse/api-contracts';
 import { ChevronRightIcon } from '@/components/publish/entityIcons';
+import { createCitySlug } from '@/utils/eventSlug';
 import { createEventPath, formatEventType } from '@/utils/event';
 import { formatShortDateOrNull } from './eventPageUtils';
-
-/**
- * Right-hand column shown on the live `EventPage` (never on drafts). Lists
- * similar events the user might click into and links through to an
- * event-type-filtered Landing page.
- *
- * Takes the similar-events slice of data as props so the page can fetch it
- * with its own resource hook (`useEventPageSimilar`) while this component
- * stays pure.
- */
 
 interface EventPageSidebarProps {
   events: EventSummary[];
   /** Label flips between "Similar Events" and "More in <city>" based on match quality. */
   matchedByType: boolean;
   venueCity: string | null;
-  /** Drives the "Explore similar" href — falls back to `/` when absent. */
   currentEventType: string | null;
-  /** Invoked for plain clicks on the "Explore similar" link (cmd/ctrl/middle-clicks fall through). */
   onNavigate: (href: string) => void;
 }
 
 export default function EventPageSidebar(props: EventPageSidebarProps) {
   const exploreHref = () => {
-    const type = props.currentEventType;
-    return type ? `/?tab=${encodeURIComponent(type)}` : '/';
+    const slug = createCitySlug(props.venueCity);
+    return slug ? `/cities/${slug}` : '/';
   };
 
   return (

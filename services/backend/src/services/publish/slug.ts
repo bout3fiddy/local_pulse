@@ -38,7 +38,7 @@ export function buildEventUrl(input: EventUrlInput): string {
 type SearchBlobSource = {
   readonly unsafe: (
     query: string,
-    params: unknown[],
+    params?: never[],
   ) => Promise<unknown>;
 };
 

@@ -4,11 +4,6 @@
  * Routes:
  *   - `GET /.well-known/agent-skills/index.json`      — skills index.
  *   - `GET /.well-known/agent-skills/:slug/SKILL.md`  — a single SKILL body.
- *
- * Bodies embed absolute URLs derived from the configured `siteUrl`, so we
- * compute them (and their sha256 digests) per-request — keyed by siteUrl so
- * repeated requests don't re-hash unchanged bodies, and index digests can
- * never drift from the bodies served under the same siteUrl.
  */
 
 import type { Hono } from "hono";
@@ -47,29 +42,19 @@ const SKILL_SPECS: readonly SkillSpec[] = [
     name: "localpulse-overview",
     type: "agent-skill",
     description:
-      "What Local Pulse offers and how an agent should navigate its read (MCP) and write (CLI) surfaces.",
+      "What Local Pulse offers and how an agent navigates its read-only catalog feeds, MCP server, and CLI.",
     pick: (b) => b.overview,
   },
   {
-    slug: "search-events",
-    name: "search-events",
+    slug: "browse-events",
+    name: "browse-events",
     type: "agent-skill",
     description:
-      "Search public Local Pulse events over MCP and receive compact cards with frontend URLs.",
-    pick: (b) => b.search,
-  },
-  {
-    slug: "publish-draft",
-    name: "publish-draft",
-    type: "agent-skill",
-    description:
-      "Create and publish a structured Local Pulse event draft via the localpulse CLI.",
-    pick: (b) => b.publish,
+      "List cities and structured upcoming events from the Local Pulse data catalog over MCP or JSON/ICS feeds.",
+    pick: (b) => b.browse,
   },
 ];
 
-// Catalog of slug/name/type/description without bodies — stable across
-// siteUrl changes. Tests and callers that just need the skill list use this.
 export const AGENT_SKILL_CATALOG: ReadonlyArray<Omit<AgentSkill, "body" | "sha256">> =
   SKILL_SPECS.map(({ slug, name, type, description }) => ({
     slug,
@@ -78,8 +63,6 @@ export const AGENT_SKILL_CATALOG: ReadonlyArray<Omit<AgentSkill, "body" | "sha25
     description,
   }));
 
-// Memoize per-siteUrl so identical requests don't re-hash bodies. Typical
-// prod usage has exactly one siteUrl; tests flip it repeatedly.
 const skillsBySiteUrl = new Map<string, readonly AgentSkill[]>();
 
 export function buildAgentSkills(siteUrl: string): readonly AgentSkill[] {

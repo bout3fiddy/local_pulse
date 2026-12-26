@@ -20,7 +20,6 @@ import { publishDraft } from "../../../src/services/publish";
 import {
   PublishDuplicateError,
 } from "../../../src/services/publish/errors";
-import { registerPublishRoute } from "../../../src/routes/drafts/publish";
 import type { AsyncStorageClient } from "../../../src/storage/async";
 import type { ObjectMetadata, ObjectPayload } from "../../../src/storage/sync";
 import type { PublishDeps } from "../../../src/services/publish";
@@ -821,13 +820,5 @@ describe("POST /api/drafts/:draftId/publish — 409 duplicate envelope", () => {
         },
       },
     });
-  });
-
-  // Sanity: our registerPublishRoute can be wired into a Hono app without
-  // throwing. We can't exercise it end-to-end here (it calls getPool()),
-  // but we verify registration compiles.
-  test("registerPublishRoute registers without throwing", () => {
-    const app = new Hono<AppEnv>();
-    expect(() => registerPublishRoute(app)).not.toThrow();
   });
 });

@@ -1,0 +1,166 @@
+/**
+ * Public read-only catalog feed routes:
+ *   - GET /catalog.json  — city directory + Europe/Amsterdam time-bucket counts
+ *   - GET /:city.json    — full upcoming event list for a city (no row cap)
+ *   - GET /:city.ics     — RFC 5545 iCalendar feed for a city's upcoming events
+ *
+ * Mounted before the SPA catch-all so non-feed top-level paths (`/about`,
+ * `/dev`, `/amsterdam`) fall through cleanly via `next()`.
+ */
+
+import type { Hono } from "hono";
+
+import type { CityCatalogFeed, EventSummary } from "@localpulse/api-contracts";
+
+import type { AppEnv } from "../app/createApp";
+import { getSettings } from "../config/env";
+import { getPool } from "../db/pool";
+import {
+  EVENTS_CACHE_MAX_AGE_SECONDS,
+  EVENTS_CACHE_SWR_SECONDS,
+} from "../db/queries/events-constants";
+import { getCatalog, getCityCatalogFeed } from "../services/events/read-service";
+import { buildEventPathFromSearchBlob, toAbsoluteUrl } from "../services/seo/url";
+import { codedError } from "../shared/error-responses";
+import { parseIsoToDate } from "../shared/time-utils";
+
+const CATALOG_CACHE_CONTROL = `public, max-age=${EVENTS_CACHE_MAX_AGE_SECONDS}, stale-while-revalidate=${EVENTS_CACHE_SWR_SECONDS}`;
+const DEFAULT_EVENT_DURATION_MS = 2 * 60 * 60 * 1000;
+
+function formatIcsUtc(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return (
+    `${date.getUTCFullYear()}` +
+    `${pad(date.getUTCMonth() + 1)}` +
+    `${pad(date.getUTCDate())}T` +
+    `${pad(date.getUTCHours())}` +
+    `${pad(date.getUTCMinutes())}` +
+    `${pad(date.getUTCSeconds())}Z`
+  );
+}
+
+function escapeIcsText(value: string): string {
+  return value
+    .replace(/\\/g, "\\\\")
+    .replace(/\r\n|\r|\n/g, "\\n")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,");
+}
+
+function buildEventUrl(event: EventSummary, siteUrl: string): string {
+  const path = buildEventPathFromSearchBlob({
+    posterId: event.poster_id,
+    searchBlob: {
+      title: event.title,
+      venue_city: event.venue_city,
+      venue_address: event.venue_name,
+      venue_name: event.venue_name,
+    },
+  });
+  return toAbsoluteUrl(path, siteUrl);
+}
+
+/** Render an RFC 5545 iCalendar feed for a city's upcoming events. */
+export function buildCityIcsFeed(
+  feed: CityCatalogFeed,
+  siteUrl: string,
+  now: Date = new Date(),
+): string {
+  const dtstamp = formatIcsUtc(now);
+  const lines: string[] = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Local Pulse//Catalog//EN",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    `X-WR-CALNAME:${escapeIcsText(`Local Pulse — ${feed.city}`)}`,
+    "X-WR-TIMEZONE:Europe/Amsterdam",
+  ];
+
+  for (const event of feed.events) {
+    const startRaw = event.event_datetime ?? event.event_datetimes?.[0] ?? null;
+    const start = parseIsoToDate(startRaw);
+    if (!start) continue;
+    const end = new Date(start.getTime() + DEFAULT_EVENT_DURATION_MS);
+    const location = [event.venue_name, event.venue_city]
+      .filter((part): part is string => Boolean(part && part.trim()))
+      .join(", ");
+    const url = buildEventUrl(event, siteUrl);
+
+    lines.push("BEGIN:VEVENT");
+    lines.push(`UID:${event.poster_id}@localpulse.nl`);
+    lines.push(`DTSTAMP:${dtstamp}`);
+    lines.push(`DTSTART:${formatIcsUtc(start)}`);
+    lines.push(`DTEND:${formatIcsUtc(end)}`);
+    lines.push(`SUMMARY:${escapeIcsText(event.title)}`);
+    if (location) {
+      lines.push(`LOCATION:${escapeIcsText(location)}`);
+    }
+    lines.push(`URL:${url}`);
+    lines.push("END:VEVENT");
+  }
+
+  lines.push("END:VCALENDAR");
+  return `${lines.join("\r\n")}\r\n`;
+}
+
+export function registerCatalogRoutes(app: Hono<AppEnv>): void {
+  app.get("/catalog.json", async () => {
+    const sql = getPool();
+    const siteUrl = getSettings().services.siteUrl;
+    const catalog = await getCatalog({ sql, siteUrl });
+    return new Response(JSON.stringify(catalog), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": CATALOG_CACHE_CONTROL,
+      },
+    });
+  });
+
+  app.get("/:city_feed", async (c, next) => {
+    const raw = c.req.param("city_feed");
+    const isJson = raw.endsWith(".json");
+    const isIcs = raw.endsWith(".ics");
+    if (!isJson && !isIcs) {
+      return next();
+    }
+
+    const citySlug = raw.slice(0, isJson ? -5 : -4);
+    if (!citySlug || citySlug.includes(".")) {
+      return next();
+    }
+
+    const sql = getPool();
+    const feed = await getCityCatalogFeed({ sql, citySlug });
+    if (!feed) {
+      return c.json(
+        codedError(
+          `City "${citySlug}" has no upcoming events in the catalog.`,
+          "city_not_found",
+        ),
+        404,
+      );
+    }
+
+    if (isJson) {
+      return new Response(JSON.stringify(feed), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": CATALOG_CACHE_CONTROL,
+        },
+      });
+    }
+
+    const siteUrl = getSettings().services.siteUrl;
+    const ics = buildCityIcsFeed(feed, siteUrl);
+    return new Response(ics, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/calendar; charset=utf-8",
+        "Cache-Control": CATALOG_CACHE_CONTROL,
+      },
+    });
+  });
+}

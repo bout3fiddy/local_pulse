@@ -1,25 +1,19 @@
 /**
- * MCP documentation body rendered inside the `/dev` page main column.
- * Consumers: `../DevDocs.tsx` (renders this when the MCP tab is active).
- *
- * Sections are organized under Divio's four documentation quadrants:
- * Tutorial, How-to, Reference, Explanation. Section gating: only the
- * currently active section mounts so shiki does not re-highlight unrelated
- * snippets when the user jumps between nav items.
+ * Read-only MCP documentation body rendered inside `/dev`.
  */
 
 import { For, Show, type Accessor } from "solid-js";
 import {
   ERROR_POINTS,
   EXPLAIN_CLIENTS,
+  EXPLAIN_FEEDS_BODY,
   EXPLAIN_READONLY_BODY,
-  EXPLAIN_SCOPE_BODY,
   HOWTO_RECIPES,
   LIMIT_ROWS,
   STARTUP_CHECKLIST_POINTS,
   TOOL_DOCS,
   TRANSPORT_FACTS,
-  TUTORIAL_FIRST_SEARCH_STEPS,
+  TUTORIAL_FIRST_QUERY_STEPS,
 } from "@/content/devdocs/mcpContent";
 import type { NavItem, NavSectionId } from "@/content/devdocs/types";
 import {
@@ -46,22 +40,21 @@ type McpDocSectionsProps = {
 
 export const McpDocSections = (props: McpDocSectionsProps) => (
   <>
-    {/* ========================================================= Tutorial */}
-    <Show when={props.activeSection() === "mcp-tutorial-first-search"}>
-      <section id="mcp-tutorial-first-search">
+    <Show when={props.activeSection() === "mcp-tutorial-first-query"}>
+      <section id="mcp-tutorial-first-query">
         <SectionTitleRow
-          title="Your first MCP search"
+          title="Connect an MCP client"
           prevSection={props.prevSection()}
           nextSection={props.nextSection()}
           onNavigate={props.setActiveSection}
         />
         <p class="mcp-body">
-          A short, linear walk-through from zero config to a working search.
-          No auth, no curl — any MCP-capable client works.
+          A short walk-through from zero config to querying the read-only event
+          catalog from any MCP-capable client.
         </p>
         <div class="mcp-section-surface space-y-4">
           <ol class="mcp-tutorial-list">
-            <For each={TUTORIAL_FIRST_SEARCH_STEPS}>
+            <For each={TUTORIAL_FIRST_QUERY_STEPS}>
               {(step, index) => (
                 <TutorialStep index={index() + 1} title={step.title}>
                   <p class="mcp-body">{inlineCodeFromTicks(step.body)}</p>
@@ -90,7 +83,6 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
       </section>
     </Show>
 
-    {/* ========================================================= How-to */}
     <For each={HOWTO_RECIPES}>
       {(recipe) => (
         <HowToSection
@@ -104,7 +96,6 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
       )}
     </For>
 
-    {/* ========================================================= Reference */}
     <Show when={props.activeSection() === "mcp-ref-transport"}>
       <section id="mcp-ref-transport">
         <SectionTitleRow
@@ -140,7 +131,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
           nextSection={props.nextSection()}
           onNavigate={props.setActiveSection}
         />
-        <p class="mcp-body">Complete MCP v1 tool catalog.</p>
+        <p class="mcp-body">Complete read-only MCP tool catalog.</p>
         <div class="mcp-stack" style="gap: 24px;">
           <For each={TOOL_DOCS}>
             {(tool) => (
@@ -153,7 +144,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
                 </div>
                 <CodeSnippet
                   code={asYamlList([
-                    ...tool.arguments,
+                    ...(tool.arguments.length > 0 ? tool.arguments : ["(no arguments)"]),
                     "",
                     ...tool.notes.map((n) => `# ${n}`),
                   ])}
@@ -189,7 +180,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
             <For each={LIMIT_ROWS}>
               {(row) => (
                 <li>
-                  <code>{row.parameter}</code> — <strong>{row.bound}</strong>.{" "}
+                  <code>{row.parameter}</code>: <strong>{row.bound}</strong>.{" "}
                   {row.notes}
                 </li>
               )}
@@ -223,7 +214,6 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
       </section>
     </Show>
 
-    {/* ======================================================= Explanation */}
     <Show when={props.activeSection() === "mcp-explain-readonly"}>
       <section id="mcp-explain-readonly">
         <SectionTitleRow
@@ -252,8 +242,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
         />
         <div class="mcp-section-surface space-y-5">
           <p class="mcp-body">
-            Three config snippets for common MCP clients. No tokens — read
-            access is public.
+            Drop-in configs for common MCP clients. No tokens are needed.
           </p>
           <For each={EXPLAIN_CLIENTS}>
             {(client) => (
@@ -279,16 +268,16 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
       </section>
     </Show>
 
-    <Show when={props.activeSection() === "mcp-explain-scope"}>
-      <section id="mcp-explain-scope">
+    <Show when={props.activeSection() === "mcp-explain-feeds"}>
+      <section id="mcp-explain-feeds">
         <SectionTitleRow
-          title="Data scope & freshness"
+          title="JSON & iCalendar feeds"
           prevSection={props.prevSection()}
           nextSection={props.nextSection()}
           onNavigate={props.setActiveSection}
         />
         <div class="mcp-section-surface mcp-prose space-y-4">
-          <For each={EXPLAIN_SCOPE_BODY}>
+          <For each={EXPLAIN_FEEDS_BODY}>
             {(paragraph) => (
               <p class="mcp-body">{inlineCodeFromTicks(paragraph)}</p>
             )}

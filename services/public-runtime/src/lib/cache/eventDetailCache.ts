@@ -195,7 +195,7 @@ export async function fetchDetailCached(
   const cacheKey = buildCacheKey(posterId, token);
   return inFlightRequests.track(
     cacheKey,
-    fetchEventDetail(posterId, token).then((detail) => {
+    fetchEventDetail(posterId).then((detail) => {
       if (detail) setCachedDetail(posterId, detail, token);
       return detail;
     })

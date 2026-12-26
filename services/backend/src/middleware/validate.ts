@@ -75,9 +75,10 @@ function respondWith422(
   hint?: string,
 ): Response {
   return c.json(
-    validationError(zodIssuesToValidationDetail(issues, source, input), {
-      hint,
-    }),
+    validationError(
+      zodIssuesToValidationDetail(issues, source, input) as unknown as readonly Record<string, unknown>[],
+      { hint },
+    ),
     422,
   );
 }

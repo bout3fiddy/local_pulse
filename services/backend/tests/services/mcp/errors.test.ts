@@ -98,7 +98,7 @@ describe("MCP error builders", () => {
     expect(payload.data).toEqual({ error_code: "event_not_found" });
     // Message must point the agent at the next-useful tool rather than being a dead-end.
     expect(payload.message).toContain("Event not found");
-    expect(payload.message).toContain("localpulse.search.events");
+    expect(payload.message).toContain("localpulse.events.list");
   });
 });
 

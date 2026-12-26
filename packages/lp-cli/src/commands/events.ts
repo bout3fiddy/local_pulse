@@ -2,17 +2,9 @@ import { stdout } from "node:process";
 
 import { hasOption, type ResolvedEnv, type parseArgv } from "../lib/runtime";
 import { eventsHelp } from "../help";
-import { runEdit } from "./edit";
-import { runPublish } from "./publish";
-import { runSearch } from "./search";
+import { runEventsList } from "./events-list";
 import { runShow } from "./show";
 
-/**
- * `localpulse events <verb>` router. Dispatches to the existing
- * publish/search/show/edit handlers; the verb stays the source of
- * truth for its own help, validation, and envelope shape — this layer
- * only shifts the positional and forwards.
- */
 export async function runEventsRouter(
   parsed: ReturnType<typeof parseArgv>,
   env: ResolvedEnv,
@@ -23,14 +15,9 @@ export async function runEventsRouter(
   }
 
   const subcommand = parsed.positionals[0];
-  if (subcommand === "publish") {
+  if (subcommand === "list") {
     parsed.positionals = parsed.positionals.slice(1);
-    await runPublish(parsed, env);
-    return;
-  }
-  if (subcommand === "search") {
-    parsed.positionals = parsed.positionals.slice(1);
-    await runSearch(parsed, env);
+    await runEventsList(parsed, env);
     return;
   }
   if (subcommand === "show") {
@@ -38,12 +25,7 @@ export async function runEventsRouter(
     await runShow(parsed, env);
     return;
   }
-  if (subcommand === "edit") {
-    parsed.positionals = parsed.positionals.slice(1);
-    await runEdit(parsed, env);
-    return;
-  }
   throw new Error(
-    "Usage: localpulse events <publish|search|show|edit>. Run `localpulse events --help` for details.",
+    "Usage: localpulse events <list|show>. Run `localpulse events --help` for details.",
   );
 }

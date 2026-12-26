@@ -1,3 +1,4 @@
+/// <reference path="./assets.d.ts" />
 import charterMarkdown from "./draft-quality.md" with { type: "text" };
 
 import { CHARTER_SECTIONS, extractCharterSectionFrom } from "./charter";

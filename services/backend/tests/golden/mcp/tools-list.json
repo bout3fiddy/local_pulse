@@ -1,16 +1,75 @@
 {
   "tools": [
     {
-      "name": "localpulse.search.events",
-      "description": "Browse-first search: returns paginated compact cards (title, datetime, venue, city, tags, pricing, ticketing URL, up to 3 preview URLs, frontend_url) — enough to decide without calling `localpulse.events.get_detail`. Call `get_detail` only when you need the long description, end_datetime, performer/label entities, or the full 20 media embeds. Use `time_intent=today|weekend` with `timezone` for time-scoped browsing; omit `query` to browse the city feed.",
+      "name": "localpulse.cities.list",
+      "description": "List all cities in the Local Pulse catalog with upcoming event counts, venue counts, and direct JSON / iCalendar feed URLs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "cities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "city": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                },
+                "country": {
+                  "type": "string"
+                },
+                "venue_count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "upcoming_count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "json_url": {
+                  "type": "string"
+                },
+                "ics_url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "city",
+                "slug",
+                "country",
+                "venue_count",
+                "upcoming_count",
+                "json_url",
+                "ics_url"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "total_events": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "cities",
+          "total_events"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "localpulse.events.list",
+      "description": "List upcoming structured events with optional filters (city, date_from, date_to, time_intent, kind, free). Returns compact cards (title, datetime, venue, city, tags, pricing, ticketing URL, up to 3 preview URLs, frontend_url) sorted by start time ascending. Supports up to 1000 items per call and unbounded SQL offset pagination.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "query": {
-            "type": "string",
-            "maxLength": 200,
-            "default": ""
-          },
           "city": {
             "anyOf": [
               {
@@ -23,13 +82,36 @@
               }
             ]
           },
+          "date_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "time_intent": {
             "anyOf": [
               {
                 "type": "string",
                 "enum": [
                   "today",
-                  "weekend"
+                  "weekend",
+                  "upcoming"
                 ]
               },
               {
@@ -48,16 +130,33 @@
               }
             ]
           },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "free": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "limit": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 25,
-            "default": 10
+            "maximum": 1000,
+            "default": 50
           },
-          "cursor": {
+          "offset": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 200,
             "default": 0
           }
         },
@@ -134,8 +233,8 @@
                           ]
                         },
                         "price_unknown": {
-                          "default": false,
-                          "type": "boolean"
+                          "type": "boolean",
+                          "default": false
                         }
                       },
                       "required": [
@@ -187,13 +286,19 @@
               "additionalProperties": false
             }
           },
-          "cursor": {
-            "type": "integer"
+          "offset": {
+            "type": "integer",
+            "minimum": 0
           },
-          "next_cursor": {
+          "limit": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "next_offset": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "minimum": 0
               },
               {
                 "type": "null"
@@ -203,15 +308,16 @@
         },
         "required": [
           "results",
-          "cursor",
-          "next_cursor"
+          "offset",
+          "limit",
+          "next_offset"
         ],
         "additionalProperties": false
       }
     },
     {
       "name": "localpulse.events.get_detail",
-      "description": "Fetch one event's full structured detail by poster_id — the fields a search card does not carry: long `description`, `end_datetime`, performer/label `entities`, and all media embeds. Sections are MCP-owned projections: `event` (description, datetimes, tags, venue, pricing), `entities` (performers/labels with roles), `media` (poster image + up to 20 preview URLs; has_more_previews signals truncation), `links` (frontend + ticketing URLs). Default sections are `event` and `links`; request others only when needed to keep payloads bounded.",
+      "description": "Fetch one event's full structured detail by poster_id — the fields an event list card does not carry: long `description`, `end_datetime`, performer/label `entities`, and all media embeds. Sections are MCP-owned projections: `event` (description, datetimes, tags, venue, pricing), `entities` (performers/labels with roles), `media` (poster image + up to 20 preview URLs; has_more_previews signals truncation), `links` (frontend + ticketing URLs). Default sections are `event` and `links`; request others only when needed to keep payloads bounded.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -349,8 +455,8 @@
                             ]
                           },
                           "price_unknown": {
-                            "default": false,
-                            "type": "boolean"
+                            "type": "boolean",
+                            "default": false
                           }
                         },
                         "required": [

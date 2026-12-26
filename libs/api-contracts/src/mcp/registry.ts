@@ -3,48 +3,34 @@
  * descriptions, sections, limits, sample payloads, output schemas, and
  * argument-doc rows.
  *
- * Two tools are advertised:
- *   - `localpulse.search.events`     — compact card search.
- *   - `localpulse.events.get_detail` — sectioned detail with bounded payloads.
- *
- * Tool names are **dotted** (e.g. `localpulse.search.events`) and part of the
- * public MCP wire contract. External agents pin these literals — do not
- * rename.
- *
- * Consumers:
- *   - Backend `services/mcp/tools/index.ts` — reads `name` + `argsSchema` +
- *     `description` + `outputSchema` here, overlays handler + renderText locally.
- *   - Frontend `content/devdocs/mcpContent.ts` — derives `TOOL_DOCS`,
- *     `LIMIT_ROWS`, and the rendered section list from the same registry.
- *   - Backend `routes/seo/well-known/skill-content.ts` — imports tool names
- *     from here so the `/.well-known/agent-skills/*` bodies agree with the
- *     wire.
- *
- * Because every devdocs field derives from one registry entry, drift between
- * docs and schema is a ZodSchema edit away from being caught by
- * `mcp-registry.test.ts` (cross-file) and `mcpContent.test.ts` (frontend).
+ * Three read-only catalog tools are advertised:
+ *   - `localpulse.cities.list`       — list cities with upcoming event counts & feed URLs.
+ *   - `localpulse.events.list`       — structured event listing (up to 1000 per call, unbounded offset).
+ *   - `localpulse.events.get_detail` — sectioned detail for one event by poster_id.
  */
 import type { ZodTypeAny } from "zod";
 
 import {
   CARD_PREVIEWS_CAP,
+  CitiesListArgsSchema,
+  CitiesListResultSchema,
   EVENT_DETAIL_SECTIONS,
+  EVENTS_LIST_LIMIT,
+  EVENTS_LIST_TIME_INTENT_VALUES,
   EventDetailArgsSchema,
   EventDetailResultSchema,
+  EventsListArgsSchema,
+  EventsListResultSchema,
   MEDIA_PREVIEWS_CAP,
-  SEARCH_CURSOR,
-  SEARCH_LIMIT,
-  SEARCH_TIME_INTENT_VALUES,
-  SearchEventsArgsSchema,
-  SearchEventsResultSchema,
 } from "./tools";
 
-// Canonical dotted wire names. External agents pin these literals.
-export const TOOL_SEARCH_EVENTS = "localpulse.search.events" as const;
+export const TOOL_CITIES_LIST = "localpulse.cities.list" as const;
+export const TOOL_EVENTS_LIST = "localpulse.events.list" as const;
 export const TOOL_EVENT_DETAIL = "localpulse.events.get_detail" as const;
 
 export const MCP_TOOL_NAMES = [
-  TOOL_SEARCH_EVENTS,
+  TOOL_CITIES_LIST,
+  TOOL_EVENTS_LIST,
   TOOL_EVENT_DETAIL,
 ] as const;
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
@@ -56,14 +42,6 @@ export interface McpToolLimit {
   readonly notes: string;
 }
 
-/**
- * Registry entry per tool.
- *
- * `argsDoc` + `notes` feed the devdocs argument lines; `sampleResponse` is
- * the JSON shown under the tool card. `sections` is present only on
- * `localpulse.events.get_detail`. `outputSchema` advertises the response
- * contract via `tools/list` so agents parse shape without prose.
- */
 export interface McpToolSpec {
   readonly name: McpToolName;
   readonly description: string;
@@ -76,49 +54,78 @@ export interface McpToolSpec {
   readonly notes: readonly string[];
 }
 
-// Rendered doc strings pull directly from the schema enums so the MCP
-// tool argsDoc cannot re-advertise values the runtime rejects.
-const TIME_INTENT_LIST = SEARCH_TIME_INTENT_VALUES.join("|");
+const TIME_INTENT_LIST = EVENTS_LIST_TIME_INTENT_VALUES.join("|");
 const DETAIL_SECTION_LIST = EVENT_DETAIL_SECTIONS.join("|");
 
-const SEARCH_EVENTS_SPEC: McpToolSpec = {
-  name: TOOL_SEARCH_EVENTS,
+const CITIES_LIST_SPEC: McpToolSpec = {
+  name: TOOL_CITIES_LIST,
   description:
-    "Browse-first search: returns paginated compact cards (title, datetime, venue, city, tags, pricing, ticketing URL, up to 3 preview URLs, frontend_url) — enough to decide without calling `localpulse.events.get_detail`. Call `get_detail` only when you need the long description, end_datetime, performer/label entities, or the full 20 media embeds. Use `time_intent=today|weekend` with `timezone` for time-scoped browsing; omit `query` to browse the city feed.",
-  argsSchema: SearchEventsArgsSchema,
-  outputSchema: SearchEventsResultSchema,
+    "List all cities in the Local Pulse catalog with upcoming event counts, venue counts, and direct JSON / iCalendar feed URLs.",
+  argsSchema: CitiesListArgsSchema,
+  outputSchema: CitiesListResultSchema,
+  limits: [],
+  argsDoc: [],
+  notes: [
+    "Returns cities sorted by upcoming_count descending.",
+    "Use `slug` or `city` as the `city` filter in `localpulse.events.list`, or fetch `json_url` / `ics_url` directly.",
+  ],
+  sampleResponse: `{
+  "cities": [
+    {
+      "city": "Amsterdam",
+      "slug": "amsterdam",
+      "country": "Netherlands",
+      "venue_count": 42,
+      "upcoming_count": 215,
+      "json_url": "/amsterdam.json",
+      "ics_url": "/amsterdam.ics"
+    }
+  ],
+  "total_events": 412
+}`,
+};
+
+const EVENTS_LIST_SPEC: McpToolSpec = {
+  name: TOOL_EVENTS_LIST,
+  description:
+    "List upcoming structured events with optional filters (city, date_from, date_to, time_intent, kind, free). Returns compact cards (title, datetime, venue, city, tags, pricing, ticketing URL, up to 3 preview URLs, frontend_url) sorted by start time ascending. Supports up to 1000 items per call and unbounded SQL offset pagination.",
+  argsSchema: EventsListArgsSchema,
+  outputSchema: EventsListResultSchema,
   limits: [
     {
-      parameter: `${TOOL_SEARCH_EVENTS}.limit`,
-      bound: `${SEARCH_LIMIT.MIN}-${SEARCH_LIMIT.MAX}`,
-      notes: "Maximum result count per request.",
+      parameter: `${TOOL_EVENTS_LIST}.limit`,
+      bound: `${EVENTS_LIST_LIMIT.MIN}-${EVENTS_LIST_LIMIT.MAX}`,
+      notes: `Default ${EVENTS_LIST_LIMIT.DEFAULT}; up to ${EVENTS_LIST_LIMIT.MAX} events in one call.`,
     },
     {
-      parameter: `${TOOL_SEARCH_EVENTS}.cursor`,
-      bound: `${SEARCH_CURSOR.MIN}-${SEARCH_CURSOR.MAX}`,
-      notes: `Requests beyond ${SEARCH_CURSOR.MAX} return an empty page.`,
+      parameter: `${TOOL_EVENTS_LIST}.offset`,
+      bound: "0+",
+      notes: "Unbounded SQL offset; pass `next_offset` from the prior page to continue.",
     },
     {
-      parameter: `${TOOL_SEARCH_EVENTS}.timezone`,
+      parameter: `${TOOL_EVENTS_LIST}.timezone`,
       bound: "Required when time_intent is set",
-      notes: "Use an IANA timezone (for example Europe/Amsterdam).",
+      notes: "IANA timezone (for example Europe/Amsterdam).",
     },
     {
-      parameter: `${TOOL_SEARCH_EVENTS}.previews`,
+      parameter: `${TOOL_EVENTS_LIST}.previews`,
       bound: `0-${CARD_PREVIEWS_CAP}`,
       notes: `Card previews are capped at ${CARD_PREVIEWS_CAP}; has_more_previews signals truncation.`,
     },
   ],
   argsDoc: [
-    "query: string (max 200)",
     "city: optional string",
+    "date_from: optional ISO date/datetime",
+    "date_to: optional ISO date/datetime",
     `time_intent: optional ${TIME_INTENT_LIST}`,
-    "timezone: optional IANA timezone (required when time_intent is used)",
-    `limit: ${SEARCH_LIMIT.MIN}-${SEARCH_LIMIT.MAX}`,
-    `cursor: ${SEARCH_CURSOR.MIN}-${SEARCH_CURSOR.MAX}`,
+    "timezone: optional IANA timezone (requires time_intent)",
+    "kind: optional event_type string (e.g. concert, club, exhibition)",
+    "free: optional boolean (true for free events)",
+    `limit: ${EVENTS_LIST_LIMIT.MIN}-${EVENTS_LIST_LIMIT.MAX} (default ${EVENTS_LIST_LIMIT.DEFAULT})`,
+    "offset: >= 0 (default 0, unbounded)",
   ],
   notes: [
-    "If cursor >= max window, results are empty by design.",
+    "Pass `next_offset` into the next request until it returns null.",
     "previews are canonical URLs (not oEmbed endpoints); call get_detail.media for the full list.",
   ],
   sampleResponse: `{
@@ -130,24 +137,25 @@ const SEARCH_EVENTS_SPEC: McpToolSpec = {
       "venue_name": "De School",
       "venue_city": "Amsterdam",
       "tags": ["techno", "electro"],
-      "pricing": { "free": false, "amount": 18, "min": null, "max": null, "currency": "EUR" },
+      "pricing": { "free": false, "amount": 18, "min": null, "max": null, "currency": "EUR", "price_unknown": false },
       "ticketing_url": "https://shop.example.com/transient",
       "previews": [
         "https://artistx.bandcamp.com/album/foo",
         "https://soundcloud.com/artisty/set"
       ],
       "has_more_previews": false,
-      "frontend_url": "https://localpulse.nl/event/transient-label-night-…"
+      "frontend_url": "https://localpulse.nl/events/amsterdam/e/transient-label-night-…"
     }
   ],
-  "cursor": 0,
-  "next_cursor": 5
+  "offset": 0,
+  "limit": 50,
+  "next_offset": 50
 }`,
 };
 
 const EVENT_DETAIL_SPEC: McpToolSpec = {
   name: TOOL_EVENT_DETAIL,
-  description: `Fetch one event's full structured detail by poster_id — the fields a search card does not carry: long \`description\`, \`end_datetime\`, performer/label \`entities\`, and all media embeds. Sections are MCP-owned projections: \`event\` (description, datetimes, tags, venue, pricing), \`entities\` (performers/labels with roles), \`media\` (poster image + up to ${MEDIA_PREVIEWS_CAP} preview URLs; has_more_previews signals truncation), \`links\` (frontend + ticketing URLs). Default sections are \`event\` and \`links\`; request others only when needed to keep payloads bounded.`,
+  description: `Fetch one event's full structured detail by poster_id — the fields an event list card does not carry: long \`description\`, \`end_datetime\`, performer/label \`entities\`, and all media embeds. Sections are MCP-owned projections: \`event\` (description, datetimes, tags, venue, pricing), \`entities\` (performers/labels with roles), \`media\` (poster image + up to ${MEDIA_PREVIEWS_CAP} preview URLs; has_more_previews signals truncation), \`links\` (frontend + ticketing URLs). Default sections are \`event\` and \`links\`; request others only when needed to keep payloads bounded.`,
   argsSchema: EventDetailArgsSchema,
   outputSchema: EventDetailResultSchema,
   sections: EVENT_DETAIL_SECTIONS,
@@ -169,11 +177,11 @@ const EVENT_DETAIL_SPEC: McpToolSpec = {
   ],
   notes: [
     "Use sections to control payload size and only fetch what you need.",
-    `media.previews is capped at ${MEDIA_PREVIEWS_CAP}; has_more_previews signals truncation (search.events cards cap at ${CARD_PREVIEWS_CAP}).`,
+    `media.previews is capped at ${MEDIA_PREVIEWS_CAP}; has_more_previews signals truncation (events.list cards cap at ${CARD_PREVIEWS_CAP}).`,
   ],
   sampleResponse: `{
   "poster_id": "7b9c2f10-…",
-  "frontend_url": "https://localpulse.nl/event/transient-label-night-…",
+  "frontend_url": "https://localpulse.nl/events/amsterdam/e/transient-label-night-…",
   "sections": {
     "event": {
       "poster_id": "7b9c2f10-…",
@@ -183,7 +191,7 @@ const EVENT_DETAIL_SPEC: McpToolSpec = {
       "end_datetime": "2026-04-27T06:00:00+02:00",
       "tags": ["techno", "electro"],
       "venue": { "name": "De School", "city": "Amsterdam" },
-      "pricing": { "free": false, "amount": 18, "min": null, "max": null, "currency": "EUR" }
+      "pricing": { "free": false, "amount": 18, "min": null, "max": null, "currency": "EUR", "price_unknown": false }
     },
     "media": {
       "poster_image_url": "https://images.localpulse.nl/posters/7b9c2f10-….jpg",
@@ -194,7 +202,7 @@ const EVENT_DETAIL_SPEC: McpToolSpec = {
       "has_more_previews": false
     },
     "links": {
-      "frontend_url": "https://localpulse.nl/event/transient-label-night-…",
+      "frontend_url": "https://localpulse.nl/events/amsterdam/e/transient-label-night-…",
       "ticketing_url": "https://shop.example.com/transient"
     }
   },
@@ -202,17 +210,15 @@ const EVENT_DETAIL_SPEC: McpToolSpec = {
 }`,
 };
 
-/**
- * Registry map keyed by wire name. Consumers that want a stable iteration
- * order should use `MCP_TOOL_LIST` below — key order is not guaranteed.
- */
 export const MCP_TOOLS = {
-  [TOOL_SEARCH_EVENTS]: SEARCH_EVENTS_SPEC,
+  [TOOL_CITIES_LIST]: CITIES_LIST_SPEC,
+  [TOOL_EVENTS_LIST]: EVENTS_LIST_SPEC,
   [TOOL_EVENT_DETAIL]: EVENT_DETAIL_SPEC,
 } as const satisfies Readonly<Record<McpToolName, McpToolSpec>>;
 
-/** Registry iteration order used by the devdocs and `tools/list`. */
+/** Registry iteration order used by devdocs and `tools/list`. */
 export const MCP_TOOL_LIST: readonly McpToolSpec[] = [
-  SEARCH_EVENTS_SPEC,
+  CITIES_LIST_SPEC,
+  EVENTS_LIST_SPEC,
   EVENT_DETAIL_SPEC,
 ];

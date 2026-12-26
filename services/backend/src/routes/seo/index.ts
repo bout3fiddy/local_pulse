@@ -1,15 +1,11 @@
 /**
- * SEO / HTML / sitemap / indexnow / SPA surface.
- *
- * `registerSeoRoutes` mounts everything that crawlers and browsers hit
- * directly. Routes are intentionally registered in this order so Hono's
- * matcher resolves the specific paths (`/robots.txt`, `/sitemap.xml`,
- * IndexNow key, event detail) before the SPA catch-all.
+ * SEO / HTML / catalog feeds / sitemap / indexnow / SPA surface.
  */
 
 import type { Hono } from "hono";
 
 import type { AppEnv } from "../../app/createApp";
+import { registerCatalogRoutes } from "../catalog";
 import { registerServiceWorkerRoute } from "../static/sw";
 import { registerEventSeoRoutes } from "./events";
 import { registerIndexNowRoute } from "./indexnow";
@@ -32,8 +28,6 @@ export function registerSeoRoutes(app: Hono<AppEnv>): void {
   registerIndexNowRoute(app);
   registerServiceWorkerRoute(app);
   registerEventSeoRoutes(app);
-  // Specific well-known routes must come before the `/.well-known/*`
-  // catch-all, and all of them must come before the SPA `/*` catch-all.
   registerMcpServerCardRoute(app);
   registerApiCatalogRoute(app);
   registerAgentSkillsRoutes(app);
@@ -43,10 +37,13 @@ export function registerSeoRoutes(app: Hono<AppEnv>): void {
   registerLocalpulseCharterRoute(app);
   registerLocalpulseEventExampleRoute(app);
   registerWellKnownCatchallRoute(app);
+  // Catalog feeds (/catalog.json, /:city.json, /:city.ics) before SPA catch-all.
+  registerCatalogRoutes(app);
   // Must be last — the `/*` catch-all absorbs any unmatched path.
   registerSpaRoutes(app);
 }
 
+export { registerCatalogRoutes } from "../catalog";
 export { registerEventSeoRoutes } from "./events";
 export { registerIndexNowRoute } from "./indexnow";
 export { registerRobotsRoute } from "./robots";

@@ -2,8 +2,7 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { isLocalUrl, normalizeApiUrl } from "../wire/api-url";
-import { isMissingFileError, resolveApiUrl } from "../auth/credentials";
+import { DEFAULT_API_URL, normalizeApiUrl } from "../wire/api-url";
 import { emitWarning } from "../emit";
 
 export type CliConfig = {
@@ -12,11 +11,23 @@ export type CliConfig = {
 
 export type ResolvedEnv = {
   api_url: string;
-  auth_optional: boolean;
 };
 
+function isMissingFileError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "ENOENT"
+  );
+}
+
 export function getConfigPath(): string {
-  return join(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"), "localpulse", "config.json");
+  return join(
+    process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"),
+    "localpulse",
+    "config.json",
+  );
 }
 
 export async function loadConfig(): Promise<CliConfig> {
@@ -57,7 +68,10 @@ export async function loadConfig(): Promise<CliConfig> {
 export async function saveConfig(config: CliConfig): Promise<string> {
   const path = getConfigPath();
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, JSON.stringify(config, null, 2) + "\n", { encoding: "utf8", mode: 0o644 });
+  await writeFile(path, JSON.stringify(config, null, 2) + "\n", {
+    encoding: "utf8",
+    mode: 0o644,
+  });
   return path;
 }
 
@@ -72,19 +86,18 @@ export async function deleteConfig(): Promise<boolean> {
   }
 }
 
-export async function resolveEnvContext(preloadedConfig?: CliConfig): Promise<ResolvedEnv> {
+export async function resolveEnvContext(
+  preloadedConfig?: CliConfig,
+): Promise<ResolvedEnv> {
   const envApiUrl = process.env.LP_API_URL?.trim();
   if (envApiUrl) {
-    const url = normalizeApiUrl(envApiUrl);
-    return { api_url: url, auth_optional: isLocalUrl(url) };
+    return { api_url: normalizeApiUrl(envApiUrl) };
   }
 
-  const config = preloadedConfig ?? await loadConfig();
+  const config = preloadedConfig ?? (await loadConfig());
   if (config.api_url?.trim()) {
-    const url = normalizeApiUrl(config.api_url);
-    return { api_url: url, auth_optional: isLocalUrl(url) };
+    return { api_url: normalizeApiUrl(config.api_url) };
   }
 
-  const url = await resolveApiUrl();
-  return { api_url: url, auth_optional: isLocalUrl(url) };
+  return { api_url: DEFAULT_API_URL };
 }
