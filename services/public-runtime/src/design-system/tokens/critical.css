@@ -53,7 +53,9 @@
 @font-face { font-family: 'Geist Mono'; src: url('__FONT:GeistMono-Regular__') format('woff2'); font-weight: 400; font-style: normal; font-display: swap }
 @font-face { font-family: 'Geist Mono'; src: url('__FONT:GeistMono-Bold__') format('woff2'); font-weight: 700; font-style: normal; font-display: swap }
 @font-face { font-family: 'Chivo'; src: url('__FONT:Chivo-Regular__') format('woff2'); font-weight: 400; font-style: normal; font-display: swap }
+@font-face { font-family: 'Chivo'; src: url('__FONT:Chivo-Medium__') format('woff2'); font-weight: 500; font-style: normal; font-display: swap }
 @font-face { font-family: 'Chivo'; src: url('__FONT:Chivo-SemiBold__') format('woff2'); font-weight: 600; font-style: normal; font-display: swap }
+@font-face { font-family: 'Chivo'; src: url('__FONT:Chivo-Bold__') format('woff2'); font-weight: 700; font-style: normal; font-display: swap }
 
 /* Body base — matches <body class="bg-bg-primary text-fg-primary font-mono antialiased"> */
 body {

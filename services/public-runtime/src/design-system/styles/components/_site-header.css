@@ -82,12 +82,16 @@
 
   @media (max-width: 767px) {
     .header-inner {
-      height: auto;
-      padding: 14px 20px;
+      height: 58px;
+      padding: 0 20px;
+    }
+
+    .header-nav-link {
+      padding-block: 10px;
     }
 
     .header-nav {
-      gap: 20px;
+      gap: clamp(12px, 12vw - 24px, 20px);
     }
   }
 }

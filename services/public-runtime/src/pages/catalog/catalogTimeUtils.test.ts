@@ -6,11 +6,16 @@ import {
   bucketTodayEvents,
   buildCalendarMonthGrid,
   buildLaterMonthCounts,
+  chunkIntoRows,
+  clampPosterRatio,
+  formatCount,
   formatCountryPreview,
   formatCountryWithArticle,
   formatEventRowPrice,
   formatLongDayHeading,
   formatShortDayHeading,
+  formatSlugAsName,
+  formatVenueLine,
   formatWeekRangeLabel,
   getWeekRangeFromOffset,
   getWeekendDayKeys,
@@ -91,7 +96,7 @@ describe('catalogTimeUtils event bucketing & pricing', () => {
     expect(
       formatEventRowPrice({ amount: 18.5, currency: 'EUR', free: false, price_unknown: false }),
     ).toEqual({
-      text: '€18.5',
+      text: '€18.50',
       muted: false,
     });
     expect(formatEventRowPrice(null)).toEqual({ text: 'no price given', muted: true });
@@ -179,5 +184,41 @@ describe('catalogTimeUtils calendar & country grouping', () => {
     expect(groups[0]!.upcomingCount).toBe(2326);
     expect(formatCountryWithArticle('Netherlands')).toBe('the Netherlands');
     expect(formatCountryWithArticle('Germany')).toBe('Germany');
+  });
+});
+
+describe('catalogTimeUtils display helpers', () => {
+  it('pluralizes counts', () => {
+    expect(formatCount(1, 'venue')).toBe('1 venue');
+    expect(formatCount(0, 'event')).toBe('0 events');
+    expect(formatCount(1286, 'event')).toBe('1,286 events');
+    expect(formatCount(1, 'city', 'cities')).toBe('1 city');
+    expect(formatCount(12, 'city', 'cities')).toBe('12 cities');
+  });
+
+  it('does not repeat the city when the venue name already ends with it', () => {
+    expect(formatVenueLine('Paradiso', 'Amsterdam')).toBe('Paradiso, Amsterdam');
+    expect(formatVenueLine('Comedy Café Amsterdam', 'Amsterdam')).toBe('Comedy Café Amsterdam');
+    expect(formatVenueLine('Nieuwamsterdam', 'Amsterdam')).toBe('Nieuwamsterdam, Amsterdam');
+    expect(formatVenueLine(null, 'Amsterdam')).toBe('Amsterdam');
+    expect(formatVenueLine('Paradiso', null)).toBe('Paradiso');
+    expect(formatVenueLine(null, null)).toBe('');
+  });
+
+  it('turns a city slug into a readable name', () => {
+    expect(formatSlugAsName('den-haag')).toBe('Den Haag');
+  });
+
+  it('keeps ordinary poster ratios and clamps extreme ones', () => {
+    expect(clampPosterRatio(1600, 900)).toBeCloseTo(16 / 9);
+    expect(clampPosterRatio(800, 1000)).toBeCloseTo(0.8);
+    expect(clampPosterRatio(4000, 1000)).toBe(2);
+    expect(clampPosterRatio(300, 1000)).toBe(0.7);
+    expect(clampPosterRatio(0, 0)).toBeNull();
+  });
+
+  it('chunks posters into rows and leaves the remainder in a short last row', () => {
+    expect(chunkIntoRows([1, 2, 3, 4, 5], 4)).toEqual([[1, 2, 3, 4], [5]]);
+    expect(chunkIntoRows([], 4)).toEqual([]);
   });
 });

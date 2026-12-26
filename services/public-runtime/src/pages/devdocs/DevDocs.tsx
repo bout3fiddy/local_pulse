@@ -203,7 +203,7 @@ export LP_API_URL="${cliApiUrl()}"`,
       <Header />
       <div class="page-content-shell">
         <div
-          class="mcp-flat w-full mx-auto max-w-7xl px-4 md:px-12 py-8"
+          class="mcp-flat w-full mx-auto max-w-7xl px-5 md:px-6 xl:px-10 py-8"
           id="main-content"
         >
           <header class="mb-4">

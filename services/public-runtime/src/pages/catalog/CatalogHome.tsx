@@ -14,16 +14,15 @@ import { fetchCatalog, type CatalogCity } from '@/lib/api/catalog';
 import { fetchEvents } from '@/lib/api/events';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useMobile } from '@/design-system';
-import { createEventPath } from '@/utils/event';
+import TonightPosters from './TonightPosters';
 import {
   addDaysToKey,
+  formatCount,
   formatCountryWithArticle,
-  formatEventTimeOrEmpty,
   formatNumber,
   formatShortDayHeading,
   formatWeekRangeLabel,
   getEventStartMinutes,
-  getWeekRangeFromOffset,
   getZonedDayKey,
   groupCitiesByCountry,
 } from './catalogTimeUtils';
@@ -58,9 +57,13 @@ export default function CatalogHome() {
 
   const todayKey = createMemo(() => getZonedDayKey(new Date()) ?? '2026-12-26');
   const tomorrowKey = createMemo(() => addDaysToKey(todayKey(), 1));
-  const nextWeek = createMemo(() => getWeekRangeFromOffset(todayKey(), 0));
+  // `next_week_count` is a rolling week that starts today, not the calendar week.
+  const nextSevenDaysEndKey = createMemo(() => addDaysToKey(todayKey(), 6));
 
   const [catalog, { refetch: refetchCatalog }] = createResource(fetchCatalog);
+  // Reading a failed resource throws and would replace the page with the app-level
+  // error screen, so every read goes through this guard.
+  const catalogData = () => (catalog.error ? undefined : catalog());
   const [tonightEventsResource] = createResource(todayKey, async (day) => {
     try {
       const res = await fetchEvents({
@@ -99,7 +102,7 @@ export default function CatalogHome() {
   // Later tonight country filter
   const [selectedTonightCountry, setSelectedTonightCountry] = createSignal<string | null>(null);
 
-  const cities = createMemo(() => catalog()?.cities ?? []);
+  const cities = createMemo(() => catalogData()?.cities ?? []);
 
   const topActiveCities = createMemo(() =>
     [...cities()]
@@ -269,13 +272,17 @@ export default function CatalogHome() {
         <header class="catalog-home-headline">
           <h1 class="catalog-page-title">Events by city</h1>
           <Show
-            when={catalog()}
-            fallback={<p class="catalog-home-subtitle">Loading upcoming events</p>}
+            when={catalogData()}
+            fallback={
+              <Show when={!catalog.error}>
+                <p class="catalog-home-subtitle">Loading upcoming events</p>
+              </Show>
+            }
           >
             {(data) => (
               <p class="catalog-home-subtitle">
-                {formatNumber(data().total_events)} upcoming events in{' '}
-                {formatNumber(data().total_cities)} cities
+                {formatCount(data().total_events, 'upcoming event')} in{' '}
+                {formatCount(data().total_cities, 'city', 'cities')}
               </p>
             )}
           </Show>
@@ -294,7 +301,7 @@ export default function CatalogHome() {
           </div>
         </Show>
 
-        <Show when={catalog()}>
+        <Show when={catalogData()}>
           {/* Most active cities */}
           <section class="catalog-section catalog-active-section" aria-labelledby="most-active-heading">
             <div class="catalog-active-toolbar">
@@ -376,9 +383,9 @@ export default function CatalogHome() {
                   </span>
                 </div>
                 <div class="catalog-active-col-num catalog-desktop-only">
-                  <span class="catalog-col-head-label">Next week</span>
+                  <span class="catalog-col-head-label">Next 7 days</span>
                   <span class="catalog-col-head-sub">
-                    {formatWeekRangeLabel(nextWeek().startKey, nextWeek().endKey, true)}
+                    {formatWeekRangeLabel(todayKey(), nextSevenDaysEndKey(), true)}
                   </span>
                 </div>
                 <div class="catalog-active-col-num catalog-active-col-upcoming">
@@ -398,10 +405,10 @@ export default function CatalogHome() {
                         {city.country}
                       </span>
                       <span class="catalog-active-city-venues catalog-desktop-only">
-                        {formatNumber(city.venue_count)} venues
+                        {formatCount(city.venue_count, 'venue')}
                       </span>
                       <span class="catalog-active-city-meta catalog-mobile-only">
-                        {city.country}, {formatNumber(city.venue_count)} venues
+                        {city.country}, {formatCount(city.venue_count, 'venue')}
                       </span>
                     </div>
 
@@ -409,6 +416,7 @@ export default function CatalogHome() {
                       <A
                         href={`/cities/${city.slug}?date=today`}
                         class="catalog-active-count catalog-active-count--today catalog-tabular"
+                        classList={{ 'catalog-active-count--zero': city.today_count === 0 }}
                       >
                         {formatNumber(city.today_count)}
                       </A>
@@ -417,14 +425,16 @@ export default function CatalogHome() {
                       <A
                         href={`/cities/${city.slug}?date=tomorrow`}
                         class="catalog-active-count catalog-tabular"
+                        classList={{ 'catalog-active-count--zero': city.tomorrow_count === 0 }}
                       >
                         {formatNumber(city.tomorrow_count)}
                       </A>
                     </div>
                     <div class="catalog-active-col-num catalog-desktop-only">
                       <A
-                        href={`/cities/${city.slug}?date=next-week`}
+                        href={`/cities/${city.slug}`}
                         class="catalog-active-count catalog-tabular"
+                        classList={{ 'catalog-active-count--zero': city.next_week_count === 0 }}
                       >
                         {formatNumber(city.next_week_count)}
                       </A>
@@ -447,7 +457,7 @@ export default function CatalogHome() {
           <section id="directory" class="catalog-section catalog-directory-section">
             <div class="catalog-directory-header">
               <h2 class="catalog-section-heading catalog-directory-title">
-                All {formatNumber(catalog()!.total_cities)} cities
+                All {formatCount(catalogData()!.total_cities, 'city', 'cities')}
               </h2>
               <div class="catalog-directory-tabs" role="tablist" aria-label="City directory order">
                 <button
@@ -521,8 +531,7 @@ export default function CatalogHome() {
                             {formatNumber(group.cityCount)}
                           </span>
                           <span class="catalog-country-cities catalog-mobile-only">
-                            {formatNumber(group.cityCount)}{' '}
-                            {group.cityCount === 1 ? 'city' : 'cities'}
+                            {formatCount(group.cityCount, 'city', 'cities')}
                           </span>
                           <span class="catalog-country-upcoming catalog-tabular catalog-desktop-only">
                             {formatNumber(group.upcomingCount)}
@@ -568,7 +577,7 @@ export default function CatalogHome() {
                 <div class="catalog-tonight-controls">
                   <span class="catalog-tonight-meta catalog-desktop-only">
                     {formatNumber(visibleTonightEvents().length)} of today’s{' '}
-                    {formatNumber(tonightCountryGroup()?.todayCount ?? 0)} events in
+                    {formatCount(tonightCountryGroup()?.todayCount ?? 0, 'event')} in
                   </span>
                   <span class="catalog-tonight-meta catalog-mobile-only">
                     From {tonightEventsForCountry().fromLabel}, in
@@ -594,46 +603,7 @@ export default function CatalogHome() {
               </div>
 
               <Show when={visibleTonightEvents().length > 0}>
-                <div class="catalog-tonight-grid">
-                  <For each={visibleTonightEvents()}>
-                    {(event) => {
-                      const venueLine = () => {
-                        if (event.venue_name && event.venue_city) {
-                          return `${event.venue_name}, ${event.venue_city}`;
-                        }
-                        return event.venue_name || event.venue_city || '';
-                      };
-                      return (
-                        <A href={createEventPath(event)} class="catalog-tonight-card">
-                          <div class="catalog-tonight-poster-wrap">
-                            <Show
-                              when={event.poster_url}
-                              fallback={<div class="catalog-poster-placeholder" />}
-                            >
-                              <img
-                                src={event.poster_url}
-                                alt={event.title}
-                                class="catalog-tonight-poster"
-                                loading="lazy"
-                              />
-                            </Show>
-                          </div>
-                          <div class="catalog-tonight-card-info">
-                            <Show when={formatEventTimeOrEmpty(event.event_datetime)}>
-                              {(time) => (
-                                <span class="catalog-tonight-time catalog-tabular">{time()}</span>
-                              )}
-                            </Show>
-                            <span class="catalog-tonight-title">{event.title}</span>
-                            <Show when={venueLine()}>
-                              <span class="catalog-tonight-venue">{venueLine()}</span>
-                            </Show>
-                          </div>
-                        </A>
-                      );
-                    }}
-                  </For>
-                </div>
+                <TonightPosters events={visibleTonightEvents()} />
               </Show>
 
               <Show when={todayByCity().length > 0}>
@@ -660,7 +630,7 @@ export default function CatalogHome() {
                           class="catalog-today-city-all"
                           onClick={() => jumpToDirectoryCountry(group().country)}
                         >
-                          All {formatNumber(group().cityCount)} cities
+                          All {formatCount(group().cityCount, 'city', 'cities')}
                         </button>
                       )}
                     </Show>

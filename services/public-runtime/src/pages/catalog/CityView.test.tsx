@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogResponse, CityCatalogResponse } from '@/lib/api/catalog';
+import { ApiError } from '@/lib/api/client';
 import { buildEventSummary } from '@/test-utils/events';
 import { addDaysToKey, getZonedDayKey } from './catalogTimeUtils';
 import CityView from './CityView';
@@ -134,5 +135,38 @@ describe('CityView', () => {
 
     expect(screen.queryByText('Cocktails & Comedy')).not.toBeInTheDocument();
     expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
+  });
+
+  it('keeps the page and offers a retry when the city feed fails', async () => {
+    fetchCityCatalogMock.mockRejectedValue(new ApiError('Catalog request failed: 500', 500));
+    renderCityView();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not load events for this city.',
+    );
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Amsterdam', level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /everything/i })).not.toBeInTheDocument();
+  });
+
+  it('points to the city list when the city is unknown', async () => {
+    fetchCityCatalogMock.mockRejectedValue(new ApiError('Catalog request failed: 404', 404));
+    renderCityView();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No upcoming events are listed for this city.',
+    );
+    expect(screen.getByRole('link', { name: 'See all cities' })).toHaveAttribute('href', '/');
+  });
+
+  it('swaps a poster that fails to load for a plain block', async () => {
+    const { container } = renderCityView();
+    await screen.findByText('Cocktails & Comedy');
+
+    const before = container.querySelectorAll('img.city-event-thumb').length;
+    fireEvent.error(container.querySelector('img.city-event-thumb')!);
+
+    expect(container.querySelectorAll('img.city-event-thumb')).toHaveLength(before - 1);
+    expect(container.querySelectorAll('.catalog-poster-placeholder')).toHaveLength(1);
   });
 });

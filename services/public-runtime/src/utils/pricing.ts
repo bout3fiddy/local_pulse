@@ -30,6 +30,11 @@ function coerceNumber(value: unknown): number | null {
   return null;
 }
 
+/** Whole amounts stay bare ("12"); anything with cents gets both digits ("18.50"). */
+function formatAmount(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+}
+
 /**
  * Display-ready pricing label used by every read-only event-page surface
  * (live `EventPage`, draft preview). Wraps `formatPricingPayload` and applies
@@ -66,16 +71,16 @@ export function formatPricingPayload(payload: PricingPayload): string | null {
   const details = typeof payload.details === 'string' ? payload.details.trim() : '';
 
   if (payload.free === true) return 'FREE';
-  if (amount !== null && amount > 0) return `${currencyPrefix}${amount}`;
+  if (amount !== null && amount > 0) return `${currencyPrefix}${formatAmount(amount)}`;
   if (min !== null && max !== null && (min > 0 || max > 0)) {
-    return `${currencyPrefix}${min} - ${currencyPrefix}${max}`;
+    return `${currencyPrefix}${formatAmount(min)} - ${currencyPrefix}${formatAmount(max)}`;
   }
   if (min !== null && (max === null || max === min) && min > 0) {
-    return `${currencyPrefix}${min}`;
+    return `${currencyPrefix}${formatAmount(min)}`;
   }
   if (details) return details;
-  if (amount !== null) return `${currencyPrefix}${amount}`;
-  if (min !== null && max !== null) return `${currencyPrefix}${min} - ${currencyPrefix}${max}`;
-  if (min !== null) return `${currencyPrefix}${min}`;
+  if (amount !== null) return `${currencyPrefix}${formatAmount(amount)}`;
+  if (min !== null && max !== null) return `${currencyPrefix}${formatAmount(min)} - ${currencyPrefix}${formatAmount(max)}`;
+  if (min !== null) return `${currencyPrefix}${formatAmount(min)}`;
   return null;
 }

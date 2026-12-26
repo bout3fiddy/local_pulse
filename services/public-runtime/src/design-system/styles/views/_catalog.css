@@ -26,14 +26,6 @@
     transform: rotate(180deg);
   }
 
-  .catalog-desktop-only {
-    display: revert;
-  }
-
-  .catalog-mobile-only {
-    display: none;
-  }
-
   .catalog-main,
   .city-main {
     width: 100%;
@@ -73,6 +65,8 @@
     font-family: var(--font-sans);
     font-size: 14px;
     font-weight: var(--font-weight-medium);
+    text-decoration: none;
+    white-space: nowrap;
     cursor: pointer;
   }
 
@@ -141,9 +135,11 @@
     color: var(--color-fg-muted-warm);
   }
 
-  .catalog-jump-input:focus-visible {
+  /* Sits on the border so the field doesn't show two outlines. */
+  .catalog-jump-input:focus-visible,
+  .city-switcher-input:focus-visible {
     outline: var(--focus-outline);
-    outline-offset: var(--focus-outline-offset);
+    outline-offset: -1px;
   }
 
   .catalog-jump-dropdown {
@@ -157,7 +153,7 @@
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow-soft-md);
     padding: 4px 0;
-    max-height: 320px;
+    max-height: 360px;
     overflow-y: auto;
   }
 
@@ -233,6 +229,7 @@
   }
 
   .catalog-col-head-label {
+    display: block;
     font-size: 14px;
     font-weight: var(--font-weight-medium);
     line-height: 20px;
@@ -309,6 +306,11 @@
 
   .catalog-active-count--today {
     font-weight: var(--font-weight-semibold);
+  }
+
+  .catalog-active-count--zero {
+    font-weight: var(--font-weight-regular);
+    color: var(--color-fg-muted-warm);
   }
 
   /* ------------------------------------------
@@ -534,7 +536,7 @@
     border-radius: var(--radius-sm);
     background-color: var(--color-bg-primary);
     height: 40px;
-    padding-inline: 14px 10px;
+    padding-inline: 14px;
     gap: 8px;
   }
 
@@ -556,13 +558,22 @@
     outline-offset: var(--focus-outline-offset);
   }
 
-  .catalog-tonight-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 32px 24px;
+  .catalog-tonight-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
   }
 
+  .catalog-tonight-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+  }
+
+  /* Growing in proportion to the poster ratio gives every poster in the row
+     the same height without cropping. */
   .catalog-tonight-card {
+    flex: var(--poster-ratio) 1 0;
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -570,9 +581,14 @@
     min-width: 0;
   }
 
+  /* A short last row keeps poster height in check instead of filling the width. */
+  .catalog-tonight-row--partial .catalog-tonight-card {
+    max-width: calc(var(--poster-ratio) * 200px);
+  }
+
   .catalog-tonight-poster-wrap {
     width: 100%;
-    aspect-ratio: 16 / 10;
+    aspect-ratio: var(--poster-ratio);
     overflow: hidden;
     background-color: var(--color-bg-secondary);
   }
@@ -766,6 +782,10 @@
     color: var(--color-hero-bg);
   }
 
+  .city-switcher-input::placeholder {
+    color: var(--color-fg-muted-warm);
+  }
+
   .city-switcher-list {
     max-height: 280px;
     overflow-y: auto;
@@ -862,6 +882,7 @@
 
   .city-kind-count {
     font-size: 13px;
+    font-weight: var(--font-weight-regular);
     line-height: 22px;
     color: var(--color-fg-muted-warm);
   }
@@ -898,11 +919,42 @@
   }
 
   .city-free-checkbox {
+    appearance: none;
+    display: grid;
+    place-content: center;
     width: 18px;
     height: 18px;
     margin: 0;
-    accent-color: var(--color-hero-bg);
+    flex-shrink: 0;
+    border: 1.5px solid var(--color-border-hover);
+    border-radius: var(--radius-xs);
+    background-color: var(--color-bg-primary);
     cursor: pointer;
+  }
+
+  .city-free-checkbox::before {
+    content: '';
+    width: 5px;
+    height: 9px;
+    margin-top: -2px;
+    border: solid var(--color-bg-primary);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    visibility: hidden;
+  }
+
+  .city-free-checkbox:checked {
+    border-color: var(--color-hero-bg);
+    background-color: var(--color-hero-bg);
+  }
+
+  .city-free-checkbox:checked::before {
+    visibility: visible;
+  }
+
+  .city-free-checkbox:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
   }
 
   /* ------------------------------------------
@@ -1254,7 +1306,7 @@
   }
 
   .city-event-venue {
-    width: 180px;
+    width: 190px;
     flex-shrink: 0;
     font-size: 15px;
     line-height: 24px;
@@ -1262,7 +1314,7 @@
   }
 
   .city-event-price {
-    width: 106px;
+    width: 96px;
     flex-shrink: 0;
     font-size: 15px;
     line-height: 24px;
@@ -1271,7 +1323,9 @@
   }
 
   .city-event-price--muted {
+    font-size: 14px;
     color: var(--color-fg-muted-warm);
+    white-space: nowrap;
   }
 
   .city-expand-row {
@@ -1404,7 +1458,8 @@
   .city-mobile-calendar-close {
     background: none;
     border: none;
-    padding: 6px 8px;
+    padding: 10px 8px;
+    margin-right: -8px;
     font-family: var(--font-sans);
     font-size: 15px;
     color: var(--color-fg-muted-warm);
@@ -1426,8 +1481,107 @@
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 
-    .catalog-tonight-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+    /* Four across gets too small here, so let the posters wrap freely. */
+    .catalog-tonight-rows {
+      flex-flow: row wrap;
+      align-items: flex-start;
+      gap: 32px 24px;
+    }
+
+    .catalog-tonight-row {
+      display: contents;
+    }
+
+    .catalog-tonight-card,
+    .catalog-tonight-row--partial .catalog-tonight-card {
+      flex-basis: calc(var(--poster-ratio) * 170px);
+      max-width: calc(var(--poster-ratio) * 340px);
+    }
+  }
+
+  /* Below the full 1200px canvas the fixed table columns no longer fit beside
+     the names, so secondary details move under them. */
+  @media (min-width: 768px) and (max-width: 1248px) {
+    .catalog-active-col-num {
+      width: 116px;
+    }
+
+    .catalog-active-city-cell {
+      flex-wrap: wrap;
+      column-gap: 12px;
+    }
+
+    .catalog-active-city-link {
+      width: 100%;
+    }
+
+    .catalog-active-city-country,
+    .catalog-active-city-venues {
+      width: auto;
+    }
+
+    .city-event-row {
+      display: grid;
+      grid-template-columns: 64px 84px minmax(0, 1fr) 96px;
+    }
+
+    .city-event-time,
+    .city-event-thumb-wrap,
+    .city-event-price {
+      grid-row: 1 / span 2;
+    }
+
+    .city-event-time {
+      width: auto;
+    }
+
+    .city-event-main {
+      grid-column: 3;
+      grid-row: 1;
+      align-self: end;
+    }
+
+    .city-event-venue {
+      grid-column: 3;
+      grid-row: 2;
+      align-self: start;
+      width: auto;
+      padding-inline: 20px;
+      font-size: 14px;
+      line-height: 20px;
+      color: var(--color-fg-muted-warm);
+    }
+
+    .city-event-price {
+      grid-column: 4;
+    }
+  }
+
+  @media (min-width: 768px) and (max-width: 1100px) {
+    .city-filter-bar {
+      gap: 20px;
+    }
+
+    .city-kind-tabs {
+      flex-wrap: wrap;
+      gap: 0 16px;
+    }
+
+    .city-kind-tab,
+    .city-free-toggle {
+      font-size: 14px;
+    }
+
+    .city-kind-count {
+      display: none;
+    }
+
+    .city-body {
+      gap: 32px;
+    }
+
+    .city-calendar-col {
+      width: 220px;
     }
   }
 
@@ -1436,22 +1590,14 @@
      ------------------------------------------ */
 
   @media (max-width: 767px) {
-    .catalog-desktop-only {
-      display: none;
-    }
-
-    .catalog-mobile-only {
-      display: revert;
-    }
-
     .catalog-main,
     .city-main {
       padding-inline: 0;
     }
 
     .catalog-page-title {
-      font-size: 48px;
-      line-height: 48px;
+      font-size: min(48px, 14vw);
+      line-height: 1;
     }
 
     /* Catalog Home mobile */
@@ -1619,16 +1765,19 @@
       height: 44px;
     }
 
-    .catalog-tonight-grid {
-      display: flex;
-      flex-direction: column;
+    .catalog-tonight-rows {
+      flex-flow: column nowrap;
+      align-items: stretch;
       gap: 20px;
     }
 
-    .catalog-tonight-card {
+    .catalog-tonight-card,
+    .catalog-tonight-row--partial .catalog-tonight-card {
+      flex: none;
       flex-direction: row;
       align-items: flex-start;
       gap: 16px;
+      max-width: none;
     }
 
     .catalog-tonight-poster-wrap {
@@ -1686,8 +1835,31 @@
       font-size: 16px;
     }
 
+    /* Opens over the sticky date strip, not underneath it. */
     .city-switcher-popover {
       width: 100%;
+      z-index: calc(var(--z-sticky) + 1);
+    }
+
+    /* iOS zooms the page when a focused input is under 16px. */
+    .city-switcher-input {
+      height: 44px;
+      font-size: 16px;
+    }
+
+    /* Six and a half rows, so the cut-off row reads as "scroll for more". */
+    .city-switcher-list {
+      max-height: 286px;
+    }
+
+    .city-switcher-option {
+      min-height: 44px;
+      font-size: 16px;
+    }
+
+    /* Clears the sticky date strip when a date tab jumps to its section. */
+    .city-stream-section {
+      scroll-margin-top: 66px;
     }
 
     .city-heading-row {
@@ -1731,9 +1903,14 @@
     }
 
     .city-mobile-date-label {
-      font-size: 16px;
+      font-size: clamp(14px, 4.3vw, 16px);
       line-height: 22px;
       color: var(--color-hero-bg);
+    }
+
+    /* Matches the height of a count line so all four labels share a baseline. */
+    .city-mobile-date-tab .catalog-chevron {
+      margin-top: 2px;
     }
 
     .city-mobile-date-count {
@@ -1754,7 +1931,7 @@
 
     .city-filter-bar {
       border-bottom: none;
-      padding: 10px 20px 36px;
+      padding: 10px 20px 44px;
       overflow-x: auto;
       scrollbar-width: none;
     }
@@ -1764,12 +1941,18 @@
     }
 
     .city-kind-tabs {
-      gap: 28px;
+      gap: 30px;
+    }
+
+    .city-free-toggle {
+      gap: 6px;
+      height: 40px;
     }
 
     .city-kind-tab {
       height: 40px;
       border-bottom: none;
+      padding: 0;
     }
 
     .city-body {
@@ -1837,6 +2020,9 @@
     .city-event-mobile-price {
       font-size: 14px;
       line-height: 22px;
+    }
+
+    .city-event-mobile-price:not(.city-event-price--muted) {
       color: var(--color-hero-bg);
     }
 
@@ -1860,6 +2046,24 @@
       justify-content: space-between;
       height: 52px;
       margin-top: 8px;
+    }
+  }
+
+  /* ------------------------------------------
+     VISIBILITY HELPERS
+     Keep these last: they share specificity with component classes that set
+     `display`, so source order is what lets them win.
+     ------------------------------------------ */
+
+  @media (max-width: 767px) {
+    .catalog-desktop-only {
+      display: none;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .catalog-mobile-only {
+      display: none;
     }
   }
 }

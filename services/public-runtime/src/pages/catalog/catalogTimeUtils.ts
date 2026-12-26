@@ -481,6 +481,51 @@ export function formatNumber(value: number): string {
   return value.toLocaleString('en-US');
 }
 
+/** "1 venue" / "1,286 events". Pass `plural` for nouns that don't just take an s. */
+export function formatCount(value: number, singular: string, plural = `${singular}s`): string {
+  return `${formatNumber(value)} ${value === 1 ? singular : plural}`;
+}
+
+/** "Paradiso, Amsterdam", without repeating a city the venue name already ends with. */
+export function formatVenueLine(
+  venueName: string | null | undefined,
+  city: string | null | undefined,
+): string {
+  const venue = venueName?.trim() ?? '';
+  const place = city?.trim() ?? '';
+  if (!venue || !place) return venue || place;
+  const lowerVenue = venue.toLowerCase();
+  const lowerPlace = place.toLowerCase();
+  if (lowerVenue === lowerPlace || lowerVenue.endsWith(` ${lowerPlace}`)) return venue;
+  return `${venue}, ${place}`;
+}
+
+/** "den-haag" becomes "Den Haag", for when the feed can't supply the real name. */
+export function formatSlugAsName(slug: string): string {
+  return slug
+    .split('-')
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+export function chunkIntoRows<T>(items: readonly T[], perRow: number): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += perRow) {
+    rows.push(items.slice(i, i + perRow));
+  }
+  return rows;
+}
+
+// Extreme banners or strips would starve the rest of their row, so they crop.
+const MIN_POSTER_RATIO = 0.7;
+const MAX_POSTER_RATIO = 2;
+
+export function clampPosterRatio(width: number, height: number): number | null {
+  if (!(width > 0) || !(height > 0)) return null;
+  return Math.min(MAX_POSTER_RATIO, Math.max(MIN_POSTER_RATIO, width / height));
+}
+
 export function formatCountryWithArticle(country: string): string {
   const normalized = country.trim();
   if (/^netherlands$/i.test(normalized)) return 'the Netherlands';

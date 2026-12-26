@@ -13,12 +13,15 @@ import { Header, Footer } from '@/components/layout';
 import ModalShell from '@/design-system/primitives/ModalShell';
 import { useMobile } from '@/design-system';
 import { fetchCatalog, fetchCityCatalog } from '@/lib/api/catalog';
+import { ApiError } from '@/lib/api/client';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { createEventPath } from '@/utils/event';
+import CatalogPoster from './CatalogPoster';
 import CalendarRail, { type CalendarSelection } from './CalendarRail';
 import {
   addDaysToKey,
   bucketTodayEvents,
+  formatCount,
   formatDayMonth,
   formatEventKindLabel,
   formatEventRowPrice,
@@ -26,6 +29,7 @@ import {
   formatLongDayHeading,
   formatNumber,
   formatShortDayHeading,
+  formatSlugAsName,
   formatWeekRangeLabel,
   getEventPrimaryIsoForDay,
   getMonthName,
@@ -91,17 +95,7 @@ function EventStreamRow(props: { event: EventSummary; dayKey: string }) {
       <span class="city-event-time catalog-tabular catalog-desktop-only">{time()}</span>
 
       <div class="city-event-thumb-wrap">
-        <Show
-          when={props.event.poster_url}
-          fallback={<div class="catalog-poster-placeholder" />}
-        >
-          <img
-            src={props.event.poster_url}
-            alt={props.event.title}
-            class="city-event-thumb"
-            loading="lazy"
-          />
-        </Show>
+        <CatalogPoster src={props.event.poster_url} class="city-event-thumb" />
       </div>
 
       <div class="city-event-main">
@@ -155,7 +149,14 @@ export default function CityView() {
   );
   const [catalog] = createResource(fetchCatalog);
 
-  usePageTitle(() => cityData()?.city ?? params.citySlug);
+  // Reading a failed resource throws and would replace the page with the app-level
+  // error screen, so every read goes through this guard.
+  const cityFeed = () => (cityData.error ? undefined : cityData());
+  const cityName = () => cityFeed()?.city ?? formatSlugAsName(params.citySlug);
+  const isUnknownCity = () =>
+    cityData.error instanceof ApiError && cityData.error.status === 404;
+
+  usePageTitle(() => cityName());
 
   // Filters & interactive state
   const [activeKind, setActiveKind] = createSignal<string | null>(null);
@@ -215,7 +216,7 @@ export default function CityView() {
     });
   });
 
-  const allEvents = createMemo(() => cityData()?.events ?? []);
+  const allEvents = createMemo(() => cityFeed()?.events ?? []);
 
   // Kind counts across all city events (or filtered by freeOnly if desired; keep stable counts for tabs)
   const kindBreakdown = createMemo(() => {
@@ -364,7 +365,7 @@ export default function CityView() {
 
   // City switcher matches
   const switcherCities = createMemo(() => {
-    const all = catalog()?.cities ?? [];
+    const all = (catalog.error ? undefined : catalog())?.cities ?? [];
     const q = citySwitcherQuery().trim().toLowerCase();
     const list = q
       ? all.filter(
@@ -379,12 +380,12 @@ export default function CityView() {
   });
 
   const timezoneNote = createMemo(() => {
-    const country = cityData()?.country;
+    const country = cityFeed()?.country;
     if (country && /^netherlands$/i.test(country)) {
       return 'All times are Dutch local time';
     }
-    const cityName = cityData()?.city;
-    return cityName ? `Times are local to ${cityName}` : 'Times are local to each city';
+    const city = cityFeed()?.city;
+    return city ? `Times are local to ${city}` : 'Times are local to each city';
   });
 
   const toggleWeekDay = (dayKey: string) => {
@@ -427,7 +428,7 @@ export default function CityView() {
           <A href="/" class="city-breadcrumb-link catalog-desktop-only">
             All countries
           </A>
-          <Show when={cityData()?.country}>
+          <Show when={cityFeed()?.country}>
             {(country) => (
               <A
                 href={`/?country=${encodeURIComponent(country())}#directory`}
@@ -449,7 +450,7 @@ export default function CityView() {
                 setCitySwitcherQuery('');
               }}
             >
-              <span>{cityData()?.city ?? params.citySlug}</span>
+              <span>{cityName()}</span>
               <ChevronDownIcon rotated={citySwitcherOpen()} />
             </button>
 
@@ -494,14 +495,14 @@ export default function CityView() {
 
         {/* City heading */}
         <header class="city-heading-row">
-          <h1 class="catalog-page-title">{cityData()?.city ?? params.citySlug}</h1>
-          <Show when={cityData()}>
+          <h1 class="catalog-page-title">{cityName()}</h1>
+          <Show when={cityFeed()}>
             {(data) => (
               <p class="city-heading-meta">
                 <span class="city-heading-meta-strong">
-                  {formatNumber(data().total_upcoming)} upcoming events
+                  {formatCount(data().total_upcoming, 'upcoming event')}
                 </span>{' '}
-                at {formatNumber(data().venue_count)} venues
+                at {formatCount(data().venue_count, 'venue')}
               </p>
             )}
           </Show>
@@ -509,521 +510,535 @@ export default function CityView() {
 
         <Show when={cityData.error}>
           <div class="catalog-error-banner" role="alert">
-            <p>Could not load events for this city.</p>
-            <button
-              type="button"
-              class="catalog-retry-btn"
-              onClick={() => refetchCity()}
+            <Show
+              when={isUnknownCity()}
+              fallback={
+                <>
+                  <p>Could not load events for this city.</p>
+                  <button
+                    type="button"
+                    class="catalog-retry-btn"
+                    onClick={() => refetchCity()}
+                  >
+                    Try again
+                  </button>
+                </>
+              }
             >
-              Try again
-            </button>
+              <p>No upcoming events are listed for this city.</p>
+              <A href="/" class="catalog-retry-btn">
+                See all cities
+              </A>
+            </Show>
           </div>
         </Show>
 
-        {/* Mobile sticky date strip */}
-        <div class="city-mobile-dates-strip catalog-mobile-only" role="navigation" aria-label="Date shortcuts">
-          <button
-            type="button"
-            class="city-mobile-date-tab"
-            classList={{ 'city-mobile-date-tab--active': selection().kind === 'today' }}
-            onClick={() => handleSelectDate({ kind: 'today' })}
-          >
-            <span class="city-mobile-date-label">Tonight</span>
-            <span class="city-mobile-date-count catalog-tabular">
-              {formatNumber(tonightCount())}
-            </span>
-          </button>
-          <button
-            type="button"
-            class="city-mobile-date-tab"
-            classList={{ 'city-mobile-date-tab--active': selection().kind === 'tomorrow' }}
-            onClick={() => handleSelectDate({ kind: 'tomorrow' })}
-          >
-            <span class="city-mobile-date-label">Tomorrow</span>
-            <span class="city-mobile-date-count catalog-tabular">
-              {formatNumber(tomorrowEvents().length)}
-            </span>
-          </button>
-          <button
-            type="button"
-            class="city-mobile-date-tab"
-            classList={{ 'city-mobile-date-tab--active': selection().kind === 'weekend' }}
-            onClick={() => handleSelectDate({ kind: 'weekend' })}
-          >
-            <span class="city-mobile-date-label">Weekend</span>
-            <span class="city-mobile-date-count catalog-tabular">
-              {formatNumber(weekendCount())}
-            </span>
-          </button>
-          <button
-            type="button"
-            class="city-mobile-date-tab"
-            classList={{
-              'city-mobile-date-tab--active':
-                selection().kind === 'day' || selection().kind === 'month',
-            }}
-            onClick={() => setMobileCalendarOpen(true)}
-          >
-            <span class="city-mobile-date-label">Calendar</span>
-            <ChevronDownIcon />
-          </button>
-        </div>
-
-        {/* Filter bar */}
-        <div class="city-filter-bar">
-          <div class="city-kind-tabs" role="tablist" aria-label="Kind of event">
+        <Show when={!cityData.error}>
+          {/* Mobile sticky date strip */}
+          <div class="city-mobile-dates-strip catalog-mobile-only" role="navigation" aria-label="Date shortcuts">
             <button
               type="button"
-              role="tab"
-              aria-selected={activeKind() === null}
-              class="city-kind-tab"
-              classList={{ 'city-kind-tab--active': activeKind() === null }}
-              onClick={() => setActiveKind(null)}
+              class="city-mobile-date-tab"
+              classList={{ 'city-mobile-date-tab--active': selection().kind === 'today' }}
+              onClick={() => handleSelectDate({ kind: 'today' })}
             >
-              <span>Everything</span>
-              <span class="city-kind-count catalog-tabular catalog-desktop-only">
-                {formatNumber(allEvents().length)}
+              <span class="city-mobile-date-label">Tonight</span>
+              <span class="city-mobile-date-count catalog-tabular">
+                {formatNumber(tonightCount())}
               </span>
             </button>
+            <button
+              type="button"
+              class="city-mobile-date-tab"
+              classList={{ 'city-mobile-date-tab--active': selection().kind === 'tomorrow' }}
+              onClick={() => handleSelectDate({ kind: 'tomorrow' })}
+            >
+              <span class="city-mobile-date-label">Tomorrow</span>
+              <span class="city-mobile-date-count catalog-tabular">
+                {formatNumber(tomorrowEvents().length)}
+              </span>
+            </button>
+            <button
+              type="button"
+              class="city-mobile-date-tab"
+              classList={{ 'city-mobile-date-tab--active': selection().kind === 'weekend' }}
+              onClick={() => handleSelectDate({ kind: 'weekend' })}
+            >
+              <span class="city-mobile-date-label">Weekend</span>
+              <span class="city-mobile-date-count catalog-tabular">
+                {formatNumber(weekendCount())}
+              </span>
+            </button>
+            <button
+              type="button"
+              class="city-mobile-date-tab"
+              classList={{
+                'city-mobile-date-tab--active':
+                  selection().kind === 'day' || selection().kind === 'month',
+              }}
+              onClick={() => setMobileCalendarOpen(true)}
+            >
+              <span class="city-mobile-date-label">Calendar</span>
+              <ChevronDownIcon />
+            </button>
+          </div>
 
-            {/* Mobile inline Free checkbox sits right after Everything */}
-            <label class="city-free-toggle catalog-mobile-only">
+          {/* Filter bar */}
+          <div class="city-filter-bar">
+            <div class="city-kind-tabs" role="tablist" aria-label="Kind of event">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeKind() === null}
+                class="city-kind-tab"
+                classList={{ 'city-kind-tab--active': activeKind() === null }}
+                onClick={() => setActiveKind(null)}
+              >
+                <span>Everything</span>
+                <span class="city-kind-count catalog-tabular catalog-desktop-only">
+                  {formatNumber(allEvents().length)}
+                </span>
+              </button>
+
+              {/* Mobile inline Free checkbox sits right after Everything */}
+              <label class="city-free-toggle catalog-mobile-only">
+                <input
+                  type="checkbox"
+                  class="city-free-checkbox"
+                  checked={freeOnly()}
+                  onChange={(e) => setFreeOnly(e.currentTarget.checked)}
+                />
+                <span>Free</span>
+                <span class="city-kind-count catalog-tabular">{formatNumber(freeCount())}</span>
+              </label>
+
+              <For each={topKinds()}>
+                {(item) => (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeKind() === item.kind}
+                    class="city-kind-tab"
+                    classList={{ 'city-kind-tab--active': activeKind() === item.kind }}
+                    onClick={() =>
+                      setActiveKind((prev) => (prev === item.kind ? null : item.kind))
+                    }
+                  >
+                    <span>{item.kind}</span>
+                    <span class="city-kind-count catalog-tabular">
+                      {formatNumber(item.count)}
+                    </span>
+                  </button>
+                )}
+              </For>
+
+              <Show when={extraKinds().length > 0}>
+                <div class="city-more-kinds-wrap catalog-desktop-only" ref={moreKindsRef}>
+                  <button
+                    type="button"
+                    class="city-kind-tab"
+                    classList={{
+                      'city-kind-tab--active': extraKinds().some(
+                        (k) => k.kind === activeKind(),
+                      ),
+                    }}
+                    aria-expanded={moreKindsOpen()}
+                    onClick={() => setMoreKindsOpen((o) => !o)}
+                  >
+                    <span>More kinds</span>
+                    <ChevronDownIcon rotated={moreKindsOpen()} />
+                  </button>
+
+                  <Show when={moreKindsOpen()}>
+                    <div class="city-more-kinds-popover" role="menu">
+                      <For each={extraKinds()}>
+                        {(item) => (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            class="city-switcher-option"
+                            classList={{
+                              'city-switcher-option--current': activeKind() === item.kind,
+                            }}
+                            onClick={() => {
+                              setActiveKind(item.kind);
+                              setMoreKindsOpen(false);
+                            }}
+                          >
+                            <span>{item.kind}</span>
+                            <span class="city-switcher-option-count catalog-tabular">
+                              {formatNumber(item.count)}
+                            </span>
+                          </button>
+                        )}
+                      </For>
+                    </div>
+                  </Show>
+                </div>
+              </Show>
+            </div>
+
+            <label class="city-free-toggle catalog-desktop-only">
               <input
                 type="checkbox"
                 class="city-free-checkbox"
                 checked={freeOnly()}
                 onChange={(e) => setFreeOnly(e.currentTarget.checked)}
               />
-              <span>Free</span>
+              <span>Free entry only</span>
               <span class="city-kind-count catalog-tabular">{formatNumber(freeCount())}</span>
             </label>
+          </div>
 
-            <For each={topKinds()}>
-              {(item) => (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeKind() === item.kind}
-                  class="city-kind-tab"
-                  classList={{ 'city-kind-tab--active': activeKind() === item.kind }}
-                  onClick={() =>
-                    setActiveKind((prev) => (prev === item.kind ? null : item.kind))
-                  }
-                >
-                  <span>{item.kind}</span>
-                  <span class="city-kind-count catalog-tabular">
-                    {formatNumber(item.count)}
-                  </span>
-                </button>
-              )}
-            </For>
+          {/* Two-column Desktop body (Calendar rail + Event stream) */}
+          <div class="city-body">
+            <div class="city-calendar-col catalog-desktop-only">
+              <CalendarRail
+                todayKey={todayKey()}
+                selection={selection()}
+                countsByDay={countsByDay()}
+                todayCount={todayEvents().length}
+                tomorrowCount={tomorrowEvents().length}
+                weekendCount={weekendCount()}
+                nextWeekCount={nextWeekCount()}
+                onSelect={handleSelectDate}
+              />
+            </div>
 
-            <Show when={extraKinds().length > 0}>
-              <div class="city-more-kinds-wrap catalog-desktop-only" ref={moreKindsRef}>
-                <button
-                  type="button"
-                  class="city-kind-tab"
-                  classList={{
-                    'city-kind-tab--active': extraKinds().some(
-                      (k) => k.kind === activeKind(),
-                    ),
-                  }}
-                  aria-expanded={moreKindsOpen()}
-                  onClick={() => setMoreKindsOpen((o) => !o)}
-                >
-                  <span>More kinds</span>
-                  <ChevronDownIcon rotated={moreKindsOpen()} />
-                </button>
+            <div class="city-stream">
+              <Show
+                when={focusedDayGroups()}
+                fallback={
+                  <>
+                    {/* Today / Tonight */}
+                    <section id="section-today" class="city-stream-section">
+                      <div class="city-stream-day-head">
+                        <h2 class="city-stream-heading">
+                          <span class="catalog-desktop-only">
+                            Today{' '}
+                            <span class="city-stream-heading-light">
+                              {formatLongDayHeading(todayKey())}
+                            </span>
+                          </span>
+                          <span class="catalog-mobile-only">
+                            Tonight{' '}
+                            <span class="city-stream-heading-light">
+                              {formatShortDayHeading(todayKey())}
+                            </span>
+                          </span>
+                        </h2>
+                        <p class="city-stream-count catalog-desktop-only">
+                          {formatCount(todayEvents().length, 'event')}
+                        </p>
+                        <p class="city-stream-count catalog-mobile-only">
+                          {formatNumber(tonightCount())} of today’s{' '}
+                          {formatCount(todayEvents().length, 'event')}
+                        </p>
+                      </div>
 
-                <Show when={moreKindsOpen()}>
-                  <div class="city-more-kinds-popover" role="menu">
-                    <For each={extraKinds()}>
-                      {(item) => (
+                      <Show when={todayBuckets().before18.length > 0}>
                         <button
                           type="button"
-                          role="menuitem"
-                          class="city-switcher-option"
-                          classList={{
-                            'city-switcher-option--current': activeKind() === item.kind,
-                          }}
-                          onClick={() => {
-                            setActiveKind(item.kind);
-                            setMoreKindsOpen(false);
-                          }}
+                          class="city-accordion-row"
+                          aria-expanded={before18Open()}
+                          onClick={() => setBefore18Open((o) => !o)}
                         >
-                          <span>{item.kind}</span>
-                          <span class="city-switcher-option-count catalog-tabular">
-                            {formatNumber(item.count)}
+                          <span class="city-accordion-label">
+                            <span class="catalog-desktop-only">Before 18:00</span>
+                            <span class="catalog-mobile-only">Earlier today</span>
                           </span>
+                          <span class="city-accordion-count">
+                            {formatCount(todayBuckets().before18.length, 'event')}
+                          </span>
+                          <ChevronDownIcon rotated={before18Open()} />
                         </button>
-                      )}
-                    </For>
-                  </div>
-                </Show>
-              </div>
-            </Show>
-          </div>
 
-          <label class="city-free-toggle catalog-desktop-only">
-            <input
-              type="checkbox"
-              class="city-free-checkbox"
-              checked={freeOnly()}
-              onChange={(e) => setFreeOnly(e.currentTarget.checked)}
-            />
-            <span>Free entry only</span>
-            <span class="city-kind-count catalog-tabular">{formatNumber(freeCount())}</span>
-          </label>
-        </div>
+                        <Show when={before18Open()}>
+                          <div class="city-event-list">
+                            <For each={todayBuckets().before18}>
+                              {(event) => <EventStreamRow event={event} dayKey={todayKey()} />}
+                            </For>
+                          </div>
+                        </Show>
+                      </Show>
 
-        {/* Two-column Desktop body (Calendar rail + Event stream) */}
-        <div class="city-body">
-          <div class="city-calendar-col catalog-desktop-only">
-            <CalendarRail
-              todayKey={todayKey()}
-              selection={selection()}
-              countsByDay={countsByDay()}
-              todayCount={todayEvents().length}
-              tomorrowCount={tomorrowEvents().length}
-              weekendCount={weekendCount()}
-              nextWeekCount={nextWeekCount()}
-              onSelect={handleSelectDate}
-            />
-          </div>
-
-          <div class="city-stream">
-            <Show
-              when={focusedDayGroups()}
-              fallback={
-                <>
-                  {/* Today / Tonight */}
-                  <section id="section-today" class="city-stream-section">
-                    <div class="city-stream-day-head">
-                      <h2 class="city-stream-heading">
-                        <span class="catalog-desktop-only">
-                          Today{' '}
-                          <span class="city-stream-heading-light">
-                            {formatLongDayHeading(todayKey())}
+                      <Show when={todayBuckets().evening.length > 0}>
+                        <div class="city-period-head">
+                          <h3 class="city-period-title">Evening, from 18:00</h3>
+                          <span class="city-period-count">
+                            {formatCount(todayBuckets().evening.length, 'event')}
                           </span>
-                        </span>
-                        <span class="catalog-mobile-only">
-                          Tonight{' '}
-                          <span class="city-stream-heading-light">
-                            {formatShortDayHeading(todayKey())}
-                          </span>
-                        </span>
-                      </h2>
-                      <p class="city-stream-count catalog-desktop-only">
-                        {formatNumber(todayEvents().length)} events
-                      </p>
-                      <p class="city-stream-count catalog-mobile-only">
-                        {formatNumber(tonightCount())} of today’s{' '}
-                        {formatNumber(todayEvents().length)} events
-                      </p>
-                    </div>
-
-                    <Show when={todayBuckets().before18.length > 0}>
-                      <button
-                        type="button"
-                        class="city-accordion-row"
-                        aria-expanded={before18Open()}
-                        onClick={() => setBefore18Open((o) => !o)}
-                      >
-                        <span class="city-accordion-label">
-                          <span class="catalog-desktop-only">Before 18:00</span>
-                          <span class="catalog-mobile-only">Earlier today</span>
-                        </span>
-                        <span class="city-accordion-count">
-                          {formatNumber(todayBuckets().before18.length)} events
-                        </span>
-                        <ChevronDownIcon rotated={before18Open()} />
-                      </button>
-
-                      <Show when={before18Open()}>
+                        </div>
                         <div class="city-event-list">
-                          <For each={todayBuckets().before18}>
+                          <For each={todayBuckets().evening}>
                             {(event) => <EventStreamRow event={event} dayKey={todayKey()} />}
                           </For>
                         </div>
                       </Show>
-                    </Show>
 
-                    <Show when={todayBuckets().evening.length > 0}>
-                      <div class="city-period-head">
-                        <h3 class="city-period-title">Evening, from 18:00</h3>
-                        <span class="city-period-count">
-                          {formatNumber(todayBuckets().evening.length)} events
-                        </span>
-                      </div>
-                      <div class="city-event-list">
-                        <For each={todayBuckets().evening}>
-                          {(event) => <EventStreamRow event={event} dayKey={todayKey()} />}
-                        </For>
-                      </div>
-                    </Show>
-
-                    <Show when={todayBuckets().late.length > 0}>
-                      <div class="city-period-head">
-                        <h3 class="city-period-title">Late, from 21:00</h3>
-                        <span class="city-period-count">
-                          {formatNumber(todayBuckets().late.length)} events
-                        </span>
-                      </div>
-                      <div class="city-event-list">
-                        <For each={todayBuckets().late}>
-                          {(event) => <EventStreamRow event={event} dayKey={todayKey()} />}
-                        </For>
-                      </div>
-                    </Show>
-
-                    <Show when={!cityData.loading && todayEvents().length === 0}>
-                      <p class="city-empty-note">No events listed for today with the current filters.</p>
-                    </Show>
-                  </section>
-
-                  {/* Tomorrow */}
-                  <section id="section-tomorrow" class="city-stream-section city-stream-section--spaced">
-                    <div class="city-stream-day-head city-stream-day-head--ruled">
-                      <h2 class="city-stream-heading">
-                        Tomorrow{' '}
-                        <span class="city-stream-heading-light catalog-desktop-only">
-                          {formatLongDayHeading(tomorrowKey())}
-                        </span>
-                        <span class="city-stream-heading-light catalog-mobile-only">
-                          {formatShortDayHeading(tomorrowKey())}
-                        </span>
-                      </h2>
-                      <p class="city-stream-count">
-                        {formatNumber(tomorrowEvents().length)} events
-                      </p>
-                    </div>
-
-                    <Show
-                      when={visibleTomorrowEvents().length > 0}
-                      fallback={
-                        <p class="city-empty-note">
-                          No events listed for tomorrow with the current filters.
-                        </p>
-                      }
-                    >
-                      <div class="city-event-list">
-                        <For each={visibleTomorrowEvents()}>
-                          {(event) => (
-                            <EventStreamRow event={event} dayKey={tomorrowKey()} />
-                          )}
-                        </For>
-                      </div>
-
-                      <Show when={!tomorrowExpanded() && remainingTomorrowCount() > 0}>
-                        <button
-                          type="button"
-                          class="city-expand-row"
-                          onClick={() => setTomorrowExpanded(true)}
-                        >
-                          <span class="catalog-desktop-only">
-                            Show the other {formatNumber(remainingTomorrowCount())} events tomorrow
+                      <Show when={todayBuckets().late.length > 0}>
+                        <div class="city-period-head">
+                          <h3 class="city-period-title">Late, from 21:00</h3>
+                          <span class="city-period-count">
+                            {formatCount(todayBuckets().late.length, 'event')}
                           </span>
-                          <span class="catalog-mobile-only">
-                            Show the other {formatNumber(remainingTomorrowCount())} events
-                          </span>
-                          <ChevronDownIcon />
-                        </button>
+                        </div>
+                        <div class="city-event-list">
+                          <For each={todayBuckets().late}>
+                            {(event) => <EventStreamRow event={event} dayKey={todayKey()} />}
+                          </For>
+                        </div>
                       </Show>
-                    </Show>
-                  </section>
 
-                  {/* Next week (+ expandable following weeks) */}
-                  <section id="section-next-week" class="city-stream-section city-stream-section--spaced">
-                    <For each={visibleWeeks()}>
-                      {(week) => (
-                        <div class="city-week-block">
-                          <div class="city-stream-day-head city-stream-day-head--ruled">
-                            <h2 class="city-stream-heading">
-                              <Show
-                                when={week.offset === 0}
-                                fallback={
-                                  <>
-                                    <span class="catalog-desktop-only">
-                                      {formatWeekRangeLabel(week.startKey, week.endKey, false)}
-                                    </span>
-                                    <span class="catalog-mobile-only">
-                                      {formatWeekRangeLabel(week.startKey, week.endKey, true)}
-                                    </span>
-                                  </>
-                                }
-                              >
-                                Next week{' '}
-                                <span class="city-stream-heading-light catalog-desktop-only">
-                                  {formatWeekRangeLabel(week.startKey, week.endKey, false)}
-                                </span>
-                                <span class="city-stream-heading-light catalog-mobile-only">
-                                  {formatWeekRangeLabel(week.startKey, week.endKey, true)}
-                                </span>
-                              </Show>
-                            </h2>
-                            <p class="city-stream-count">
-                              {formatNumber(week.total)} events
-                            </p>
-                          </div>
+                      <Show when={!cityData.loading && todayEvents().length === 0}>
+                        <p class="city-empty-note">No events listed for today with the current filters.</p>
+                      </Show>
+                    </section>
 
-                          <div class="city-week-days">
-                            <For each={week.days}>
-                              {(day) => {
-                                const isOpen = () => !!expandedWeekDays()[day.dayKey];
-                                return (
-                                  <div class="city-week-day-group">
-                                    <button
-                                      type="button"
-                                      class="city-week-day-row"
-                                      aria-expanded={isOpen()}
-                                      onClick={() => toggleWeekDay(day.dayKey)}
-                                    >
-                                      <span class="city-week-day-label">
-                                        {getWeekdayName(day.dayKey, false)}{' '}
-                                        <span class="city-stream-heading-light catalog-desktop-only">
-                                          {formatDayMonth(day.dayKey, false)}
-                                        </span>
-                                        <span class="city-stream-heading-light catalog-mobile-only">
-                                          {formatDayMonth(day.dayKey, true)}
-                                        </span>
-                                      </span>
-                                      <span class="city-week-day-count catalog-tabular">
-                                        {formatNumber(day.events.length)}
-                                      </span>
-                                      <ChevronDownIcon rotated={isOpen()} />
-                                    </button>
-
-                                    <Show when={isOpen()}>
-                                      <div class="city-event-list">
-                                        <Show
-                                          when={day.events.length > 0}
-                                          fallback={
-                                            <p class="city-empty-note">No events listed on this day.</p>
-                                          }
-                                        >
-                                          <For each={day.events}>
-                                            {(event) => (
-                                              <EventStreamRow
-                                                event={event}
-                                                dayKey={day.dayKey}
-                                              />
-                                            )}
-                                          </For>
-                                        </Show>
-                                      </div>
-                                    </Show>
-                                  </div>
-                                );
-                              }}
-                            </For>
-                          </div>
-                        </div>
-                      )}
-                    </For>
-
-                    <button
-                      type="button"
-                      class="city-show-next-week-btn"
-                      onClick={() => setVisibleWeekCount((c) => c + 1)}
-                    >
-                      <span class="city-show-next-week-label">
-                        <span class="catalog-desktop-only">
-                          Show{' '}
-                          {formatWeekRangeLabel(
-                            followingWeekPreview().startKey,
-                            followingWeekPreview().endKey,
-                            false,
-                          )}
-                        </span>
-                        <span class="catalog-mobile-only">
-                          Show{' '}
-                          {formatWeekRangeLabel(
-                            followingWeekPreview().startKey,
-                            followingWeekPreview().endKey,
-                            true,
-                          )}
-                        </span>
-                      </span>
-                      <span class="city-show-next-week-count">
-                        {formatNumber(followingWeekPreview().count)} events
-                      </span>
-                    </button>
-                  </section>
-                </>
-              }
-            >
-              {(groups) => {
-                const totalFocused = () =>
-                  groups().reduce((sum, g) => sum + g.events.length, 0);
-                return (
-                  <section class="city-stream-section">
-                    <div class="city-focused-bar">
-                      <button
-                        type="button"
-                        class="city-back-today-btn"
-                        onClick={() => handleSelectDate({ kind: 'today' })}
-                      >
-                        Back to today
-                      </button>
-                    </div>
-
-                    <Show when={focusedHeading()}>
-                      {(heading) => (
-                        <div class="city-stream-day-head city-stream-day-head--ruled">
-                          <h2 class="city-stream-heading">
-                            {heading().primary}{' '}
-                            <span class="city-stream-heading-light">
-                              {heading().secondary}
-                            </span>
-                          </h2>
-                          <p class="city-stream-count">
-                            {formatNumber(totalFocused())} events
-                          </p>
-                        </div>
-                      )}
-                    </Show>
-
-                    <Show
-                      when={totalFocused() > 0}
-                      fallback={
-                        <p class="city-empty-note">
-                          No events listed for this selection.
+                    {/* Tomorrow */}
+                    <section id="section-tomorrow" class="city-stream-section city-stream-section--spaced">
+                      <div class="city-stream-day-head city-stream-day-head--ruled">
+                        <h2 class="city-stream-heading">
+                          Tomorrow{' '}
+                          <span class="city-stream-heading-light catalog-desktop-only">
+                            {formatLongDayHeading(tomorrowKey())}
+                          </span>
+                          <span class="city-stream-heading-light catalog-mobile-only">
+                            {formatShortDayHeading(tomorrowKey())}
+                          </span>
+                        </h2>
+                        <p class="city-stream-count">
+                          {formatCount(tomorrowEvents().length, 'event')}
                         </p>
-                      }
-                    >
-                      <For each={groups()}>
-                        {(dayGroup) => (
-                          <Show when={dayGroup.events.length > 0}>
-                            <Show when={groups().length > 1}>
-                              <div class="city-period-head">
-                                <h3 class="city-period-title">
-                                  {formatLongDayHeading(dayGroup.dayKey)}
-                                </h3>
-                                <span class="city-period-count">
-                                  {formatNumber(dayGroup.events.length)} events
-                                </span>
-                              </div>
-                            </Show>
-                            <div class="city-event-list">
-                              <For each={dayGroup.events}>
-                                {(event) => (
-                                  <EventStreamRow
-                                    event={event}
-                                    dayKey={dayGroup.dayKey}
-                                  />
-                                )}
+                      </div>
+
+                      <Show
+                        when={visibleTomorrowEvents().length > 0}
+                        fallback={
+                          <p class="city-empty-note">
+                            No events listed for tomorrow with the current filters.
+                          </p>
+                        }
+                      >
+                        <div class="city-event-list">
+                          <For each={visibleTomorrowEvents()}>
+                            {(event) => (
+                              <EventStreamRow event={event} dayKey={tomorrowKey()} />
+                            )}
+                          </For>
+                        </div>
+
+                        <Show when={!tomorrowExpanded() && remainingTomorrowCount() > 0}>
+                          <button
+                            type="button"
+                            class="city-expand-row"
+                            onClick={() => setTomorrowExpanded(true)}
+                          >
+                            <span class="catalog-desktop-only">
+                              Show the other {formatCount(remainingTomorrowCount(), 'event')} tomorrow
+                            </span>
+                            <span class="catalog-mobile-only">
+                              Show the other {formatCount(remainingTomorrowCount(), 'event')}
+                            </span>
+                            <ChevronDownIcon />
+                          </button>
+                        </Show>
+                      </Show>
+                    </section>
+
+                    {/* Next week (+ expandable following weeks) */}
+                    <section id="section-next-week" class="city-stream-section city-stream-section--spaced">
+                      <For each={visibleWeeks()}>
+                        {(week) => (
+                          <div class="city-week-block">
+                            <div class="city-stream-day-head city-stream-day-head--ruled">
+                              <h2 class="city-stream-heading">
+                                <Show
+                                  when={week.offset === 0}
+                                  fallback={
+                                    <>
+                                      <span class="catalog-desktop-only">
+                                        {formatWeekRangeLabel(week.startKey, week.endKey, false)}
+                                      </span>
+                                      <span class="catalog-mobile-only">
+                                        {formatWeekRangeLabel(week.startKey, week.endKey, true)}
+                                      </span>
+                                    </>
+                                  }
+                                >
+                                  Next week{' '}
+                                  <span class="city-stream-heading-light catalog-desktop-only">
+                                    {formatWeekRangeLabel(week.startKey, week.endKey, false)}
+                                  </span>
+                                  <span class="city-stream-heading-light catalog-mobile-only">
+                                    {formatWeekRangeLabel(week.startKey, week.endKey, true)}
+                                  </span>
+                                </Show>
+                              </h2>
+                              <p class="city-stream-count">
+                                {formatCount(week.total, 'event')}
+                              </p>
+                            </div>
+
+                            <div class="city-week-days">
+                              <For each={week.days}>
+                                {(day) => {
+                                  const isOpen = () => !!expandedWeekDays()[day.dayKey];
+                                  return (
+                                    <div class="city-week-day-group">
+                                      <button
+                                        type="button"
+                                        class="city-week-day-row"
+                                        aria-expanded={isOpen()}
+                                        onClick={() => toggleWeekDay(day.dayKey)}
+                                      >
+                                        <span class="city-week-day-label">
+                                          {getWeekdayName(day.dayKey, false)}{' '}
+                                          <span class="city-stream-heading-light catalog-desktop-only">
+                                            {formatDayMonth(day.dayKey, false)}
+                                          </span>
+                                          <span class="city-stream-heading-light catalog-mobile-only">
+                                            {formatDayMonth(day.dayKey, true)}
+                                          </span>
+                                        </span>
+                                        <span class="city-week-day-count catalog-tabular">
+                                          {formatNumber(day.events.length)}
+                                        </span>
+                                        <ChevronDownIcon rotated={isOpen()} />
+                                      </button>
+
+                                      <Show when={isOpen()}>
+                                        <div class="city-event-list">
+                                          <Show
+                                            when={day.events.length > 0}
+                                            fallback={
+                                              <p class="city-empty-note">No events listed on this day.</p>
+                                            }
+                                          >
+                                            <For each={day.events}>
+                                              {(event) => (
+                                                <EventStreamRow
+                                                  event={event}
+                                                  dayKey={day.dayKey}
+                                                />
+                                              )}
+                                            </For>
+                                          </Show>
+                                        </div>
+                                      </Show>
+                                    </div>
+                                  );
+                                }}
                               </For>
                             </div>
-                          </Show>
+                          </div>
                         )}
                       </For>
-                    </Show>
-                  </section>
-                );
-              }}
-            </Show>
+
+                      <button
+                        type="button"
+                        class="city-show-next-week-btn"
+                        onClick={() => setVisibleWeekCount((c) => c + 1)}
+                      >
+                        <span class="city-show-next-week-label">
+                          <span class="catalog-desktop-only">
+                            Show{' '}
+                            {formatWeekRangeLabel(
+                              followingWeekPreview().startKey,
+                              followingWeekPreview().endKey,
+                              false,
+                            )}
+                          </span>
+                          <span class="catalog-mobile-only">
+                            Show{' '}
+                            {formatWeekRangeLabel(
+                              followingWeekPreview().startKey,
+                              followingWeekPreview().endKey,
+                              true,
+                            )}
+                          </span>
+                        </span>
+                        <span class="city-show-next-week-count">
+                          {formatCount(followingWeekPreview().count, 'event')}
+                        </span>
+                      </button>
+                    </section>
+                  </>
+                }
+              >
+                {(groups) => {
+                  const totalFocused = () =>
+                    groups().reduce((sum, g) => sum + g.events.length, 0);
+                  return (
+                    <section class="city-stream-section">
+                      <div class="city-focused-bar">
+                        <button
+                          type="button"
+                          class="city-back-today-btn"
+                          onClick={() => handleSelectDate({ kind: 'today' })}
+                        >
+                          Back to today
+                        </button>
+                      </div>
+
+                      <Show when={focusedHeading()}>
+                        {(heading) => (
+                          <div class="city-stream-day-head city-stream-day-head--ruled">
+                            <h2 class="city-stream-heading">
+                              {heading().primary}{' '}
+                              <span class="city-stream-heading-light">
+                                {heading().secondary}
+                              </span>
+                            </h2>
+                            <p class="city-stream-count">
+                              {formatCount(totalFocused(), 'event')}
+                            </p>
+                          </div>
+                        )}
+                      </Show>
+
+                      <Show
+                        when={totalFocused() > 0}
+                        fallback={
+                          <p class="city-empty-note">
+                            No events listed for this selection.
+                          </p>
+                        }
+                      >
+                        <For each={groups()}>
+                          {(dayGroup) => (
+                            <Show when={dayGroup.events.length > 0}>
+                              <Show when={groups().length > 1}>
+                                <div class="city-period-head">
+                                  <h3 class="city-period-title">
+                                    {formatLongDayHeading(dayGroup.dayKey)}
+                                  </h3>
+                                  <span class="city-period-count">
+                                    {formatCount(dayGroup.events.length, 'event')}
+                                  </span>
+                                </div>
+                              </Show>
+                              <div class="city-event-list">
+                                <For each={dayGroup.events}>
+                                  {(event) => (
+                                    <EventStreamRow
+                                      event={event}
+                                      dayKey={dayGroup.dayKey}
+                                    />
+                                  )}
+                                </For>
+                              </div>
+                            </Show>
+                          )}
+                        </For>
+                      </Show>
+                    </section>
+                  );
+                }}
+              </Show>
+            </div>
           </div>
-        </div>
+        </Show>
       </main>
 
       {/* Mobile Calendar Modal */}
@@ -1056,8 +1071,8 @@ export default function CityView() {
       </ModalShell>
 
       <Footer
-        cityName={cityData()?.city ?? params.citySlug}
-        citySlug={cityData()?.slug ?? params.citySlug}
+        cityName={cityFeed()?.city}
+        citySlug={cityFeed()?.slug}
         timezoneNote={timezoneNote()}
       />
     </div>

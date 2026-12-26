@@ -109,4 +109,19 @@ describe('CatalogHome', () => {
     fireEvent.click(screen.getByRole('tab', { name: /a to z/i }));
     expect(screen.getByRole('tab', { name: /a to z/i })).toHaveAttribute('aria-selected', 'true');
   });
+
+  it('keeps the page and offers a retry when the catalog fails', async () => {
+    fetchCatalogMock.mockRejectedValue(new Error('offline'));
+    renderCatalogHome();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the city catalog.');
+    expect(screen.getByRole('heading', { name: /events by city/i })).toBeInTheDocument();
+  });
+
+  it('labels next_week_count as the rolling seven days it counts', async () => {
+    renderCatalogHome();
+
+    expect(await screen.findByText('Next 7 days')).toBeInTheDocument();
+    expect(screen.queryByText('Next week')).not.toBeInTheDocument();
+  });
 });
