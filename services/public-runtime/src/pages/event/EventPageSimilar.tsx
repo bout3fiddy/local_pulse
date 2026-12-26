@@ -25,11 +25,11 @@ export default function EventPageSimilar(props: EventPageSimilarProps) {
 
   return (
     <Show when={props.events.length > 0}>
-      <section class="event-page-similar">
+      <section class="event-page-similar ink-rule ink-rule--pulse">
         <h2 class="catalog-section-heading event-page-similar-heading">
           {heading()}
         </h2>
-        <div class="event-page-similar-list">
+        <div class="event-page-similar-list ink-rule ink-rule--fine">
           <For each={props.events}>
             {(event) => <CatalogEventRow event={event} showDate={true} />}
           </For>

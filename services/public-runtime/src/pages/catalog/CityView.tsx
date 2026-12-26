@@ -14,6 +14,7 @@ import { useMobile } from '@/design-system';
 import { fetchCatalog, fetchCityCatalog } from '@/lib/api/catalog';
 import { ApiError } from '@/lib/api/client';
 import { usePageTitle } from '@/hooks/usePageTitle';
+import InkVignette from '@/components/ui/InkVignette';
 import CalendarRail, { type CalendarSelection } from './CalendarRail';
 import CatalogEventRow from './CatalogEventRow';
 import {
@@ -481,7 +482,7 @@ export default function CityView() {
 
         <Show when={!cityData.error}>
           {/* Mobile sticky date strip */}
-          <div class="city-mobile-dates-strip catalog-mobile-only" role="navigation" aria-label="Date shortcuts">
+          <div class="city-mobile-dates-strip ink-rule ink-rule--bottom catalog-mobile-only" role="navigation" aria-label="Date shortcuts">
             <button
               type="button"
               class="city-mobile-date-tab"
@@ -658,7 +659,7 @@ export default function CityView() {
                   <>
                     {/* Today / Tonight */}
                     <section id="section-today" class="city-stream-section">
-                      <div class="city-stream-day-head">
+                      <div class="city-stream-day-head ink-rule ink-rule--pulse">
                         <h2 class="city-stream-heading">
                           <span class="catalog-desktop-only">
                             Today{' '}
@@ -709,7 +710,7 @@ export default function CityView() {
                       </Show>
 
                       <Show when={todayBuckets().evening.length > 0}>
-                        <div class="city-period-head">
+                        <div class="city-period-head ink-rule ink-rule--bottom ink-rule--fine">
                           <h3 class="city-period-title">Evening, from 18:00</h3>
                           <span class="city-period-count">
                             {formatCount(todayBuckets().evening.length, 'event')}
@@ -723,7 +724,7 @@ export default function CityView() {
                       </Show>
 
                       <Show when={todayBuckets().late.length > 0}>
-                        <div class="city-period-head">
+                        <div class="city-period-head ink-rule ink-rule--bottom ink-rule--fine">
                           <h3 class="city-period-title">Late, from 21:00</h3>
                           <span class="city-period-count">
                             {formatCount(todayBuckets().late.length, 'event')}
@@ -737,13 +738,14 @@ export default function CityView() {
                       </Show>
 
                       <Show when={!cityData.loading && todayEvents().length === 0}>
+                        <InkVignette name="stage" class="city-empty-art" />
                         <p class="city-empty-note">No events listed for today with the current filters.</p>
                       </Show>
                     </section>
 
                     {/* Tomorrow */}
                     <section id="section-tomorrow" class="city-stream-section city-stream-section--spaced">
-                      <div class="city-stream-day-head city-stream-day-head--ruled">
+                      <div class="city-stream-day-head city-stream-day-head--ruled ink-rule">
                         <h2 class="city-stream-heading">
                           Tomorrow{' '}
                           <span class="city-stream-heading-light catalog-desktop-only">
@@ -797,7 +799,7 @@ export default function CityView() {
                       <For each={visibleWeeks()}>
                         {(week) => (
                           <div class="city-week-block">
-                            <div class="city-stream-day-head city-stream-day-head--ruled">
+                            <div class="city-stream-day-head city-stream-day-head--ruled ink-rule">
                               <h2 class="city-stream-heading">
                                 <Show
                                   when={week.offset === 0}
@@ -929,7 +931,7 @@ export default function CityView() {
 
                       <Show when={focusedHeading()}>
                         {(heading) => (
-                          <div class="city-stream-day-head city-stream-day-head--ruled">
+                          <div class="city-stream-day-head city-stream-day-head--ruled ink-rule">
                             <h2 class="city-stream-heading">
                               {heading().primary}{' '}
                               <span class="city-stream-heading-light">
@@ -946,16 +948,19 @@ export default function CityView() {
                       <Show
                         when={totalFocused() > 0}
                         fallback={
-                          <p class="city-empty-note">
-                            No events listed for this selection.
-                          </p>
+                          <Show when={!cityData.loading}>
+                            <InkVignette name="stage" class="city-empty-art" />
+                            <p class="city-empty-note">
+                              No events listed for this selection.
+                            </p>
+                          </Show>
                         }
                       >
                         <For each={groups()}>
                           {(dayGroup) => (
                             <Show when={dayGroup.events.length > 0}>
                               <Show when={groups().length > 1}>
-                                <div class="city-period-head">
+                                <div class="city-period-head ink-rule ink-rule--bottom ink-rule--fine">
                                   <h3 class="city-period-title">
                                     {formatLongDayHeading(dayGroup.dayKey)}
                                   </h3>

@@ -112,6 +112,7 @@ describe('catalog styles', () => {
       ['styles/views/_about.css', 'about-page'],
       ['styles/views/_legal.css', 'legal-page'],
       ['styles/components/_event-page.css', 'event-page'],
+      ['styles/components/_event-page.css', 'event-page-empty'],
       ['styles/components/_page-content-shell.css', 'page-content-shell'],
     ]) {
       const block = new RegExp(`\\.${selector}\\s*\\{([^}]*)\\}`).exec(read(file))?.[1];
@@ -162,15 +163,43 @@ describe('catalog styles', () => {
     expect(violations).toEqual([]);
   });
 
-  it('keeps the active calendar shortcut yellow on hover', () => {
+  it('keeps the selected dates yellow on hover', () => {
     const css = read('styles/views/_catalog.css');
-    const sharedHoverIdx = css.indexOf('@media (hover: hover)');
-    expect(sharedHoverIdx).toBeGreaterThan(0);
+    const hover = css.slice(css.indexOf('@media (hover: hover)'));
+    // The yellow is a ::before wash; a hover tint on the row would show around its uneven edge.
+    for (const row of ['catalog-calendar-shortcut', 'catalog-later-month-row']) {
+      expect(hover).toContain(`.${row}:not(.${row}--active)`);
+      expect(hover).not.toMatch(new RegExp(`\\.${row}(--active)?:hover`));
+    }
+    expect(read('styles/components/_ink.css')).toMatch(
+      /\.catalog-calendar-shortcut--active,[^{}]*\)::before\s*\{[^}]*background-color:\s*var\(--color-signal\)/,
+    );
+  });
 
-    const afterHover = css.slice(sharedHoverIdx);
-    expect(afterHover).toContain('.catalog-calendar-shortcut:not(.catalog-calendar-shortcut--active)');
-    expect(afterHover).toMatch(
-      /\.catalog-calendar-shortcut--active:hover[\s\S]*?--row-tint:\s*var\(--color-signal\)/,
+  it('puts dark text on every yellow wash', () => {
+    const css = read('styles/components/_ink.css');
+    expect(css).toMatch(
+      /\.city-mobile-date-tab--active,[^{}]*\)\s*\{[^}]*color:\s*var\(--color-on-signal\)/,
+    );
+  });
+
+  it('keeps the inked <hr> visible and the tonight band inside the viewport', () => {
+    // Browsers clip an <hr> to its (zero-height) box, which hides a line drawn on its edge.
+    expect(read('styles/views/_about.css')).toMatch(/overflow:\s*visible/);
+    expect(read('styles/views/_catalog.css')).not.toContain('100vmax');
+  });
+
+  it('leaves room for ascenders and descenders inside masked titles', () => {
+    // A mask cuts off everything outside the box, and these line boxes are tighter than the glyphs.
+    const css = read('styles/components/_ink.css');
+    const masked = /h1:is\(([^)]*)\)\s*\{\s*mask-image/.exec(css)?.[1];
+    const padded = /h1:is\(([^)]*)\)\s*\{\s*padding-block:\s*0\.16em/.exec(css)?.[1];
+    const names = (list = '') => list.split(',').map((name) => name.trim()).filter(Boolean);
+    expect(names(masked).length).toBeGreaterThan(0);
+    // `.event-page-title` brings its own padding.
+    expect(names(masked).filter((name) => name !== '.event-page-title')).toEqual(names(padded));
+    expect(read('styles/components/_event-page.css')).toMatch(
+      /\.event-page-title\s*\{[^}]*padding/,
     );
   });
 

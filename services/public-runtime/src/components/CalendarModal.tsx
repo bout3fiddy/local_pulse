@@ -1,4 +1,5 @@
 import { For, type JSX } from 'solid-js';
+import InkVignette from '@/components/ui/InkVignette';
 import ModalShell from '@/design-system/primitives/ModalShell';
 import {
   CALENDAR_MODAL_COPY,
@@ -72,7 +73,8 @@ function CalendarModal(props: CalendarModalProps) {
       onOpenChange={props.onOpenChange}
       contentClass="calendar-modal-surface"
     >
-      <div class="calendar-modal-header">
+      <div class="calendar-modal-header ink-rule ink-rule--bottom">
+        <InkVignette name="calendar" class="calendar-modal-doodle" />
         <h2 class="calendar-modal-title">{CALENDAR_MODAL_COPY.title}</h2>
         <button
           type="button"

@@ -20,7 +20,7 @@ export default function EventPageLineupSection(
 
   return (
     <Show when={hasEntities() || hasPerformersFallback()}>
-      <section class="event-page-section">
+      <section class="event-page-section ink-rule">
         <h2 class="catalog-section-heading event-page-section-heading">
           Line-up
         </h2>

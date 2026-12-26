@@ -252,7 +252,7 @@ export LP_API_URL="${cliApiUrl()}"`,
             </div>
           </header>
 
-          <div class="mcp-shell">
+          <div class="mcp-shell ink-rule ink-rule--pulse">
             <div class="grid grid-cols-1 items-stretch gap-6 md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)]">
               <aside class="mcp-doc-left hidden pt-4 pr-4 sm:pt-5 sm:pr-5">
                 <div class="mcp-sidebar-nav-sticky">
@@ -324,7 +324,7 @@ export LP_API_URL="${cliApiUrl()}"`,
                       </For>
                     </ul>
                   </nav>
-                  <div class="mcp-sidebar-cta-group">
+                  <div class="mcp-sidebar-cta-group ink-rule ink-rule--fine">
                     <Button
                       class="mcp-token-cta-secondary"
                       title="Copy developer reference to clipboard"

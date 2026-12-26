@@ -1,5 +1,6 @@
 import { A } from '@solidjs/router';
 import { Footer, Header } from '@/components/layout';
+import InkVignette from '@/components/ui/InkVignette';
 import { usePageTitle } from '@/hooks/usePageTitle';
 
 /**
@@ -12,6 +13,7 @@ function NotFound() {
     <div class="event-page">
       <Header />
       <main class="event-page-empty">
+        <InkVignette name="raincoat" class="event-page-empty-art" />
         <h1 class="event-page-empty-heading">Page not found</h1>
         <p class="event-page-empty-body">
           The page you're looking for doesn't exist or has been moved.
