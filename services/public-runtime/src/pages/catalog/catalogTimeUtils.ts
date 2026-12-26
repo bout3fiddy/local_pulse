@@ -281,35 +281,10 @@ export function bucketTodayEvents(
   return { before18, evening, late };
 }
 
-const FAMILY_FRIENDLY_TAGS = new Set([
-  'family-friendly',
-  'family friendly',
-  'family',
-  'family theater',
-  'family show',
-  'family musical',
-  'family humor',
-  'kids',
-  'kids theater',
-  'kids film',
-  'kids music',
-  'children',
-  "children's theater",
-  'all-ages',
-  'all ages',
-  'gezin',
-  'jeugd',
-  'peuter',
-  'kleuter',
-]);
-
 export function isEventFamilyFriendly(event: EventSummary): boolean {
   const tags = event.tags;
   if (!Array.isArray(tags) || tags.length === 0) return false;
-  return tags.some((tag) => {
-    const normalized = tag.trim().toLowerCase();
-    return FAMILY_FRIENDLY_TAGS.has(normalized);
-  });
+  return tags.some((tag) => tag.trim().toLowerCase() === 'family-friendly');
 }
 
 export function isEventFree(event: EventSummary): boolean {
