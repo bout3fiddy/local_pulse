@@ -36,6 +36,7 @@ import {
   getWeekendDayKeys,
   getZonedDayKey,
   indexEventsByDay,
+  isEventFamilyFriendly,
   isEventFree,
   parseDayKey,
 } from './catalogTimeUtils';
@@ -62,7 +63,11 @@ function parseDateParam(
 
 export default function CityView() {
   const params = useParams<{ citySlug: string }>();
-  const [searchParams, setSearchParams] = useSearchParams<{ date?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams<{
+    date?: string;
+    family?: string;
+    free?: string;
+  }>();
   const navigate = useNavigate();
   const isMobile = useMobile();
 
@@ -87,7 +92,12 @@ export default function CityView() {
 
   // Filters & interactive state
   const [activeKind, setActiveKind] = createSignal<string | null>(null);
-  const [freeOnly, setFreeOnly] = createSignal(false);
+  const [familyOnly, setFamilyOnly] = createSignal(
+    searchParams.family === '1' || searchParams.family === 'true',
+  );
+  const [freeOnly, setFreeOnly] = createSignal(
+    searchParams.free === '1' || searchParams.free === 'true',
+  );
   const [selection, setSelection] = createSignal<CalendarSelection>(
     parseDateParam(searchParams.date, todayKey()),
   );
@@ -161,19 +171,34 @@ export default function CityView() {
   const topKinds = createMemo(() => kindBreakdown().slice(0, TOP_KINDS_LIMIT));
   const extraKinds = createMemo(() => kindBreakdown().slice(TOP_KINDS_LIMIT));
 
+  const familyCount = createMemo(() => {
+    const kind = activeKind();
+    const free = freeOnly();
+    return allEvents().filter(
+      (ev) =>
+        isEventFamilyFriendly(ev) &&
+        (!free || isEventFree(ev)) &&
+        (!kind || formatEventKindLabel(ev.event_type) === kind),
+    ).length;
+  });
+
   const freeCount = createMemo(() => {
     const kind = activeKind();
+    const family = familyOnly();
     return allEvents().filter(
       (ev) =>
         isEventFree(ev) &&
+        (!family || isEventFamilyFriendly(ev)) &&
         (!kind || formatEventKindLabel(ev.event_type) === kind),
     ).length;
   });
 
   const filteredEvents = createMemo(() => {
     const kind = activeKind();
+    const family = familyOnly();
     const free = freeOnly();
     return allEvents().filter((ev) => {
+      if (family && !isEventFamilyFriendly(ev)) return false;
       if (free && !isEventFree(ev)) return false;
       if (kind && formatEventKindLabel(ev.event_type) !== kind) return false;
       return true;
@@ -515,8 +540,44 @@ export default function CityView() {
             </button>
           </div>
 
-          {/* Filter bar */}
+          {/* Filter bar — priority toggles (Family friendly, Free), then kind tabs */}
           <div class="city-filter-bar">
+            <div class="city-priority-filters" role="group" aria-label="Quick filters">
+              <button
+                type="button"
+                aria-pressed={familyOnly()}
+                class="city-priority-filter city-priority-filter--primary ink-box"
+                classList={{ 'city-priority-filter--active': familyOnly() }}
+                onClick={() => setFamilyOnly((prev) => !prev)}
+              >
+                <Show when={familyOnly()}>
+                  <span class="city-priority-check" aria-hidden="true" />
+                </Show>
+                <span>Family friendly</span>
+                <span class="city-priority-count catalog-tabular">
+                  {formatNumber(familyCount())}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={freeOnly()}
+                class="city-priority-filter city-priority-filter--secondary"
+                classList={{ 'city-priority-filter--active': freeOnly() }}
+                onClick={() => setFreeOnly((prev) => !prev)}
+              >
+                <Show when={freeOnly()}>
+                  <span class="city-priority-check" aria-hidden="true" />
+                </Show>
+                <span>Free</span>
+                <span class="city-priority-count catalog-tabular">
+                  {formatNumber(freeCount())}
+                </span>
+              </button>
+            </div>
+
+            <span class="city-filter-divider" aria-hidden="true" />
+
             <div class="city-kind-tabs" role="tablist" aria-label="Kind of event">
               <button
                 type="button"
@@ -531,18 +592,6 @@ export default function CityView() {
                   {formatNumber(allEvents().length)}
                 </span>
               </button>
-
-              {/* Mobile inline Free checkbox sits right after Everything */}
-              <label class="city-free-toggle catalog-mobile-only">
-                <input
-                  type="checkbox"
-                  class="city-free-checkbox"
-                  checked={freeOnly()}
-                  onChange={(e) => setFreeOnly(e.currentTarget.checked)}
-                />
-                <span>Free</span>
-                <span class="city-kind-count catalog-tabular">{formatNumber(freeCount())}</span>
-              </label>
 
               <For each={topKinds()}>
                 {(item) => (
@@ -609,17 +658,6 @@ export default function CityView() {
                 </div>
               </Show>
             </div>
-
-            <label class="city-free-toggle catalog-desktop-only">
-              <input
-                type="checkbox"
-                class="city-free-checkbox"
-                checked={freeOnly()}
-                onChange={(e) => setFreeOnly(e.currentTarget.checked)}
-              />
-              <span>Free entry only</span>
-              <span class="city-kind-count catalog-tabular">{formatNumber(freeCount())}</span>
-            </label>
           </div>
 
           {/* Two-column Desktop body (Calendar rail + Event stream) */}
