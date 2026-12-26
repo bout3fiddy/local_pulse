@@ -1,15 +1,21 @@
 import { type Accessor, type Resource, createMemo } from 'solid-js';
 import type { useParams } from '@solidjs/router';
-import type { EventDetail, EventSummary, PosterMedia } from '@localpulse/api-contracts';
+import type { EventDateRange, EventDetail, EventSummary, PosterMedia } from '@localpulse/api-contracts';
 import { createEventSummaryFromDetail } from '@/utils/event';
-import { formatPricingLabel, type PricingPayload } from '@/utils/pricing';
+import { createCitySlug } from '@/utils/eventSlug';
 import { safeUrl } from '@/utils/url';
 import { extractEmbedUrls } from '@/lib/embeds';
+import {
+  formatEventKindSentenceCase,
+  formatEventRowPrice,
+  formatSlugAsName,
+} from '@/pages/catalog/catalogTimeUtils';
 import {
   buildGoogleMapsSearchUrl,
   buildPosterMediaSeed,
   collectEventTags,
   extractAboutParagraphs,
+  extractHostname,
 } from './eventPageUtils';
 
 type EventPageParams = ReturnType<
@@ -21,19 +27,21 @@ export interface EventDraftViews {
   title: Accessor<string>;
   posterUrl: Accessor<string>;
   posterMedia: Accessor<PosterMedia[]>;
-  datetime: Accessor<string | null>;
-  datetimes: Accessor<string[] | null>;
-  effectiveRanges: Accessor<Array<{ start: string; stop?: string | null }>>;
+  effectiveRanges: Accessor<EventDateRange[]>;
   venueName: Accessor<string | null>;
   venueCity: Accessor<string | null>;
+  citySlug: Accessor<string | null>;
   venueMapsUrl: Accessor<string | null>;
   ticketingUrl: Accessor<string | null>;
-  pricingLabel: Accessor<string | null>;
+  ticketingHost: Accessor<string | null>;
+  price: Accessor<{ text: string; muted: boolean }>;
+  kindLabel: Accessor<string>;
   tags: Accessor<string[]>;
-  currentEventType: Accessor<string | null>;
-  hasStatusFlags: Accessor<boolean>;
+  statusText: Accessor<string | null>;
+  isTicketUnavailable: Accessor<boolean>;
   aboutParagraphs: Accessor<string[]>;
-  aboutExtraParagraphs: Accessor<string[]>;
+  lineupText: Accessor<string | null>;
+  performers: Accessor<string[]>;
   embedUrls: Accessor<string[]>;
 }
 
@@ -63,17 +71,14 @@ export function useEventDraftViews(
     return seed ? [seed] : [];
   });
 
-  const datetime = createMemo(() => detail()?.event.event_datetime ?? null);
-  const datetimes = createMemo(() => detail()?.event.event_datetimes ?? null);
-
-  const effectiveRanges = createMemo<
-    Array<{ start: string; stop?: string | null }>
-  >(() => {
-    const api = detail()?.event.event_datetime_ranges ?? null;
+  const effectiveRanges = createMemo<EventDateRange[]>(() => {
+    const d = detail();
+    if (!d) return [];
+    const api = d.event.event_datetime_ranges ?? null;
     if (api && api.length > 0) return api;
-    const dts = datetimes();
+    const dts = d.event.event_datetimes ?? null;
     if (dts && dts.length > 0) return dts.map((start) => ({ start }));
-    const dt = datetime();
+    const dt = d.event.event_datetime ?? null;
     if (dt) return [{ start: dt }];
     return [];
   });
@@ -81,15 +86,19 @@ export function useEventDraftViews(
   const venueName = createMemo(() => eventSummary()?.venue_name ?? null);
 
   const venueCity = createMemo(() => {
-    const s = eventSummary();
-    if (s?.venue_city) return s.venue_city;
+    const rawVenueCity = eventSummary()?.venue_city ?? null;
     if (params.citySlug) {
-      return params.citySlug
-        .split('-')
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(' ');
+      if (rawVenueCity && createCitySlug(rawVenueCity) === params.citySlug) {
+        return rawVenueCity;
+      }
+      return formatSlugAsName(params.citySlug);
     }
-    return null;
+    return rawVenueCity;
+  });
+
+  const citySlug = createMemo(() => {
+    if (params.citySlug) return params.citySlug;
+    return createCitySlug(venueCity());
   });
 
   const venueMapsUrl = createMemo(() => {
@@ -104,29 +113,45 @@ export function useEventDraftViews(
     safeUrl(detail()?.poster?.ticketing_url ?? ''),
   );
 
-  const pricingLabel = createMemo(() =>
-    formatPricingLabel(
-      detail()?.event.pricing as PricingPayload | null | undefined,
-    ),
+  const ticketingHost = createMemo(() => extractHostname(ticketingUrl()));
+
+  const price = createMemo(() =>
+    formatEventRowPrice((detail()?.event.pricing ?? null) as EventSummary['pricing']),
+  );
+
+  const kindLabel = createMemo(() =>
+    formatEventKindSentenceCase(detail()?.event.event_type),
   );
 
   const tags = createMemo(() => (detail() ? collectEventTags(detail()!) : []));
-  const currentEventType = createMemo(() => detail()?.event.event_type ?? null);
 
-  const hasStatusFlags = createMemo(() => {
-    const d = detail();
-    return (
-      !!d?.event.is_cancelled ||
-      !!d?.event.is_sold_out ||
-      !!d?.event.is_postponed
-    );
+  const statusText = createMemo(() => {
+    const ev = detail()?.event;
+    if (!ev) return null;
+    const flags: string[] = [];
+    if (ev.is_cancelled) flags.push('Cancelled');
+    if (ev.is_sold_out) flags.push('Sold out');
+    if (ev.is_postponed) flags.push('Postponed');
+    return flags.length > 0 ? flags.join(', ') : null;
+  });
+
+  const isTicketUnavailable = createMemo(() => {
+    const ev = detail()?.event;
+    return Boolean(ev?.is_sold_out || ev?.is_cancelled);
   });
 
   const aboutParagraphs = createMemo(() =>
     detail() ? extractAboutParagraphs(detail()!) : [],
   );
 
-  const aboutExtraParagraphs = createMemo(() => aboutParagraphs().slice(1));
+  const lineupText = createMemo(() => {
+    const text = detail()?.event.lineup_text?.trim();
+    return text || null;
+  });
+
+  const performers = createMemo(() =>
+    (detail()?.event.performers ?? []).filter((p): p is string => Boolean(p && p.trim())),
+  );
 
   const embedUrls = createMemo(() =>
     detail() ? extractEmbedUrls(detail()!) : [],
@@ -137,19 +162,21 @@ export function useEventDraftViews(
     title,
     posterUrl,
     posterMedia,
-    datetime,
-    datetimes,
     effectiveRanges,
     venueName,
     venueCity,
+    citySlug,
     venueMapsUrl,
     ticketingUrl,
-    pricingLabel,
+    ticketingHost,
+    price,
+    kindLabel,
     tags,
-    currentEventType,
-    hasStatusFlags,
+    statusText,
+    isTicketUnavailable,
     aboutParagraphs,
-    aboutExtraParagraphs,
+    lineupText,
+    performers,
     embedUrls,
   };
 }

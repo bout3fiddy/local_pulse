@@ -1,10 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { collectEventTags } from './eventPageUtils';
 import type { EventDetail } from '@localpulse/api-contracts';
+import {
+  collectEventTags,
+  extractHostname,
+  splitVenueDisplay,
+} from './eventPageUtils';
 
 function makeDetail(
   overrides: {
     tags?: string[] | null;
+    event_type?: string | null;
   } = {},
 ): EventDetail {
   return {
@@ -18,6 +23,7 @@ function makeDetail(
       performers: null,
       pricing: null,
       event_page_url: null,
+      event_type: overrides.event_type ?? null,
       is_recurring: false,
       recurrence_pattern: null,
       is_cancelled: false,
@@ -55,28 +61,58 @@ function makeDetail(
 }
 
 describe('collectEventTags', () => {
-  it('returns tags from event', () => {
+  it('returns tags from event and deduplicates against event_type case-insensitively', () => {
     const detail = makeDetail({
-      tags: ['warm', 'vibrant', 'cultural'],
+      event_type: 'live_music',
+      tags: ['Live Music', 'live_music', 'warm', 'WARM', 'cultural'],
     });
-    expect(collectEventTags(detail)).toEqual(['warm', 'vibrant', 'cultural']);
+    expect(collectEventTags(detail)).toEqual(['warm', 'cultural']);
   });
 
   it('returns empty when no tags exist', () => {
     expect(collectEventTags(makeDetail())).toEqual([]);
   });
 
-  it('limits total tags to 6', () => {
+  it('limits total tags to 6 and filters empty values', () => {
     const detail = makeDetail({
-      tags: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+      tags: ['a', '', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
     });
     expect(collectEventTags(detail)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
   });
+});
 
-  it('filters out falsy tag values', () => {
-    const detail = makeDetail({
-      tags: ['jazz', '', 'warm'],
+describe('splitVenueDisplay', () => {
+  it('joins venue and city with no stray space before comma', () => {
+    expect(splitVenueDisplay('Paradiso', 'Amsterdam')).toEqual({
+      linkText: 'Paradiso',
+      suffix: ', Amsterdam',
     });
-    expect(collectEventTags(detail)).toEqual(['jazz', 'warm']);
+  });
+
+  it('avoids duplicating city when venue name already ends with it', () => {
+    expect(splitVenueDisplay('Comedy Café Amsterdam', 'Amsterdam')).toEqual({
+      linkText: 'Comedy Café Amsterdam',
+      suffix: '',
+    });
+  });
+
+  it('handles city-only and missing venue cleanly', () => {
+    expect(splitVenueDisplay(null, 'Utrecht')).toEqual({
+      linkText: null,
+      suffix: 'Utrecht',
+    });
+    expect(splitVenueDisplay(null, null)).toEqual({
+      linkText: null,
+      suffix: '',
+    });
+  });
+});
+
+describe('extractHostname', () => {
+  it('strips www. and handles invalid URLs safely', () => {
+    expect(extractHostname('https://www.paradiso.nl/en/tickets/123')).toBe('paradiso.nl');
+    expect(extractHostname('https://ra.co/events/12345')).toBe('ra.co');
+    expect(extractHostname('not a url')).toBeNull();
+    expect(extractHostname(null)).toBeNull();
   });
 });

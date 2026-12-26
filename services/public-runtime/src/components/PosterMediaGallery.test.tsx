@@ -584,6 +584,36 @@ describe('PosterMediaGallery', () => {
     });
   });
 
+  it('loads the original media_url on detail surface even when derivatives are globally enabled', () => {
+    mockPosterDerivativesEnabled.mockReturnValue(true);
+
+    const media: PosterMedia[] = [
+      {
+        id: 'image-1',
+        poster_id: 'poster-1',
+        media_type: 'image',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/original-poster.jpg',
+        preview_url: '/original-poster.jpg',
+      },
+    ];
+
+    const { container } = render(() => (
+      <PosterMediaGallery media={media} fallbackUrl="/fallback.jpg" title="Poster" surface="detail" />
+    ));
+
+    const img = container.querySelector('.poster-media-item img') as HTMLImageElement | null;
+    expect(img?.getAttribute('src')).toBe('/original-poster.jpg');
+    expect(img?.hasAttribute('srcset')).toBe(false);
+    expect(mockBuildPosterGridSources).not.toHaveBeenCalled();
+  });
+
   it('falls back to the original src when the primary image errors on a derivative', () => {
     mockPosterDerivativesEnabled.mockReturnValue(true);
     mockBuildPosterGridSources.mockImplementation((src: string) => ({
@@ -610,7 +640,7 @@ describe('PosterMediaGallery', () => {
     ];
 
     const { container } = render(() => (
-      <PosterMediaGallery media={media} fallbackUrl="/fallback.jpg" title="Poster" />
+      <PosterMediaGallery media={media} fallbackUrl="/fallback.jpg" title="Poster" surface="card" />
     ));
 
     const img = container.querySelector('.poster-media-item img') as HTMLImageElement | null;

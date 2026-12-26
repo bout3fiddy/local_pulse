@@ -33,9 +33,9 @@ drift mistakes:
 - `assets/fonts/` — woff2 files referenced by `tokens/fonts.css`.
 - `primitives/` — UI component implementations. **Two tiers**:
   - **App-level primitives** (used across features): `ModalShell`,
-    `modalPrimitives`, `DateBadge`, `TodayBadge`, `FilterChip`, `Spinner`,
-    `Skeleton`, `ErrorMessage`, `Toast`. Import via `@/design-system` (barrel)
-    or `@/design-system/primitives/<File>` (direct).
+    `modalPrimitives`, `FilterChip`, `Spinner`, `Skeleton`, `ErrorMessage`,
+    `Toast`. Import via `@/design-system` (barrel) or
+    `@/design-system/primitives/<File>` (direct).
   - **Shadcn-style devdocs primitives** (only used on `/dev`): `Button`,
     `Callout`, `Input`, `Table`, `Tabs`. Don't import these in feature code;
     use `@/components/ui/*` for domain buttons/inputs instead. These exist so

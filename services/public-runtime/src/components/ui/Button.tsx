@@ -52,9 +52,9 @@ const variantClasses: Record<ButtonVariant, string> = {
   // Warning: Warm brown outline pill (semantic warning actions)
   warning:
     'border border-action-primary text-action-primary rounded-full shadow-soft-sm hover:shadow-soft-md hover:bg-action-primary hover:text-bg-primary',
-  // Action: Skeuomorphic warm brown pill (for hero CTAs like "Publish", "Upload")
+  // Action: Flat solid primary button
   action:
-    'skeuo-btn-primary rounded-full hover:-translate-y-px active:translate-y-px',
+    'border border-transparent bg-action-primary text-action-primary-inverse rounded-sm hover:bg-action-primary-hover active:bg-action-primary-active',
   // Icon: Circular icon button (used for like/overlay actions)
   icon: FLOATING_ICON_BUTTON_CLASS,
 };

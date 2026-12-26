@@ -2,13 +2,11 @@
 // that adds the source. Unlisted exports are private to the folder.
 
 // App-level primitives (used across features).
-export { default as DateBadge } from './primitives/DateBadge';
 export { default as ErrorMessage } from './primitives/ErrorMessage';
 export { FilterChipButton, FilterChipLink } from './primitives/FilterChip';
 export { default as LogoMark } from './primitives/LogoMark';
 export { default as Skeleton } from './primitives/Skeleton';
 export { default as Spinner } from './primitives/Spinner';
-export { default as TodayBadge } from './primitives/TodayBadge';
 
 // Modal stack.
 export { default as ModalShell } from './primitives/ModalShell';

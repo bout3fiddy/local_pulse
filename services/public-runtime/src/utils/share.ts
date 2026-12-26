@@ -7,28 +7,36 @@ const SHARE_COPY_SUCCESS_MESSAGE = 'Link copied to clipboard';
 const SHARE_UNAVAILABLE_MESSAGE = 'Sharing is not available on this device.';
 const SHARE_FAILED_MESSAGE = 'Unable to share this event right now.';
 
-export async function shareEventLink(event: EventSummary): Promise<void> {
+export type ShareResult = 'shared' | 'copied' | 'cancelled' | 'failed';
+
+export async function shareEventLink(event: EventSummary): Promise<ShareResult> {
   const url = buildEventShareUrl(event);
 
   if (navigator.share) {
     try {
       await navigator.share({ title: event.title, url });
-      return;
+      return 'shared';
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
-        return;
+        return 'cancelled';
       }
       showError(SHARE_FAILED_MESSAGE);
-      return;
+      return 'failed';
     }
   }
 
+  let copied = false;
   await copyWithToast({
     value: url,
     successMessage: SHARE_COPY_SUCCESS_MESSAGE,
     errorMessage: SHARE_FAILED_MESSAGE,
     unavailableMessage: SHARE_UNAVAILABLE_MESSAGE,
-    onSuccess: showSuccess,
+    onSuccess: (message) => {
+      copied = true;
+      showSuccess(message);
+    },
     onError: showError,
   });
+
+  return copied ? 'copied' : 'failed';
 }

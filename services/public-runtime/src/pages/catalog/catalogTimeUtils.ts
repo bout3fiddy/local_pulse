@@ -309,7 +309,7 @@ export function formatEventRowPrice(
   if (formatted === 'FREE') {
     return { text: 'Free', muted: false };
   }
-  return { text: formatted, muted: false };
+  return { text: formatted.replace(' - ', ' to '), muted: false };
 }
 
 export interface CalendarDayCell {
@@ -537,4 +537,32 @@ export function formatCountryWithArticle(country: string): string {
 export function formatEventKindLabel(eventType: string | null | undefined): string {
   if (!eventType) return '';
   return eventType.replace(/_/g, ' ').trim();
+}
+
+export function formatEventKindSentenceCase(eventType: string | null | undefined): string {
+  const cleaned = formatEventKindLabel(eventType);
+  if (!cleaned) return '';
+  if (cleaned === cleaned.toUpperCase() && cleaned.length > 2) {
+    return cleaned.charAt(0) + cleaned.slice(1).toLowerCase();
+  }
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+/** "Sat 26 Dec" or "Sat 2 Jan 2027" when year differs from current Amsterdam year. */
+export function formatShortEventDate(
+  iso: string | null | undefined,
+  now: Date = new Date(),
+): string {
+  if (!iso) return '';
+  const dayKey = getZonedDayKey(iso, VENUE_TIMEZONE);
+  if (!dayKey) return '';
+  const parts = parseDayKey(dayKey);
+  const todayKey = getZonedDayKey(now, VENUE_TIMEZONE);
+  const currentYear = todayKey ? parseDayKey(todayKey)?.year : null;
+  if (!parts) return '';
+  const base = formatShortDayHeading(dayKey);
+  if (currentYear && parts.year !== currentYear) {
+    return `${base} ${parts.year}`;
+  }
+  return base;
 }

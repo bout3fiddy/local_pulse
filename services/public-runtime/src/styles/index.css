@@ -1,13 +1,9 @@
 @import 'tailwindcss';
-@import '../design-system/styles/components/_skeuo-btn.css';
 @import '../design-system/styles/components/_modal-shell.css';
 @import '../design-system/styles/components/_empty-state.css';
 @import '../design-system/styles/components/_toast.css';
-@import '../design-system/styles/components/_date-badge.css';
-@import '../design-system/styles/components/_schedule-module.css';
 @import '../design-system/styles/components/_footer.css';
 @import '../design-system/styles/components/_site-header.css';
-@import '../design-system/styles/components/_today-badge.css';
 @import '../design-system/styles/components/_event-page.css';
 @import '../design-system/styles/components/_image-lightbox.css';
 @import '../design-system/styles/components/_shared-typography.css';
@@ -288,9 +284,5 @@ button:focus-visible,
     animation-iteration-count: 1;
     transition-duration: 0.01ms;
     scroll-behavior: auto;
-  }
-
-  .date-badge:hover {
-    transform: none;
   }
 }

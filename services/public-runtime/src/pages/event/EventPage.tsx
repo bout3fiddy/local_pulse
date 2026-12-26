@@ -1,23 +1,25 @@
-import { Show, createMemo, createSignal } from 'solid-js';
-import { useNavigate, useParams } from '@solidjs/router';
+import { For, Show, createMemo, createSignal, onCleanup } from 'solid-js';
+import { A, useNavigate, useParams } from '@solidjs/router';
 
 import { Header, Footer } from '@/components/layout';
-import { createTodayStatus } from '@/hooks/createTodayStatus';
+import Spinner from '@/design-system/primitives/Spinner';
 import { useLightbox } from '@/hooks/useLightbox';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useEventShareMeta } from '@/hooks/useEventShareMeta';
 import { shareEventLink } from '@/utils/share';
-import { createCitySlug } from '@/utils/eventSlug';
 
 import { useEventPageDetail } from './useEventPageDetail';
 import { useEventPageSimilar } from './useEventPageSimilar';
 import { useEventDraftViews } from './useEventDraftViews';
+import { formatEventSchedule } from './eventDateFormat';
+import { renderInlineMarkdown } from './richText';
 
-import EventPageHero from './hero/EventPageHero';
-import EventPageAboutSection from './sections/EventPageAboutSection';
+import EventPageFacts from './EventPageFacts';
+import EventPagePoster from './EventPagePoster';
 import EventPageProgramSection from './sections/EventPageProgramSection';
-import EventPagePeopleSection from './sections/EventPagePeopleSection';
-import EventPageSidebar from './EventPageSidebar';
+import EventPageLineupSection from './sections/EventPageLineupSection';
+import EventPageEmbedsSection from './sections/EventPageEmbedsSection';
+import EventPageSimilar from './EventPageSimilar';
 import EventPageEmpty from './EventPageEmpty';
 import EventPageModals from './EventPageModals';
 
@@ -31,6 +33,12 @@ function EventPage() {
   const { detail, refetchDetail, fetchError } = useEventPageDetail(params);
 
   const [showCalendarModal, setShowCalendarModal] = createSignal(false);
+  const [copied, setCopied] = createSignal(false);
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => {
+    if (copyTimer !== undefined) clearTimeout(copyTimer);
+  });
+
   const lightbox = useLightbox();
 
   usePageTitle(() => detail()?.event.title);
@@ -39,6 +47,8 @@ function EventPage() {
   const detailValue = () => detail() ?? null;
   const views = useEventDraftViews(detail, params);
 
+  const schedule = createMemo(() => formatEventSchedule(views.effectiveRanges()));
+
   const { similarEvents, similarMatchedByType } = useEventPageSimilar({
     detail,
     venueCity: views.venueCity,
@@ -46,57 +56,111 @@ function EventPage() {
   });
 
   const localEntities = createMemo(() => detail()?.entities ?? []);
-  const isToday = createTodayStatus(() => views.eventSummary());
 
-  const handleShare = () => {
+  const handleShare = async () => {
     const summary = views.eventSummary();
-    if (summary) void shareEventLink(summary);
+    if (!summary) return;
+    const result = await shareEventLink(summary);
+    if (result === 'copied') {
+      setCopied(true);
+      if (copyTimer !== undefined) clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => setCopied(false), 2500);
+    }
   };
 
   const handleBack = () => {
-    const citySlug = params.citySlug || createCitySlug(views.venueCity());
-    navigate(citySlug ? `/cities/${citySlug}` : '/');
+    const slug = views.citySlug();
+    navigate(slug ? `/cities/${slug}` : '/');
   };
 
   return (
     <div class="event-page">
       <Header />
 
-      <EventPageHero
-        detail={detail}
-        detailValue={detailValue}
-        views={views}
-        isToday={isToday}
-        posterMedia={views.posterMedia}
-        onLightboxOpen={lightbox.openLightbox}
-        onOpenCalendar={() => setShowCalendarModal(true)}
-        onShare={handleShare}
-      />
+      <Show when={detail() || detail.loading}>
+        <main class="event-page-main">
+          <nav class="city-breadcrumb" aria-label="Event navigation">
+            <A href="/" class="city-breadcrumb-link catalog-desktop-only">
+              All countries
+            </A>
+            <Show when={views.venueCity() && views.citySlug()}>
+              <A href={`/cities/${views.citySlug()!}`} class="city-breadcrumb-link">
+                {views.venueCity()}
+              </A>
+            </Show>
+            <Show when={views.citySlug() && schedule().primaryDayKey && schedule().breadcrumbDateLabel}>
+              <A
+                href={`/cities/${views.citySlug()!}?date=${schedule().primaryDayKey!}`}
+                class="city-breadcrumb-link"
+              >
+                {schedule().breadcrumbDateLabel}
+              </A>
+            </Show>
+          </nav>
 
-      <Show when={detail()}>
-        <div class="event-page-bound event-page-content-inner">
-          <div class="event-page-main">
-            <EventPageAboutSection
-              aboutExtraParagraphs={views.aboutExtraParagraphs}
-              embedUrls={views.embedUrls}
+          <Show
+            when={detail()}
+            fallback={
+              <div class="event-page-loading">
+                <Spinner size="md" />
+              </div>
+            }
+          >
+            <div class="event-page-grid">
+              <h1 class="event-page-title">{views.title()}</h1>
+
+              <EventPageFacts
+                schedule={schedule}
+                statusText={views.statusText}
+                venueName={views.venueName}
+                venueCity={views.venueCity}
+                venueMapsUrl={views.venueMapsUrl}
+                price={views.price}
+                kindLabel={views.kindLabel}
+                tags={views.tags}
+                ticketingUrl={views.ticketingUrl}
+                ticketingHost={views.ticketingHost}
+                isTicketUnavailable={views.isTicketUnavailable}
+                copied={copied}
+                onOpenCalendar={() => setShowCalendarModal(true)}
+                onShare={() => void handleShare()}
+              />
+
+              <EventPagePoster
+                title={views.title}
+                posterUrl={views.posterUrl}
+                posterMedia={views.posterMedia}
+                onLightboxOpen={lightbox.openLightbox}
+              />
+
+              <div class="event-page-body">
+                <Show when={views.aboutParagraphs().length > 0}>
+                  <div class="event-page-prose event-page-description">
+                    <For each={views.aboutParagraphs()}>
+                      {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
+                    </For>
+                  </div>
+                </Show>
+
+                <EventPageProgramSection lineupText={views.lineupText} />
+
+                <EventPageLineupSection
+                  entities={localEntities}
+                  performers={views.performers}
+                />
+
+                <EventPageEmbedsSection embedUrls={views.embedUrls} />
+              </div>
+            </div>
+
+            <EventPageSimilar
+              events={similarEvents()}
+              matchedByType={similarMatchedByType()}
+              venueCity={views.venueCity()}
+              citySlug={views.citySlug()}
             />
-
-            <EventPageProgramSection
-              detail={detailValue}
-              venueName={views.venueName}
-            />
-
-            <EventPagePeopleSection entities={localEntities} />
-          </div>
-
-          <EventPageSidebar
-            events={similarEvents()}
-            matchedByType={similarMatchedByType()}
-            venueCity={views.venueCity()}
-            currentEventType={views.currentEventType()}
-            onNavigate={navigate}
-          />
-        </div>
+          </Show>
+        </main>
       </Show>
 
       <Show when={!detail() && !detail.loading}>
@@ -118,7 +182,7 @@ function EventPage() {
 
       <Footer
         cityName={views.venueCity() ?? undefined}
-        citySlug={params.citySlug || createCitySlug(views.venueCity()) || undefined}
+        citySlug={views.citySlug() ?? undefined}
       />
     </div>
   );

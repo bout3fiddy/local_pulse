@@ -28,6 +28,6 @@ describe('Button', () => {
     render(() => <Button variant="action">Publish</Button>);
 
     const button = screen.getByRole('button', { name: 'Publish' });
-    expect(button.className).toContain('skeuo-btn-primary');
+    expect(button.className).toContain('bg-action-primary');
   });
 });

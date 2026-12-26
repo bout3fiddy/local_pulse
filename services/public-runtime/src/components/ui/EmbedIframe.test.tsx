@@ -3,13 +3,15 @@ import { describe, expect, it } from 'vitest';
 import EmbedIframe from './EmbedIframe';
 
 describe('EmbedIframe', () => {
-  it('renders a Spotify iframe with the embed path', () => {
+  it('renders a Spotify iframe with the embed path, accessible title, and no border radius', () => {
     const { container } = render(() => (
       <EmbedIframe url="https://open.spotify.com/artist/7JksKqLDuYE8QYj2WjiNQr" />
     ));
     const iframe = container.querySelector('iframe');
     expect(iframe).not.toBeNull();
     expect(iframe?.getAttribute('src')).toContain('open.spotify.com/embed');
+    expect(iframe?.getAttribute('title')).toBe('Spotify embed');
+    expect(iframe?.getAttribute('style') ?? '').not.toContain('border-radius');
     expect(container.querySelector('.event-page-embed')).not.toBeNull();
   });
 

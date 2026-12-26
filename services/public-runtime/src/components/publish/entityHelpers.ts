@@ -1,60 +1,35 @@
-import type { JSX } from "solid-js";
-import type { EntityLink, EventEntityDraft } from "@localpulse/api-contracts";
-import { normalizeEntity } from "@localpulse/api-contracts";
-import { ACCENT_PALETTE, pickFromPalette } from "@/utils/event";
-import { getInitials } from "@/utils/text";
-import { safeUrl } from "@/utils/url";
-import {
-  BandcampIcon,
-  ExternalLinkIcon,
-  FacebookIcon,
-  GlobeIcon,
-  InstagramIcon,
-  LocationIcon,
-  SoundCloudIcon,
-  SpotifyIcon,
-  YouTubeIcon,
-} from "./entityIcons";
+import type { EventEntityDraft } from '@localpulse/api-contracts';
+import { safeUrl } from '@/utils/url';
 
 export type EntityLinkType =
-  | "instagram"
-  | "spotify"
-  | "soundcloud"
-  | "youtube"
-  | "bandcamp"
-  | "facebook"
-  | "website"
-  | "maps";
+  | 'instagram'
+  | 'spotify'
+  | 'soundcloud'
+  | 'youtube'
+  | 'bandcamp'
+  | 'facebook'
+  | 'website'
+  | 'maps';
 
-interface LinkMeta {
-  label: string;
-  icon: (props?: { class?: string }) => JSX.Element;
-}
-
-const ENTITY_LINK_META: Record<EntityLinkType, LinkMeta> = {
-  instagram: { label: "Instagram", icon: InstagramIcon },
-  spotify: { label: "Spotify", icon: SpotifyIcon },
-  soundcloud: { label: "SoundCloud", icon: SoundCloudIcon },
-  youtube: { label: "YouTube", icon: YouTubeIcon },
-  bandcamp: { label: "Bandcamp", icon: BandcampIcon },
-  facebook: { label: "Facebook", icon: FacebookIcon },
-  website: { label: "Website", icon: GlobeIcon },
-  maps: { label: "Directions", icon: LocationIcon },
-};
-
-const FALLBACK_LINK_META: LinkMeta = {
-  label: "Link",
-  icon: ExternalLinkIcon,
+const ENTITY_LINK_LABELS: Record<EntityLinkType, string> = {
+  instagram: 'Instagram',
+  spotify: 'Spotify',
+  soundcloud: 'SoundCloud',
+  youtube: 'YouTube',
+  bandcamp: 'Bandcamp',
+  facebook: 'Facebook',
+  website: 'Website',
+  maps: 'Directions',
 };
 
 export const SOCIAL_LINK_ORDER: EntityLinkType[] = [
-  "instagram",
-  "spotify",
-  "soundcloud",
-  "youtube",
-  "bandcamp",
-  "facebook",
-  "website",
+  'instagram',
+  'spotify',
+  'soundcloud',
+  'youtube',
+  'bandcamp',
+  'facebook',
+  'website',
 ];
 
 const LINK_TYPE_RANK: Record<string, number> = Object.fromEntries(
@@ -63,83 +38,29 @@ const LINK_TYPE_RANK: Record<string, number> = Object.fromEntries(
 const UNKNOWN_LINK_RANK = Number.MAX_SAFE_INTEGER;
 
 function isKnownLinkType(type: string): type is EntityLinkType {
-  return type in ENTITY_LINK_META;
-}
-
-function getLinkMeta(type: string): LinkMeta {
-  return isKnownLinkType(type) ? ENTITY_LINK_META[type] : FALLBACK_LINK_META;
+  return type in ENTITY_LINK_LABELS;
 }
 
 function humanizeType(type: string): string {
-  if (!type) return "Link";
+  if (!type) return 'Link';
   return type
-    .replace(/[_-]+/g, " ")
-    .replace(/\s+/g, " ")
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export function getEntityInitials(name: string): string {
-  return getInitials(name);
-}
-
-export function entityAvatarColor(name: string): string {
-  return pickFromPalette(name, ACCENT_PALETTE);
-}
-
 export function humanizeEntityRole(role: string): string {
-  return role.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-}
-
-export interface BuildEntityDraftInput {
-  name: string;
-  entityType: string;
-  eventRole: string;
-  description: string;
-  links: EntityLink[];
-}
-
-export function buildEntityDraft(input: BuildEntityDraftInput): EventEntityDraft {
-  // Delegates to the shared `normalizeEntity` so the webapp form, the CLI
-  // drafts PATCH path, and the CLI `edit --set entities=[...]` bulk-replace
-  // all produce identical normalized shapes. The UI carries `entityType`
-  // and `eventRole` in camelCase; the schema uses snake_case.
-  return normalizeEntity({
-    name: input.name,
-    entity_type: input.entityType,
-    event_role: input.eventRole,
-    description: input.description,
-    links: input.links,
-  });
-}
-
-const VENUE_TYPE_KEYWORDS = [
-  "venue",
-  "location",
-  "place",
-  "club",
-  "bar",
-  "museum",
-  "gallery",
-  "theater",
-  "theatre",
-];
-
-export function isVenueEntity(entity: EventEntityDraft): boolean {
-  const t = (entity.entity_type || "").toLowerCase();
-  if (!t) return false;
-  return VENUE_TYPE_KEYWORDS.some((k) => t.includes(k));
+  const cleaned = role.replace(/_/g, ' ').trim();
+  if (!cleaned) return '';
+  if (cleaned === cleaned.toUpperCase() && cleaned.length > 2) {
+    return cleaned.charAt(0) + cleaned.slice(1).toLowerCase();
+  }
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
 export function getEntityTypeLabel(entity: EventEntityDraft): string {
-  return humanizeEntityRole(entity.event_role || entity.entity_type || "");
-}
-
-export function getEntitySubtitle(entity: EventEntityDraft): string | null {
-  const desc = entity.description?.trim();
-  if (desc) return desc;
-  if (entity.event_role) return humanizeEntityRole(entity.event_role);
-  return null;
+  return humanizeEntityRole(entity.event_role || entity.entity_type || '');
 }
 
 export interface ResolvedEntityLink {
@@ -153,7 +74,7 @@ export function getEntityLinks(entity: EventEntityDraft): ResolvedEntityLink[] {
   const src = entity.links ?? [];
   const resolved: ResolvedEntityLink[] = [];
   for (const raw of src) {
-    if (!raw || typeof raw.type !== "string" || typeof raw.url !== "string") continue;
+    if (!raw || typeof raw.type !== 'string' || typeof raw.url !== 'string') continue;
     const type = raw.type.trim();
     if (!type) continue;
     const url = safeUrl(raw.url);
@@ -162,7 +83,7 @@ export function getEntityLinks(entity: EventEntityDraft): ResolvedEntityLink[] {
     resolved.push({
       type,
       url,
-      label: known ? ENTITY_LINK_META[type].label : humanizeType(type),
+      label: known ? ENTITY_LINK_LABELS[type] : humanizeType(type),
       known,
     });
   }
@@ -175,10 +96,6 @@ export function getEntityLinks(entity: EventEntityDraft): ResolvedEntityLink[] {
 }
 
 export function entityLinkLabel(type: string): string {
-  if (isKnownLinkType(type)) return ENTITY_LINK_META[type].label;
+  if (isKnownLinkType(type)) return ENTITY_LINK_LABELS[type];
   return humanizeType(type);
-}
-
-export function entityLinkIcon(type: string) {
-  return getLinkMeta(type).icon();
 }

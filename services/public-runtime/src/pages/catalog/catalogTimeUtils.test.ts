@@ -99,6 +99,12 @@ describe('catalogTimeUtils event bucketing & pricing', () => {
       text: '€18.50',
       muted: false,
     });
+    expect(
+      formatEventRowPrice({ min: 10, max: 20, currency: 'EUR', free: false, price_unknown: false }),
+    ).toEqual({
+      text: '€10 to €20',
+      muted: false,
+    });
     expect(formatEventRowPrice(null)).toEqual({ text: 'no price given', muted: true });
     expect(
       isEventFree(buildEventSummary({ pricing: { free: true, price_unknown: false } })),
