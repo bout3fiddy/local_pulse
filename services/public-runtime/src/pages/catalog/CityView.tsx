@@ -293,6 +293,57 @@ export default function CityView() {
     return null;
   });
 
+  const refocusToFirstUpcomingIfEmpty = () => {
+    const sel = selection();
+    const byDay = eventsByDay();
+    const hasMatchesInSelection = () => {
+      if (sel.kind === 'today') return todayEvents().length > 0;
+      if (sel.kind === 'tomorrow') return tomorrowEvents().length > 0;
+      if (sel.kind === 'weekend') return weekendCount() > 0;
+      if (sel.kind === 'next-week') return nextWeekCount() > 0;
+      if (sel.kind === 'day') return (byDay.get(sel.dayKey)?.length ?? 0) > 0;
+      if (sel.kind === 'month') {
+        const prefix = sel.monthKey.replace(/\+$/, '');
+        return [...byDay.keys()].some((k) =>
+          sel.monthKey.endsWith('+') ? k >= prefix : k.startsWith(prefix),
+        );
+      }
+      return false;
+    };
+    if (hasMatchesInSelection()) return;
+
+    const firstUpcomingDay = [...byDay.keys()]
+      .filter((dayKey) => dayKey >= todayKey() && (byDay.get(dayKey)?.length ?? 0) > 0)
+      .sort()[0];
+    if (!firstUpcomingDay) return;
+
+    setSelection({ kind: 'day', dayKey: firstUpcomingDay });
+    setSearchParams({ date: firstUpcomingDay }, { replace: true });
+  };
+
+  // Auto-refocus on initial load when URL has ?family=1 / ?free=1 and no explicit ?date=
+  createEffect(() => {
+    if (!cityFeed()) return;
+    if (searchParams.date) return;
+    if (!familyOnly() && !freeOnly()) return;
+    refocusToFirstUpcomingIfEmpty();
+  });
+
+  const toggleFamilyOnly = () => {
+    setFamilyOnly((prev) => !prev);
+    refocusToFirstUpcomingIfEmpty();
+  };
+
+  const toggleFreeOnly = () => {
+    setFreeOnly((prev) => !prev);
+    refocusToFirstUpcomingIfEmpty();
+  };
+
+  const selectKind = (next: string | null) => {
+    setActiveKind(next);
+    refocusToFirstUpcomingIfEmpty();
+  };
+
   const handleSelectDate = (next: CalendarSelection) => {
     setSelection(next);
     setMobileCalendarOpen(false);
@@ -548,7 +599,7 @@ export default function CityView() {
                 aria-pressed={familyOnly()}
                 class="city-priority-filter city-priority-filter--primary ink-box"
                 classList={{ 'city-priority-filter--active': familyOnly() }}
-                onClick={() => setFamilyOnly((prev) => !prev)}
+                onClick={toggleFamilyOnly}
               >
                 <Show when={familyOnly()}>
                   <span class="city-priority-check" aria-hidden="true" />
@@ -564,7 +615,7 @@ export default function CityView() {
                 aria-pressed={freeOnly()}
                 class="city-priority-filter city-priority-filter--secondary"
                 classList={{ 'city-priority-filter--active': freeOnly() }}
-                onClick={() => setFreeOnly((prev) => !prev)}
+                onClick={toggleFreeOnly}
               >
                 <Show when={freeOnly()}>
                   <span class="city-priority-check" aria-hidden="true" />
@@ -585,7 +636,7 @@ export default function CityView() {
                 aria-selected={activeKind() === null}
                 class="city-kind-tab"
                 classList={{ 'city-kind-tab--active': activeKind() === null }}
-                onClick={() => setActiveKind(null)}
+                onClick={() => selectKind(null)}
               >
                 <span>Everything</span>
                 <span class="city-kind-count catalog-tabular catalog-desktop-only">
@@ -602,7 +653,7 @@ export default function CityView() {
                     class="city-kind-tab"
                     classList={{ 'city-kind-tab--active': activeKind() === item.kind }}
                     onClick={() =>
-                      setActiveKind((prev) => (prev === item.kind ? null : item.kind))
+                      selectKind(activeKind() === item.kind ? null : item.kind)
                     }
                   >
                     <span>{item.kind}</span>
@@ -642,7 +693,7 @@ export default function CityView() {
                               'city-switcher-option--current': activeKind() === item.kind,
                             }}
                             onClick={() => {
-                              setActiveKind(item.kind);
+                              selectKind(item.kind);
                               setMoreKindsOpen(false);
                             }}
                           >

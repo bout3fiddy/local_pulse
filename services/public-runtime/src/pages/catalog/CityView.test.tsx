@@ -63,6 +63,7 @@ function buildCityPayload(): CityCatalogResponse {
         event_type: 'market',
         event_datetime: `${tomorrow}T11:00:00+01:00`,
         pricing: { free: true, price_unknown: false },
+        tags: ['family-friendly'],
       }),
     ],
   };
@@ -137,21 +138,23 @@ describe('CityView', () => {
     expect(screen.queryByText('Cocktails & Comedy')).not.toBeInTheDocument();
     expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
 
-    // Toggle Family friendly button (priority 1)
+    // Toggle Family friendly button (0 today, 1 tomorrow -> auto-refocuses to tomorrow)
     fireEvent.click(freeBtn);
     const familyBtn = screen.getByRole('button', { name: /^family friendly/i });
     fireEvent.click(familyBtn);
     expect(familyBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
   });
 
-  it('draws the empty stage only when the filters leave nothing for today', async () => {
+  it('draws the empty stage only when filters leave zero matching events', async () => {
     const { container } = renderCityView();
     await screen.findByText('Cocktails & Comedy');
     expect(container.querySelector('.city-empty-art')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: /market/i }));
+    // Combining Family friendly + concert leaves 0 events on any date
+    fireEvent.click(screen.getByRole('button', { name: /^family friendly/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /concert/i }));
     expect(container.querySelector('.city-empty-art')).toBeInTheDocument();
-    expect(screen.getByText('No events listed for today with the current filters.')).toBeInTheDocument();
   });
 
   it('keeps the page and offers a retry when the city feed fails', async () => {
