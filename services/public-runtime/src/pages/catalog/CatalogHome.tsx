@@ -133,7 +133,8 @@ export default function CatalogHome() {
   const cities = createMemo(() => catalogData()?.cities ?? []);
 
   const topActiveCities = createMemo(() =>
-    [...cities()]
+    cities()
+      .filter((city) => city.today_count > 0)
       .sort((a, b) => b.upcoming_count - a.upcoming_count || a.city.localeCompare(b.city))
       .slice(0, 6),
   );
@@ -391,7 +392,8 @@ export default function CatalogHome() {
               </div>
             </div>
 
-            <div class="catalog-active-table">
+            <Show when={topActiveCities().length > 0}>
+              <div class="catalog-active-table">
               <ActiveCitiesInk />
               <div class="catalog-active-head">
                 <div class="catalog-active-col-city">
@@ -480,7 +482,8 @@ export default function CatalogHome() {
                   </div>
                 )}
               </For>
-            </div>
+              </div>
+            </Show>
           </section>
 
           {/* Later tonight */}
