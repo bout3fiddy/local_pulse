@@ -94,25 +94,32 @@ body {
 
 /* ---- Mobile doc navigation ---- */
 
+.mcp-flat .mcp-header {
+  margin-bottom: 32px;
+}
+
 .mcp-flat .mcp-header-top {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
 
 .mcp-flat .mcp-section-title-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
   flex-wrap: wrap;
 }
 
 .mcp-flat .mcp-inline-nav {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
   flex-shrink: 0;
+  /* Cancel the buttons' side padding so labels line up with the column edges. */
+  margin-inline: -10px;
 }
 
 .mcp-flat .mcp-sidebar-cta-group {
@@ -120,13 +127,13 @@ body {
   flex-direction: column;
   gap: 8px;
   margin-top: 24px;
-  padding-top: 12px;
+  padding-top: 16px;
   border-top: 1px solid var(--color-border);
 }
 
 .mcp-flat .mcp-sidebar-cta-group > * {
-  height: 32px;
-  font-size: 10px;
+  height: 40px;
+  font-size: 14px;
 }
 
 .mcp-mobile-cta-strip {
@@ -135,15 +142,15 @@ body {
   position: sticky;
   bottom: 0;
   padding: 10px 20px;
-  background: var(--color-bg-secondary);
+  background: var(--color-bg-primary);
   border-top: 1px solid var(--color-border);
   z-index: 10;
 }
 
 .mcp-mobile-cta-strip > * {
   flex: 1;
-  height: 34px;
-  font-size: 10px;
+  height: 40px;
+  font-size: 14px;
   min-width: 0;
 }
 
@@ -155,7 +162,8 @@ body {
 
 .mcp-flat .mcp-mobile-section-tabs {
   display: flex;
-  gap: 16px;
+  align-items: stretch;
+  gap: 4px;
   border-bottom: 1px solid var(--color-border);
   overflow-x: auto;
   overflow-y: hidden;
@@ -167,66 +175,77 @@ body {
 }
 
 .mcp-flat .mcp-mobile-section-tab {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
   font-family: var(--font-sans), sans-serif;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: var(--font-weight-medium);
-  color: var(--color-fg-muted);
-  background: none;
+  color: var(--color-fg-muted-warm);
+  background: transparent;
   border: none;
   border-bottom: 2px solid transparent;
-  padding: 6px 0;
+  border-radius: 0;
+  padding: 0 12px;
   margin-bottom: -1px;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 150ms ease, border-color 150ms ease;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
 .mcp-flat .mcp-mobile-section-tab:hover {
-  color: var(--color-fg-primary);
+  color: var(--color-hero-bg);
 }
 
 .mcp-flat .mcp-mobile-section-tab[data-active='true'] {
-  color: var(--color-action-primary);
+  background-color: var(--color-signal);
+  color: var(--color-hero-bg);
   font-weight: var(--font-weight-semibold);
-  border-bottom-color: var(--color-action-primary);
+  border-bottom-color: var(--color-hero-bg);
 }
 
 .mcp-flat .mcp-mobile-doc-selector {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 0;
+  margin-top: 16px;
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--color-bg-secondary);
-  /* Cancels the page container's px-5 so the bar reaches both screen edges. */
+  background: var(--color-bg-primary);
+  border-top: 1px solid var(--color-border);
+  /* Cancels the mobile container's 20px horizontal padding so the bar reaches both screen edges. */
   margin-left: -20px;
   margin-right: -20px;
-  padding: 8px 20px 4px;
+  padding: 0 20px;
 }
 
 .mcp-flat .mcp-mobile-doc-tabs {
   display: flex;
-  gap: 16px;
+  gap: 24px;
+  border-bottom: 1px solid var(--color-border);
 }
 
 .mcp-flat .mcp-mobile-doc-tab {
-  font-family: var(--font-mono), monospace;
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  font-family: var(--font-sans), sans-serif;
+  font-size: 17px;
   font-weight: var(--font-weight-medium);
-  color: var(--color-fg-muted);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  color: var(--color-fg-muted-warm);
   background: none;
   border: none;
+  border-bottom: 2px solid transparent;
   padding: 0;
+  margin-bottom: -1px;
   cursor: pointer;
 }
 
 .mcp-flat .mcp-mobile-doc-tab[data-active='true'] {
   font-weight: var(--font-weight-semibold);
-  color: var(--color-action-primary);
+  color: var(--color-hero-bg);
+  border-bottom-color: var(--color-hero-bg);
 }
 
 .mcp-flat .mcp-prev-next-btn {
@@ -234,27 +253,26 @@ body {
   align-items: center;
   gap: 6px;
   font-family: var(--font-sans), sans-serif;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: var(--font-weight-medium);
-  color: var(--color-action-primary);
+  color: var(--color-hero-bg);
   background: none;
   border: none;
   padding: 6px 10px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   cursor: pointer;
+  text-align: left;
   transition: background 150ms ease;
   min-width: 0;
-  max-width: clamp(8rem, 42vw, 18rem);
 }
 
 .mcp-flat .mcp-prev-next-btn:hover {
-  background: var(--color-action-primary-06);
+  background: var(--color-bg-secondary);
 }
 
 .mcp-flat .mcp-prev-next-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   min-width: 0;
 }
 

@@ -14,7 +14,7 @@ const __dirname = dirname(__filename);
 
 const PUBLIC_DIR = resolve(__dirname, "../public");
 const SVG_PATH = resolve(PUBLIC_DIR, "favicon.svg");
-const PAPER = "#fffaf5";
+const PAPER = "#f6f6f3";
 
 const svg = readFileSync(SVG_PATH);
 

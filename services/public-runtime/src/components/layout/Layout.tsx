@@ -19,12 +19,12 @@ function PageErrorFallback(props: { error: unknown; reset: () => void }) {
     <div class="flex items-center justify-center min-h-[50vh]">
       <div class="flex flex-col items-center gap-4 max-w-md text-center px-4">
         <h2 class="text-fg-primary text-lg font-semibold">Something went wrong</h2>
-        <p class="text-fg-tertiary text-sm">
+        <p class="text-fg-tertiary text-base">
           {props.error instanceof Error ? props.error.message : 'An unexpected error occurred.'}
         </p>
         <button
           type="button"
-          class="px-4 py-2 text-sm font-medium rounded-sm bg-hero-bg text-bg-primary hover:bg-hero-bg-hover"
+          class="px-4 py-2 text-base font-medium rounded-sm bg-hero-bg text-bg-primary hover:bg-hero-bg-hover"
           onClick={() => props.reset()}
         >
           Try again
@@ -39,7 +39,7 @@ function PageLoadingFallback() {
     <div class="flex items-center justify-center min-h-[50vh]">
       <div class="flex flex-col items-center gap-4">
         <div class="size-8 border-2 border-hero-bg border-t-transparent rounded-full animate-spin" />
-        <span class="text-fg-tertiary text-sm font-sans">Loading</span>
+        <span class="text-fg-tertiary text-base font-sans">Loading</span>
       </div>
     </div>
   );

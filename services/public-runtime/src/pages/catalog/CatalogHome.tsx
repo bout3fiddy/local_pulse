@@ -370,7 +370,7 @@ export default function CatalogHome() {
                     Most active cities
                   </h2>
                 </div>
-                <div class="catalog-active-col-num">
+                <div class="catalog-active-col-num catalog-active-col-today">
                   <span class="catalog-col-head-label">Today</span>
                   <span class="catalog-col-head-sub catalog-desktop-only">
                     {formatShortDayHeading(todayKey())}
@@ -412,7 +412,7 @@ export default function CatalogHome() {
                       </span>
                     </div>
 
-                    <div class="catalog-active-col-num">
+                    <div class="catalog-active-col-num catalog-active-col-today">
                       <A
                         href={`/cities/${city.slug}?date=today`}
                         class="catalog-active-count catalog-active-count--today catalog-tabular"

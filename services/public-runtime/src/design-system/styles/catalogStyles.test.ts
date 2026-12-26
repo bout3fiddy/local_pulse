@@ -1,8 +1,26 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), 'src/design-system', path), 'utf8');
+
+function listCssFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) {
+      out.push(...listCssFiles(full));
+    } else if (entry.endsWith('.css')) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+const pageCssFiles = () => [
+  ...listCssFiles(resolve(process.cwd(), 'src/design-system/styles')),
+  ...listCssFiles(resolve(process.cwd(), 'src/styles')),
+];
 
 describe('catalog styles', () => {
   it('declares the visibility helpers after every component display rule', () => {
@@ -37,7 +55,7 @@ describe('catalog styles', () => {
   it('draws the active-city focus ring around the whole row', () => {
     const css = read('styles/views/_catalog.css');
     expect(css).toMatch(
-      /\.catalog-active-city-link:focus-visible::after\s*\{\s*outline:\s*var\(--focus-outline\);/,
+      /\.catalog-active-city-link:focus-visible::after\s*\{[^}]*outline:\s*var\(--focus-outline\);/,
     );
   });
 
@@ -52,5 +70,96 @@ describe('catalog styles', () => {
     expect(css).toMatch(
       /@layer\s+base\s*\{[\s\S]*?:where\([^)]*button[^)]*\[role='button'\][^)]*\):focus-visible\s*\{[\s\S]*?outline:\s*var\(--focus-outline\);[\s\S]*?outline-offset:\s*var\(--focus-outline-offset\);/,
     );
+  });
+
+  it('declares Anybody in both fonts.css and critical.css', () => {
+    for (const file of ['tokens/fonts.css', 'tokens/critical.css']) {
+      const faces = read(file)
+        .split('@font-face')
+        .filter((block) => block.includes("font-family: 'Anybody'"));
+      expect(faces.length, file).toBeGreaterThan(0);
+      expect(faces.some((block) => /font-weight:\s*800/.test(block)), file).toBe(true);
+    }
+    expect(read('tokens/fonts.css')).toContain('Anybody-ExtraBold-ext.woff2');
+    expect(read('tokens/critical.css')).toContain('__FONT:Anybody-ExtraBold__');
+  });
+
+  it('never uses --color-signal as a text colour outside the tonight band', () => {
+    const violations: string[] = [];
+    const blockRegex = /([^{}]+)\{([^{}]*)\}/g;
+    const textColorSignalRegex = /(?<![-\w])color\s*:\s*[^;]*--color-signal/;
+
+    for (const file of pageCssFiles()) {
+      const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const match of css.matchAll(blockRegex)) {
+        const selector = match[1]?.trim() ?? '';
+        const body = match[2] ?? '';
+        if (textColorSignalRegex.test(body) && !selector.includes('.catalog-tonight-')) {
+          violations.push(`${file}: ${selector}`);
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('has no text-transform: uppercase or linear-gradient in page CSS outside shimmers', () => {
+    const violations: string[] = [];
+
+    for (const file of pageCssFiles()) {
+      const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      if (/text-transform\s*:\s*uppercase/i.test(css)) {
+        violations.push(`${file}: text-transform: uppercase`);
+      }
+      for (const match of css.matchAll(/linear-gradient\(/gi)) {
+        const lineStart = css.lastIndexOf('\n', match.index) + 1;
+        const lineEnd = css.indexOf('\n', match.index);
+        const line = css.slice(lineStart, lineEnd === -1 ? css.length : lineEnd);
+        if (!/shimmer/i.test(line)) {
+          violations.push(`${file}: ${line.trim()}`);
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('keeps the active calendar shortcut yellow on hover', () => {
+    const css = read('styles/views/_catalog.css');
+    const sharedHoverIdx = css.indexOf('@media (hover: hover)');
+    expect(sharedHoverIdx).toBeGreaterThan(0);
+
+    const afterHover = css.slice(sharedHoverIdx);
+    expect(afterHover).toContain('.catalog-calendar-shortcut:not(.catalog-calendar-shortcut--active)');
+    expect(afterHover).toMatch(
+      /\.catalog-calendar-shortcut--active:hover[\s\S]*?--row-tint:\s*var\(--color-signal\)/,
+    );
+  });
+
+  it('keeps the week-row date no larger than its day name', () => {
+    // The light date is 22px beside a 40px day heading; unscoped it dwarfs the 17px week rows.
+    expect(read('styles/views/_catalog.css')).toMatch(
+      /\.city-week-day-label \.city-stream-heading-light\s*\{\s*font-size:\s*inherit;/,
+    );
+  });
+
+  it('keeps the tonight count on one line and rings the whole country select', () => {
+    const css = read('styles/views/_catalog.css');
+    expect(css).toMatch(/\.catalog-tonight-meta\s*\{[^}]*white-space:\s*nowrap/);
+    expect(css).toMatch(
+      /\.catalog-select-wrap:has\(\.catalog-select:focus-visible\)\s*\{\s*outline:\s*var\(--focus-outline\);/,
+    );
+  });
+
+  it('lifts the active-city focus ring above the next row', () => {
+    expect(read('styles/views/_catalog.css')).toMatch(
+      /\.catalog-active-city-link:focus-visible::after\s*\{[^}]*z-index:\s*1/,
+    );
+  });
+
+  it('uses the border token for /dev table rules and spaces code from tutorial prose', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/_mcp-docs.css'), 'utf8');
+    expect(css).toMatch(/\.mcp-doc-main table tr\s*\{\s*border-color:\s*var\(--color-border\);/);
+    expect(css).toMatch(/\.mcp-tutorial-step-body\s*\{[^}]*gap:\s*0\.75rem/);
   });
 });

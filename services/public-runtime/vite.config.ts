@@ -4,15 +4,33 @@ import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'path';
 import { readFileSync } from 'fs';
 
-/** Inject <link rel="preload"> for .woff2 font assets discovered at build time. */
+const PRELOADED_FONT_STEMS = new Set([
+  'Anybody-ExtraBold',
+  'Chivo-Regular',
+  'Chivo-SemiBold',
+]);
+
+/** Extract the unhashed font stem from a Vite bundle asset (handles base64url hyphens in hashes). */
+function extractFontStem(key: string, bundle: Record<string, unknown>): string {
+  const entry = bundle[key] as { names?: string[]; name?: string } | undefined;
+  const original = entry?.names?.[0] ?? entry?.name;
+  if (original && original.endsWith('.woff2')) {
+    return original.slice(0, -'.woff2'.length);
+  }
+  const filename = key.split('/').pop()!;
+  return filename.replace(/-[A-Za-z0-9_-]{8}\.woff2$/, '');
+}
+
+/** Inject <link rel="preload"> for above-the-fold .woff2 font assets discovered at build time. */
 function fontPreloadPlugin(): Plugin {
   return {
     name: 'font-preload',
     enforce: 'post',
     transformIndexHtml(_html, ctx) {
       if (!ctx.bundle) return [];
-      return Object.keys(ctx.bundle)
-        .filter((k) => k.endsWith('.woff2'))
+      const bundle = ctx.bundle;
+      return Object.keys(bundle)
+        .filter((k) => k.endsWith('.woff2') && PRELOADED_FONT_STEMS.has(extractFontStem(k, bundle)))
         .map((f) => ({
           tag: 'link',
           attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${f}`, crossorigin: 'anonymous' },
@@ -50,9 +68,7 @@ function deferCssPlugin(): Plugin {
       // Resolve __FONT:Name__ placeholders to hashed filenames from the bundle
       const fontKeys = Object.keys(ctx.bundle).filter((k) => k.endsWith('.woff2'));
       for (const key of fontKeys) {
-        // key is e.g. "assets/GeistMono-Regular-BxSzyECb.woff2"
-        const filename = key.split('/').pop()!;
-        const stem = filename.replace(/-[\w]+\.woff2$/, ''); // "GeistMono-Regular"
+        const stem = extractFontStem(key, ctx.bundle);
         css = css.split(`__FONT:${stem}__`).join(`/${key}`);
       }
 

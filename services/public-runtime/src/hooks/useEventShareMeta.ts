@@ -36,14 +36,14 @@ type MetaKey = keyof typeof META_SELECTORS;
 export const HOME_BASELINE_META: Readonly<Record<MetaKey, string>> = {
   description: 'Local Pulse - Discover events in your city',
   ogType: 'website',
-  ogTitle: 'Local Pulse — Discover Local Events',
+  ogTitle: 'Local Pulse: Discover Local Events',
   ogDescription: 'Find events, concerts, and cultural happenings near you',
   ogUrl: 'https://localpulse.nl/',
   ogImage: 'https://localpulse.nl/static/og-home.png',
   ogImageWidth: '1200',
   ogImageHeight: '630',
   twitterCard: 'summary_large_image',
-  twitterTitle: 'Local Pulse — Discover Local Events',
+  twitterTitle: 'Local Pulse: Discover Local Events',
   twitterDescription: 'Find events, concerts, and cultural happenings near you',
   twitterImage: 'https://localpulse.nl/static/og-home.png',
 };

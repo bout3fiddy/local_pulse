@@ -45,14 +45,14 @@
   --color-card-foreground: var(--color-fg-primary);
   --color-popover: var(--color-bg-primary);
   --color-popover-foreground: var(--color-fg-primary);
-  --color-primary: var(--color-accent-blue);
+  --color-primary: var(--color-action-primary);
   --color-primary-foreground: var(--color-action-primary-inverse);
   --color-secondary: var(--color-bg-secondary);
   --color-secondary-foreground: var(--color-fg-secondary);
   --color-muted: var(--color-bg-secondary);
   --color-muted-foreground: var(--color-fg-secondary);
-  --color-accent: var(--color-accent-cyan);
-  --color-accent-foreground: var(--color-action-primary-inverse);
+  --color-accent: var(--color-bg-secondary);
+  --color-accent-foreground: var(--color-fg-primary);
   --color-destructive: var(--color-accent-red);
   --color-destructive-foreground: var(--color-action-primary-inverse);
   --color-input: var(--color-input-border);
@@ -65,70 +65,79 @@
   --color-info-foreground: var(--color-action-primary-inverse);
 
   /* ============================================
-     COLOR SYSTEM - LIGHT MODE (Warm Editorial)
+     COLOR SYSTEM - LIGHT MODE (Vertrektijden)
      ============================================ */
 
-  /* Background colors */
-  --color-bg-primary: #fffaf5;
-  --color-bg-secondary: #f5efe7;
-  --color-bg-tertiary: #ebe6e1;
+  /* Background colors (wall) */
+  --color-bg-primary: #f6f6f3;
+  --color-bg-secondary: #ecece7;
+  --color-bg-tertiary: #dfdfd8;
   --color-bg-disabled: #e5eaea;
 
-  /* Foreground colors */
-  --color-fg-primary: #000000;
-  --color-fg-secondary: #262626;
-  --color-fg-tertiary: #404040;
+  /* Foreground colors (ink) */
+  --color-fg-primary: #181816;
+  --color-fg-secondary: #2e2e2a;
+  --color-fg-tertiary: #4a4a44;
   --color-fg-disabled: #a8a29e;
 
-  /* Primary accent: Blue */
-  --color-accent-primary: #2c75c3;
-  --color-accent-blue: #2c75c3;
-  --color-accent-blue-hover: #1a5fa8;
-  --color-accent-blue-active: #0d4a8d;
+  /* Signal: fills on light, text only on ink */
+  --color-signal: #ffd21f;
+  --color-signal-hover: #f2c200;
+
+  /* On ink: tonight band and footer */
+  --color-on-ink: #ffffff;
+  --color-on-ink-muted: #b8b8b0;
+  --color-on-ink-rule: #3d3d38;
+  --color-on-ink-surface: #2e2e2a;
+
+  /* Legacy accent aliases — resolve to ink */
+  --color-accent-primary: var(--color-action-primary);
+  --color-accent-blue: var(--color-action-primary);
+  --color-accent-blue-hover: var(--color-action-primary-hover);
+  --color-accent-blue-active: var(--color-action-primary-active);
   --color-accent-blue-10: color-mix(in srgb, var(--color-accent-blue) 10%, transparent);
   --color-accent-blue-20: color-mix(in srgb, var(--color-accent-blue) 20%, transparent);
 
-  /* Secondary accent: Cyan */
-  --color-accent-cyan: #0d98ba;
-  --color-accent-cyan-hover: #0a7a95;
-  --color-accent-cyan-active: #086278;
-  --color-accent-cyan-disabled: #a8d4de;
-  --color-accent-cyan-text: #0a7a95;
-  --color-accent-cyan-10: rgba(13, 152, 186, 0.1);
-  --color-accent-cyan-20: rgba(13, 152, 186, 0.2);
+  --color-accent-cyan: var(--color-action-primary);
+  --color-accent-cyan-hover: var(--color-action-primary-hover);
+  --color-accent-cyan-active: var(--color-action-primary-active);
+  --color-accent-cyan-disabled: #a6a69c;
+  --color-accent-cyan-text: var(--color-action-primary);
+  --color-accent-cyan-10: var(--color-ink-a08);
+  --color-accent-cyan-20: var(--color-ink-a16);
 
   /* Semantic: Red (Error/Destructive) */
-  --color-accent-red: #c2182b;
-  --color-accent-red-hover: #a01523;
-  --color-accent-red-active: #7e101b;
+  --color-accent-red: #b3261e;
+  --color-accent-red-hover: #8f1d17;
+  --color-accent-red-active: #6e1510;
   --color-accent-red-disabled: #e8b0b6;
-  --color-accent-red-text: #a01523;
-  --color-accent-red-10: rgba(194, 24, 43, 0.1);
+  --color-accent-red-text: #b3261e;
+  --color-accent-red-10: rgba(179, 38, 30, 0.1);
 
   /* Semantic: Green (Success) */
-  --color-accent-green: #337b35;
-  --color-accent-green-hover: #2a6429;
-  --color-accent-green-active: #224f21;
-  --color-accent-green-text: #2a6429;
-  --color-accent-green-10: rgba(51, 123, 53, 0.1);
+  --color-accent-green: #1f6b3a;
+  --color-accent-green-hover: #17542d;
+  --color-accent-green-active: #103d20;
+  --color-accent-green-text: #1f6b3a;
+  --color-accent-green-10: rgba(31, 107, 58, 0.1);
 
   /* Functional accents (avoid color-named tokens for semantic roles) */
-  --color-label-accent: #8b6914;
-  --color-badge-attention-bg: rgba(200, 137, 26, 0.2);
-  --color-badge-attention-text: #8b6914;
+  --color-label-accent: #8a5a00;
+  --color-badge-attention-bg: rgba(138, 90, 0, 0.15);
+  --color-badge-attention-text: #8a5a00;
 
   /* Semantic: Warning/Info */
-  --color-warning: #d97706;
-  --color-warning-10: rgba(217, 119, 6, 0.1);
-  --color-info: #0d98ba;
-  --color-info-10: rgba(13, 152, 186, 0.1);
+  --color-warning: #8a5a00;
+  --color-warning-10: rgba(138, 90, 0, 0.1);
+  --color-info: var(--color-action-primary);
+  --color-info-10: var(--color-ink-a08);
   /* `--color-error` and `--color-error-foreground` are shadcn-compat aliases
      (defined at the top of @theme). The -10 variant lives only here. */
   --color-error-10: var(--color-accent-red-10);
 
   /* Borders */
-  --color-border: #d8cfc2;
-  --color-border-hover: #c8bfb2;
+  --color-border: #d2d2ca;
+  --color-border-hover: #a6a69c;
 
   /* Tag/Badge palette */
   --color-tag-blue: #2c75c3;
@@ -161,10 +170,10 @@
 
   /* Input states */
   --color-input-bg: #ffffff;
-  --color-input-border: #d8cfc2;
-  --color-input-border-hover: #c8bfb2;
-  --color-input-border-focus: #0d98ba;
-  --color-input-border-error: #c2182b;
+  --color-input-border: #7e7e76;
+  --color-input-border-hover: var(--color-border-hover);
+  --color-input-border-focus: var(--color-hero-bg);
+  --color-input-border-error: var(--color-accent-red);
 
   /* Focus */
   --color-focus-ring: var(--color-hero-bg);
@@ -177,6 +186,9 @@
   /* ============================================
      TYPOGRAPHY
      ============================================ */
+  --font-display: 'Anybody', 'Chivo', system-ui, sans-serif;
+  --display-weight: 800;
+  --tracking-display: -0.01em;
   --font-family-mono: 'Geist Mono', monospace;
   --font-mono: 'Geist Mono', monospace;
   --font-sans: 'Chivo', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -184,20 +196,19 @@
   --font-logo: 'Chivo', Georgia, serif;
 
   /* ============================================
-     HERO TOKENS
+     HERO & ACTION TOKENS (Ink)
      ============================================ */
-  --color-hero-bg: #1f1814;
-  --color-hero-bg-hover: #0f0a08;
-  --color-action-primary: #b2491f;
-  --color-action-primary-hover: #993006;
-  --color-action-primary-active: #7f1600;
+  --color-hero-bg: #181816;
+  --color-hero-bg-hover: #000000;
+  --color-action-primary: var(--color-hero-bg);
+  --color-action-primary-hover: var(--color-fg-body);
+  --color-action-primary-active: var(--color-hero-bg-hover);
   --color-action-primary-inverse: #ffffff;
-  --color-action-primary-10: rgba(178, 73, 31, 0.1);
   --color-link-primary: var(--color-action-primary);
   --color-link-primary-hover: var(--color-action-primary-hover);
-  --color-control-accent: var(--color-accent-cyan);
-  --color-control-accent-hover: var(--color-accent-cyan-hover);
-  --color-control-accent-20: var(--color-accent-cyan-20);
+  --color-control-accent: var(--color-action-primary);
+  --color-control-accent-hover: var(--color-action-primary-hover);
+  --color-control-accent-20: var(--color-ink-a16);
 
   /* ============================================
      SHADOWS (Soft Editorial)
@@ -251,11 +262,10 @@
   --ring-inset-medium: inset 0 0 0 1px var(--color-ink-a16);
   --ring-inset-strong: inset 0 0 0 1px var(--color-ink-a24);
 
-  /* Brand (action-primary orange) focus rings — for `box-shadow` focus states
-     on filled controls (city picker button, onboarding fields). */
-  --focus-ring-sm: 0 0 0 2px var(--color-action-primary-15);
-  --focus-ring-md: 0 0 0 3px var(--color-action-primary-15);
-  --focus-ring-lg: 0 0 0 1px var(--color-action-primary-30), 0 0 0 3px var(--color-action-primary-15);
+  /* Ink focus rings — for `box-shadow` focus states on filled controls. */
+  --focus-ring-sm: 0 0 0 2px var(--color-ink-a16);
+  --focus-ring-md: 0 0 0 3px var(--color-ink-a16);
+  --focus-ring-lg: 0 0 0 1px var(--color-ink-a30), 0 0 0 3px var(--color-ink-a16);
 
   /* Focus outline — use `outline: var(--focus-outline);` +
      `outline-offset: var(--focus-outline-offset);` for `:focus-visible`. */
@@ -264,7 +274,7 @@
   --focus-outline-offset: 2px;
   --focus-outline: var(--focus-outline-width) solid var(--focus-outline-color);
 
-  /* Warm-editorial flat drops (collapses several 0 1–3 px / 0.08–0.16 α shadows) */
+  /* Flat drops (collapses several 0 1–3 px / 0.08–0.16 α shadows) */
   --shadow-flat-xs: 0 1px 2px var(--color-ink-a08);
   --shadow-flat-sm: 0 1px 3px var(--color-ink-a12);
   --shadow-elevated-sm: 0 2px 6px var(--color-ink-a12);
@@ -273,47 +283,32 @@
   /* Lightbox depth (single strong diffuse) */
   --shadow-lightbox: 0 24px 64px rgba(0, 0, 0, 0.4);
 
-  /* Skeuomorphic materiality tokens — print-shop editorial */
-  --skeuo-frame-inner: inset 0 1px 2px rgba(31, 24, 20, 0.06);
-  --skeuo-frame-inner-hover: inset 0 2px 4px rgba(31, 24, 20, 0.10);
+  /* Materiality tokens */
+  --skeuo-frame-inner: inset 0 1px 2px rgba(24, 24, 22, 0.06);
+  --skeuo-frame-inner-hover: inset 0 2px 4px rgba(24, 24, 22, 0.10);
   --skeuo-text-emboss: 0 1px 0 rgba(255, 255, 255, 0.5);
-  --skeuo-convex-surface: linear-gradient(to bottom, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 40%, rgba(31, 24, 20, 0.03) 100%);
+  --skeuo-convex-surface: linear-gradient(to bottom, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 40%, rgba(24, 24, 22, 0.03) 100%);
   --skeuo-modal-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.4);
 
-  /* Paper edge light for floating panels — overhead light catches the top edge of a card lifted off the desk */
+  /* Edge light for floating panels */
   --skeuo-panel-rim: inset 0 1px 0 rgba(255, 255, 255, 0.3);
-  /* Recessed input well — letterpress impression for input fields */
-  --skeuo-field-well: inset 0 2px 4px rgba(31, 24, 20, 0.06), inset 0 -1px 0 rgba(255, 255, 255, 0.6);
-  --skeuo-field-well-focus: inset 0 2px 4px rgba(31, 24, 20, 0.10), inset 0 -1px 0 rgba(255, 255, 255, 0.4);
-  /* Dome highlight for CTA buttons — light catching the top of a raised surface */
+  /* Recessed input well */
+  --skeuo-field-well: inset 0 2px 4px rgba(24, 24, 22, 0.06), inset 0 -1px 0 rgba(255, 255, 255, 0.6);
+  --skeuo-field-well-focus: inset 0 2px 4px rgba(24, 24, 22, 0.10), inset 0 -1px 0 rgba(255, 255, 255, 0.4);
+  /* Dome highlight */
   --skeuo-dome-highlight: radial-gradient(90% 6% at 50% 8%, rgba(255, 255, 255, 0.25) 0%, transparent 45%);
 
   /* Modal/Overlay */
-  --color-modal-backdrop: rgba(255, 248, 240, 0.6);
+  --color-modal-backdrop: rgba(246, 246, 243, 0.7);
   --modal-backdrop-blur: 8px;
 
   /* ============================================
-     GRADIENTS (named, reusable across components)
+     SHIMMER GRADIENTS (loading skeletons only)
      ============================================ */
-  /* Action-primary (orange CTA) dome — vertical for landing / event page. */
-  --gradient-action-primary-vertical:
-    linear-gradient(180deg, var(--color-action-primary) 0%, var(--color-action-primary-hover) 100%);
-  /* Action-primary dome — 135° angle used in buttons (site-header, skeuo-btn). */
-  --gradient-action-primary-rest:
-    linear-gradient(135deg, var(--color-action-primary) 0%, var(--color-action-primary-hover) 100%);
-  --gradient-action-primary-hover:
-    linear-gradient(135deg, hsl(16, 76%, 47%) 0%, hsl(16, 76%, 37%) 100%);
-
-  /* Paper / glass surface gradients for floating cards. */
-  --gradient-surface-card: linear-gradient(to bottom, #ffffff 0%, #f7f2ed 100%);
-  --gradient-surface-glass-top:
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0) 50%);
-
-  /* Loading shimmer sweeps. */
   --gradient-shimmer-light:
     linear-gradient(90deg, transparent 0%, var(--color-highlight-15) 50%, transparent 100%);
   --gradient-shimmer-dark:
-    linear-gradient(110deg, rgba(43, 42, 40, 0.03) 8%, rgba(43, 42, 40, 0.08) 18%, rgba(43, 42, 40, 0.03) 33%);
+    linear-gradient(110deg, rgba(24, 24, 22, 0.03) 8%, rgba(24, 24, 22, 0.08) 18%, rgba(24, 24, 22, 0.03) 33%);
 
   /* ============================================
      TRANSITIONS
@@ -374,6 +369,14 @@
   /* ============================================
      TYPOGRAPHY SCALE
      ============================================ */
+  /* Display scale (responsive overrides declared below @theme) */
+  --text-display-page: 88px;
+  --text-display-title: 64px;
+  --text-display-band: 52px;
+  --text-display-day: 40px;
+  --text-display-city: 38px;
+  --text-display-section: 32px;
+
   --text-3xs: 0.5rem;    /*  8px */
   --text-2xs: 0.625rem;  /* 10px */
   --text-xs: 0.6875rem;  /* 11px */
@@ -415,24 +418,22 @@
   --tracking-caps-xl: 0.18em;
 
   /* ============================================
-     INK ALPHA SCALE (editorial warm-black overlays)
-     Collapses ~60 hand-rolled rgba(31, 24, 20, α) and #1F1814XX hex
-     alpha values drifting between 0.03 and 0.30 into a 7-step scale.
+     INK ALPHA SCALE (neutral ink overlays)
      Used for: shadows, hairline borders, overlay tints.
      ============================================ */
-  --color-ink-a03: rgba(31, 24, 20, 0.03);
-  --color-ink-a05: rgba(31, 24, 20, 0.05);
-  --color-ink-a08: rgba(31, 24, 20, 0.08);
-  --color-ink-a12: rgba(31, 24, 20, 0.12);
-  --color-ink-a16: rgba(31, 24, 20, 0.16);
-  --color-ink-a24: rgba(31, 24, 20, 0.24);
-  --color-ink-a30: rgba(31, 24, 20, 0.30);
+  --color-ink-a03: rgba(24, 24, 22, 0.03);
+  --color-ink-a05: rgba(24, 24, 22, 0.05);
+  --color-ink-a08: rgba(24, 24, 22, 0.08);
+  --color-ink-a12: rgba(24, 24, 22, 0.12);
+  --color-ink-a16: rgba(24, 24, 22, 0.16);
+  --color-ink-a24: rgba(24, 24, 22, 0.24);
+  --color-ink-a30: rgba(24, 24, 22, 0.30);
 
-  /* Warm-grey foreground ramp (editorial body text palette) */
-  --color-fg-placeholder: #b8ada3;
-  --color-fg-muted: #857a70;
-  --color-fg-muted-warm: #6e655d;
-  --color-fg-body: #5a524a;
+  /* Ink muted foreground ramp */
+  --color-fg-placeholder: #6a6a63;
+  --color-fg-muted: #6a6a63;
+  --color-fg-muted-warm: #5a5a54;
+  --color-fg-body: #3a3a35;
 
   /* White highlight alphas (skeuo glass / dome highlights). */
   --color-highlight-15: rgba(255, 255, 255, 0.15);
@@ -465,18 +466,8 @@
   --color-overlay-scrim-40: rgba(0, 0, 0, 0.40);
   --color-overlay-scrim-50: rgba(0, 0, 0, 0.50);
   --color-overlay-scrim-80: rgba(0, 0, 0, 0.80);
-  --color-overlay-scrim-85: rgba(31, 24, 20, 0.85); /* warm lightbox tint */
-  --color-overlay-paper-92: rgba(255, 250, 245, 0.92); /* warm expansion backdrop */
-
-  /* Action-primary (orange CTA) alpha ramp — pairs with `--color-action-primary-10`
-     defined in the hero block above. */
-  --color-action-primary-04: rgba(178, 73, 31, 0.04);
-  --color-action-primary-06: rgba(178, 73, 31, 0.06);
-  --color-action-primary-08: rgba(178, 73, 31, 0.08);
-  --color-action-primary-15: rgba(178, 73, 31, 0.15);
-  --color-action-primary-20: rgba(178, 73, 31, 0.20);
-  --color-action-primary-25: rgba(178, 73, 31, 0.25);
-  --color-action-primary-30: rgba(178, 73, 31, 0.30);
+  --color-overlay-scrim-85: rgba(24, 24, 22, 0.85); /* ink lightbox tint */
+  --color-overlay-paper-92: rgba(246, 246, 243, 0.92); /* wall expansion backdrop */
 
   /* ============================================
      COMPONENT TOKENS
@@ -511,10 +502,10 @@
   --icon-size-lg: 1.25rem;  /* 20px */
 
   /* Layout constants */
-  --layout-container-max: 80rem;
+  --layout-container-max: 75rem;
   --layout-container-narrow: 64rem;
   --layout-container-pad: clamp(1rem, 4vw, 3rem);
-  --layout-header-height: 4rem;
+  --layout-header-height: 4.5rem;
 
   /* Modal / popover widths */
   --modal-width-sm: 420px;
@@ -527,6 +518,25 @@
   --hero-padding: clamp(32px, 4vw, 56px);
   --hero-content-max-width: 820px;
   --hero-search-height: 44px;
+}
+
+/* Responsive display type scale overrides */
+@media (max-width: 1248px) {
+  :root {
+    --text-display-page: 72px;
+    --text-display-title: 52px;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --text-display-page: min(56px, 15vw);
+    --text-display-title: 38px;
+    --text-display-band: 36px;
+    --text-display-day: 30px;
+    --text-display-city: 27px;
+    --text-display-section: 26px;
+  }
 }
 
 /* Shared keyframes live in `./motion.css` (imported at the top of this file).

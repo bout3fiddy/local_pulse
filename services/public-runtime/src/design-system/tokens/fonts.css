@@ -1,4 +1,21 @@
 @font-face {
+  font-family: 'Anybody';
+  src: url('../assets/fonts/Anybody-ExtraBold.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Anybody';
+  src: url('../assets/fonts/Anybody-ExtraBold-ext.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+1EF2-1EFF;
+}
+
+@font-face {
   font-family: 'Geist Mono';
   src: url('../assets/fonts/GeistMono-Regular.woff2') format('woff2');
   font-weight: 400;

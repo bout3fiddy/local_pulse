@@ -28,7 +28,8 @@ function LogoMark(rawProps: LogoMarkProps) {
       xmlns="http://www.w3.org/2000/svg"
     >
       <title>{props.title}</title>
-      <g transform={SQUARE_TRANSFORM} fill="var(--color-action-primary)">
+      <rect x="400" y="395" width="1259" height="1259" rx="170" fill="var(--color-signal)" />
+      <g transform={SQUARE_TRANSFORM} fill="var(--color-hero-bg)">
         <path d={PATH_TOP} />
         <path d={PATH_BOTTOM} />
       </g>
