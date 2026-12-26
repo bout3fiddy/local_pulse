@@ -3,7 +3,8 @@ import { TAU, clamp, ease, lerp, pop, rnd, wrap } from '@/lib/ink/math';
 import { PUPIL } from '@/lib/ink/palette';
 import { oval, type Pen, type Point } from '@/lib/ink/pen';
 import { duckling, cat } from '@/lib/ink/critters';
-import { OPENING, createCast, type SoggyPose } from './cast';
+import type { SoggyPose } from '@/lib/ink/figures';
+import { OPENING, createCast } from './cast';
 import type { Stage } from './stage';
 
 const { sin, cos, abs, min, max, floor, PI, hypot, atan2, exp } = Math;
@@ -59,6 +60,7 @@ export function createChoreography(pen: Pen, stage: Stage) {
     kayaker,
     soggy,
     grump,
+    drizzle,
     rowers,
     swan,
     fish,
@@ -221,33 +223,7 @@ export function createChoreography(pen: Pen, stage: Stage) {
               : {};
     pen.seed = 36100;
     at(p.x, y, () => soggy(t, p.k === 'trudge' || p.k === 'dash' ? ph : PI, o), slope * 0.5, f, 1);
-    for (let i = 0; i < 48 && wet > 0.02; i++) {
-      // drops: a private column, not one centimetre wider than its victim
-      const v = t * 1.9 + rnd(i + 300),
-        e = floor(v),
-        u = v - e,
-        r = lerp(-43, 45, (i + rnd(i * 17 + e * 5 + 3)) / 48),
-        hit = r * f > -11 && r * f < 37 ? -151 : 0,
-        y1 = hit ? y + hit : road(cx + r),
-        y0 = cy + 15,
-        Y = y0 + u * (y - y0),
-        X = cx + r - (u - 0.4) * 9;
-      pen.seed = 37000 + i * 6;
-      pen.alpha = wet;
-      if (Y < y1 - 5)
-        ink([[X + 1, Y], [X - 1.4, Y + 10]], 2.5, { c: C.rain, j: 0.2, blunt: true });
-      else if (Y < y1 + 20) {
-        const w = (Y - y1 + 5) / 25;
-        [-1, 1].forEach((s) =>
-          ink(
-            [[X + s * (3 + w * 6), y1 - 3 - w * 7], [X + s * (6 + w * 8), y1 - 5 - w * 8]],
-            1.7,
-            { c: C.rain, a: 1 - w, j: 0.2 },
-          ),
-        );
-      }
-      pen.alpha = 1;
-    }
+    drizzle(t, { cx, cy, y, f, wet, ground: road });
     pen.seed = 36800;
     at(
       cx,

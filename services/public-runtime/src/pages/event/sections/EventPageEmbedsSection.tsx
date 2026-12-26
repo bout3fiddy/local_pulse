@@ -10,7 +10,7 @@ export default function EventPageEmbedsSection(
 ) {
   return (
     <Show when={props.embedUrls().length > 0}>
-      <section class="event-page-section">
+      <section class="event-page-section ink-rule">
         <h2 class="catalog-section-heading event-page-section-heading">
           Listen and watch
         </h2>

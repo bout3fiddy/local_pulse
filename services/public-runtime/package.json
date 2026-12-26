@@ -25,7 +25,8 @@
     "stylelint:fix": "stylelint --fix",
     "fallow": "fallow dead-code --unused-files",
     "icons:generate": "bun run scripts/generate-icons.ts",
-    "grain:generate": "bun run scripts/generate-paper-grain.ts"
+    "grain:generate": "bun run scripts/generate-paper-grain.ts",
+    "ink:generate": "bun run scripts/generate-ink-strokes.ts"
   },
   "dependencies": {
     "@kobalte/core": "^0.13.11",

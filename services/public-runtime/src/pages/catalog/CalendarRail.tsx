@@ -63,7 +63,7 @@ export default function CalendarRail(props: CalendarRailProps) {
 
   return (
     <aside class="catalog-calendar-rail" aria-label="Event calendar">
-      <div class="catalog-calendar-shortcuts">
+      <div class="catalog-calendar-shortcuts ink-rule">
         <button
           type="button"
           class="catalog-calendar-shortcut"

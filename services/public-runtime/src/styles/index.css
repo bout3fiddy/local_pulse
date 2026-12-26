@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '../design-system/styles/components/_ink.css';
 @import '../design-system/styles/components/_modal-shell.css';
 @import '../design-system/styles/components/_empty-state.css';
 @import '../design-system/styles/components/_toast.css';
@@ -133,7 +134,7 @@ body {
   gap: 8px;
   margin-top: 24px;
   padding-top: 16px;
-  border-top: 1px solid var(--color-border);
+  --ink-rule-color: var(--color-border-hover);
 }
 
 .mcp-flat .mcp-sidebar-cta-group > * {
@@ -147,7 +148,7 @@ body {
   position: sticky;
   bottom: 0;
   padding: 10px 20px;
-  background: var(--color-bg-primary);
+  background: var(--paper-grain) var(--color-bg-primary);
   border-top: 1px solid var(--color-border);
   z-index: 10;
 }
@@ -210,11 +211,8 @@ body {
 }
 
 .mcp-flat .mcp-mobile-section-tab[data-active='true'] {
-  --focus-outline: 2px solid var(--color-on-signal);
-  background-color: var(--color-signal);
   color: var(--color-on-signal);
   font-weight: var(--font-weight-semibold);
-  border-bottom-color: var(--color-on-signal);
 }
 
 .mcp-flat .mcp-mobile-doc-selector {
@@ -225,7 +223,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--color-bg-primary);
+  background: var(--paper-grain) var(--color-bg-primary);
   border-top: 1px solid var(--color-border);
   /* Cancels the mobile container's 20px horizontal padding so the bar reaches both screen edges. */
   margin-left: -20px;
@@ -258,7 +256,6 @@ body {
 .mcp-flat .mcp-mobile-doc-tab[data-active='true'] {
   font-weight: var(--font-weight-semibold);
   color: var(--color-fg-primary);
-  border-bottom-color: var(--color-fg-primary);
 }
 
 .mcp-flat .mcp-prev-next-btn {

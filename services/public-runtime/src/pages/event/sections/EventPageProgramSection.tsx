@@ -11,7 +11,7 @@ export default function EventPageProgramSection(
   return (
     <Show when={props.lineupText()}>
       {(text) => (
-        <section class="event-page-section">
+        <section class="event-page-section ink-rule">
           <h2 class="catalog-section-heading event-page-section-heading">
             Program
           </h2>

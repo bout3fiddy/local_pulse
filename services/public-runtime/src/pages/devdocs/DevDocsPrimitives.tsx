@@ -144,7 +144,7 @@ export const ResponseBlock = (props: {
 );
 
 export const QuadrantGroupHeader = (props: { quadrant: QuadrantId }) => (
-  <li class="mcp-quadrant-group-header" aria-hidden="true">
+  <li class="mcp-quadrant-group-header ink-rule ink-rule--fine" aria-hidden="true">
     {QUADRANT_META[props.quadrant].label}
   </li>
 );

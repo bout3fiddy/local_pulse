@@ -1,0 +1,242 @@
+@layer components {
+  /* ============================================
+     INK — everything drawn by hand in CSS
+     Rules and tab strokes are masks inked by the canvas pen (`bun run ink:generate`), so they
+     take their colour from tokens and follow the theme by themselves. Row hairlines and code
+     blocks stay ruled: those are for scanning, not for charm.
+     ============================================ */
+
+  /* ---- Rules: `ink-rule` draws along the top edge ---- */
+  .ink-rule,
+  .legal-section + .legal-section {
+    position: relative;
+  }
+
+  .ink-rule::before,
+  .legal-section + .legal-section::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: -4px;
+    height: 8px;
+    background-color: var(--ink-rule-color, var(--color-fg-primary));
+    /* Never squeezed below its drawn length, so the wobble looks the same on a phone. */
+    mask: var(--ink-rule) 0 0 / max(100%, 1200px) 100% no-repeat;
+    pointer-events: none;
+  }
+
+  .ink-rule--bottom::before {
+    top: auto;
+    bottom: -4px;
+  }
+
+  /* Lighter pressure, for rules inside a section. */
+  .ink-rule--fine::before,
+  .legal-section + .legal-section::before {
+    top: -3px;
+    height: 5px;
+  }
+
+  .ink-rule--fine.ink-rule--bottom::before {
+    top: auto;
+    bottom: -3px;
+  }
+
+  /* The pulse, at the right-hand end. One per page. */
+  .ink-rule--pulse::before {
+    top: -32px;
+    height: 44px;
+    mask: var(--ink-rule-pulse) 100% 0 / max(100%, 1200px) 100% no-repeat;
+  }
+
+  .ink-rule--pulse.ink-rule--bottom::before {
+    top: auto;
+    bottom: -12px;
+  }
+
+  /* No two neighbouring lines come out the same. */
+  .legal-section:nth-child(even)::before,
+  .city-week-block:nth-child(even) .ink-rule::before {
+    transform: scaleX(-1);
+  }
+
+  /* ---- Current tab: one quick stroke underneath ---- */
+  :is(
+      .header-nav-link[aria-current='page'],
+      .catalog-directory-tab--active,
+      .city-kind-tab--active,
+      .mcp-sidebar-switcher-tab[data-active='true'],
+      .mcp-mobile-doc-tab[data-active='true']
+    ) {
+    position: relative;
+  }
+
+  :is(
+      .header-nav-link[aria-current='page'],
+      .catalog-directory-tab--active,
+      .city-kind-tab--active,
+      .mcp-sidebar-switcher-tab[data-active='true'],
+      .mcp-mobile-doc-tab[data-active='true']
+    )::after {
+    content: '';
+    position: absolute;
+    inset-inline: -3px;
+    bottom: -4px;
+    height: 7px;
+    background-color: var(--color-fg-primary);
+    mask: var(--ink-stroke) 0 0 / 100% 100% no-repeat;
+    pointer-events: none;
+  }
+
+  /* ---- Selected date, today, current section: a dab of the same yellow as the Today column ---- */
+  :is(
+      .catalog-calendar-shortcut--active,
+      .catalog-later-month-row--active,
+      .catalog-mini-day--active,
+      .city-mobile-date-tab--active,
+      .event-page-today-prefix,
+      .mcp-sidebar-link-active,
+      .mcp-mobile-section-tab[data-active='true']
+    ) {
+    --focus-outline: 2px solid var(--color-on-signal);
+    position: relative;
+    isolation: isolate;
+    color: var(--color-on-signal);
+  }
+
+  :is(
+      .catalog-calendar-shortcut--active,
+      .catalog-later-month-row--active,
+      .catalog-mini-day--active,
+      .city-mobile-date-tab--active,
+      .event-page-today-prefix,
+      .mcp-sidebar-link-active,
+      .mcp-mobile-section-tab[data-active='true']
+    )::before {
+    content: '';
+    position: absolute;
+    inset: var(--ink-wash-inset, 0);
+    z-index: -1;
+    background-color: var(--color-signal);
+    clip-path: var(--ink-patch);
+    mask-image: var(--paper-tooth);
+  }
+
+  /* The count in here is tiny: no specks behind it. */
+  .catalog-mini-day--active::before {
+    mask-image: none;
+  }
+
+  .catalog-calendar-shortcut--active,
+  .catalog-later-month-row--active {
+    --ink-wash-inset: -1px -12px;
+  }
+
+  .city-mobile-date-tab--active {
+    --ink-wash-inset: 4px -10px;
+  }
+
+  /* ---- Buttons: inked outline, with the colour put in a touch out of register ---- */
+  :is(.event-page-ticket-btn, .event-page-empty-cta) {
+    --ink-button-fill: var(--color-signal);
+    position: relative;
+    isolation: isolate;
+    border: 1px solid transparent;
+    background: none;
+    color: var(--color-on-signal);
+    font-family: var(--font-sans);
+    font-weight: var(--font-weight-bold);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  :is(.event-page-ticket-btn, .event-page-empty-cta)::before,
+  :is(.event-page-ticket-btn, .event-page-empty-cta)::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    background-color: var(--color-fg-primary);
+    clip-path: var(--ink-patch);
+  }
+
+  :is(.event-page-ticket-btn, .event-page-empty-cta)::after {
+    inset: 1px 2px 2px 1px;
+    background-color: var(--ink-button-fill);
+    transition: background-color var(--transition-fast), transform var(--transition-fast);
+  }
+
+  :is(.event-page-ticket-btn, .event-page-empty-cta):hover {
+    --ink-button-fill: var(--color-signal-hover);
+  }
+
+  :is(.event-page-ticket-btn, .event-page-empty-cta):active::after {
+    transform: translate(1px, 1px);
+  }
+
+  :is(.event-page-ticket-btn--outlined, .event-page-empty-cta--secondary) {
+    --ink-button-fill: var(--color-bg-primary);
+    color: var(--color-fg-primary);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  :is(.event-page-ticket-btn--outlined, .event-page-empty-cta--secondary):hover {
+    --ink-button-fill: var(--color-bg-secondary);
+  }
+
+  /* ---- Page titles are printed on the same paper: tiny specks where the ink skipped ---- */
+  h1:is(
+      .catalog-page-title,
+      .event-page-title,
+      .event-page-empty-heading,
+      .about-title,
+      .legal-title,
+      .mcp-title
+    ) {
+    mask-image: var(--paper-tooth);
+  }
+
+  /* Ascenders and descenders stick out of these tight line boxes, and a mask cuts off whatever
+     does. The event title brings its own padding. */
+  h1:is(.catalog-page-title, .event-page-empty-heading, .about-title, .legal-title, .mcp-title) {
+    padding-block: 0.16em;
+    margin-block: -0.16em calc(var(--title-gap, 0px) - 0.16em);
+  }
+
+  /* ---- Drawings (InkVignette.tsx, InkTide.tsx) ---- */
+  .ink-vignette {
+    display: block;
+    width: 100%;
+    pointer-events: none;
+  }
+
+  .ink-tide {
+    position: absolute;
+    left: calc(50% - 50vw);
+    width: 100vw;
+    height: 40px;
+    pointer-events: none;
+  }
+
+  .ink-tide--top {
+    bottom: calc(100% - 1px);
+  }
+
+  .ink-tide--bottom {
+    top: calc(100% - 1px);
+  }
+
+  @media (forced-colors: active) {
+    .ink-rule::before,
+    .legal-section + .legal-section::before,
+    :is(
+        .header-nav-link[aria-current='page'],
+        .catalog-directory-tab--active,
+        .city-kind-tab--active,
+        .mcp-sidebar-switcher-tab[data-active='true'],
+        .mcp-mobile-doc-tab[data-active='true']
+      )::after {
+      background-color: CanvasText;
+    }
+  }
+}

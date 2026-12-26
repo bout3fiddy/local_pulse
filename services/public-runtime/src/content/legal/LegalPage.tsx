@@ -28,7 +28,7 @@ function LegalPage(props: LegalPageProps) {
       <div class="page-content-shell">
         <main class="legal-page">
           <div class="legal-container">
-            <header class="legal-header">
+            <header class="legal-header ink-rule ink-rule--bottom ink-rule--pulse">
               <h1 class="legal-title">{props.title}</h1>
               <p class="legal-meta">Effective date: {LEGAL_EFFECTIVE_DATE}</p>
             </header>

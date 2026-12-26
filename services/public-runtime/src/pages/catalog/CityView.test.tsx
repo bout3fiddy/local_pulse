@@ -137,6 +137,16 @@ describe('CityView', () => {
     expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
   });
 
+  it('draws the empty stage only when the filters leave nothing for today', async () => {
+    const { container } = renderCityView();
+    await screen.findByText('Cocktails & Comedy');
+    expect(container.querySelector('.city-empty-art')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /market/i }));
+    expect(container.querySelector('.city-empty-art')).toBeInTheDocument();
+    expect(screen.getByText('No events listed for today with the current filters.')).toBeInTheDocument();
+  });
+
   it('keeps the page and offers a retry when the city feed fails', async () => {
     fetchCityCatalogMock.mockRejectedValue(new ApiError('Catalog request failed: 500', 500));
     renderCityView();

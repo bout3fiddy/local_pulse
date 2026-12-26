@@ -111,6 +111,21 @@
     letter-spacing: -0.0125em;
   }
 
+  .mcp-flat .mcp-shell {
+    padding-top: 12px;
+  }
+
+  /* The mobile section tabs bring their own rules. */
+  @media (max-width: 767px) {
+    .mcp-flat .mcp-shell {
+      padding-top: 0;
+    }
+
+    .mcp-flat .mcp-shell::before {
+      display: none;
+    }
+  }
+
   .mcp-flat .mcp-shell>.grid {
     align-items: stretch;
   }
@@ -934,7 +949,6 @@
   .mcp-flat .mcp-sidebar-switcher-tab[data-active="true"] {
     font-weight: var(--font-weight-semibold);
     color: var(--color-fg-primary);
-    border-bottom-color: var(--color-fg-primary);
   }
 
   .mcp-flat .mcp-sidebar-link {
@@ -953,18 +967,17 @@
 
   .mcp-flat .mcp-sidebar-link-active,
   .mcp-flat .mcp-doc-left a[aria-current='location'] {
-    --focus-outline: 2px solid var(--color-on-signal);
     border: none;
     padding: 6px 10px;
     border-radius: 0;
-    background: var(--color-signal);
+    background: transparent;
     color: var(--color-on-signal);
     font-weight: var(--font-weight-semibold);
   }
 
   .mcp-flat .mcp-sidebar-link-active:hover,
   .mcp-flat .mcp-doc-left a[aria-current='location']:hover {
-    background: var(--color-signal);
+    background: transparent;
     color: var(--color-on-signal);
   }
 
@@ -1077,13 +1090,15 @@
   font-size: 0.875rem;
   font-weight: var(--font-weight-semibold);
   color: var(--color-fg-muted-warm);
-  border-top: 1px solid var(--color-border);
+  --ink-rule-color: var(--color-border-hover);
   margin-top: 0.5rem;
 }
 .mcp-flat .mcp-quadrant-group-header:first-child {
-  border-top: 0;
   margin-top: 0;
   padding-top: 0.1rem;
+}
+.mcp-flat .mcp-quadrant-group-header:first-child::before {
+  display: none;
 }
 
 /* Agent step — command + outcome + why, specific to the agent-driven

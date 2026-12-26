@@ -85,11 +85,9 @@
     color: var(--color-fg-muted-warm);
   }
 
-  /* Epigraph quote — unboxed between 2px ink rules */
+  /* Epigraph quote — unboxed between two inked rules */
   .about-quote-card {
     background: transparent;
-    border-top: 2px solid var(--color-fg-primary);
-    border-bottom: 2px solid var(--color-fg-primary);
     border-radius: 0;
     padding: 40px 0;
     box-shadow: none;
@@ -119,6 +117,12 @@
     align-items: flex-end;
     justify-content: space-between;
     margin-top: 28px;
+  }
+
+  /* The cyclist rides along the lower rule: that is the horizon. */
+  .about-quote-card-art {
+    width: 220px;
+    margin: -88px 24px -41px 0;
   }
 
   .about-quote-card-author {
@@ -208,10 +212,11 @@
   /* Horizontal dividers */
   .about-divider {
     border: none;
-    height: 1px;
+    /* Browsers clip an <hr>; the inked line is drawn just outside its box. */
+    overflow: visible;
+    --ink-rule-color: var(--color-border-hover);
     max-width: 680px;
     width: 100%;
-    background: var(--color-border);
     margin: 40px 0;
   }
 
@@ -319,8 +324,7 @@
 
   .about-signatory-line {
     width: 12rem;
-    height: 1px;
-    background: var(--color-border);
+    --ink-rule-color: var(--color-border-hover);
     margin: 8px 0 10px;
   }
 
@@ -376,6 +380,11 @@
 
     .about-quote-card-body p {
       font-size: 32px;
+    }
+
+    .about-quote-card-art {
+      width: 128px;
+      margin: 0 -8px -29px 0;
     }
 
     .about-poster-scroll {

@@ -59,7 +59,7 @@ function Header(props: HeaderProps) {
 
   return (
     <header
-      class="site-header"
+      class="site-header ink-rule ink-rule--bottom"
       classList={{
         'site-header--emergent': props.emergent,
         'site-header--revealed': props.emergent && props.revealed,
