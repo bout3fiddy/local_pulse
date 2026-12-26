@@ -28,7 +28,7 @@ describe('layout components', () => {
   it('renders city feeds with external links so the SPA router does not hijack them', () => {
     render(() => <Footer cityName="Amsterdam" citySlug="amsterdam" timezoneNote="All times are Dutch local time" />);
 
-    expect(screen.getByRole('heading', { name: /feeds and mcp/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /feeds & mcp/i })).toBeInTheDocument();
 
     const icsLink = screen.getByRole('link', { name: /localpulse\.nl\/amsterdam\.ics/i });
     expect(icsLink).toHaveAttribute('href', '/amsterdam.ics');
