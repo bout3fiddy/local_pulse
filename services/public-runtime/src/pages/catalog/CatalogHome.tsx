@@ -596,7 +596,7 @@ export default function CatalogHome() {
               </div>
 
               <Show when={visibleTonightEvents().length > 0}>
-                <TonightPosters events={visibleTonightEvents()} />
+                <TonightPosters events={visibleTonightEvents()} dayKey={todayKey()} />
               </Show>
 
               <Show when={todayByCity().length > 0}>
