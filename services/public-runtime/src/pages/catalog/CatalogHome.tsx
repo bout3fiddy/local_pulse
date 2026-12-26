@@ -107,6 +107,28 @@ export default function CatalogHome() {
 
   // Later tonight country filter
   const [selectedTonightCountry, setSelectedTonightCountry] = createSignal<string | null>(null);
+  const [tonightMenuOpen, setTonightMenuOpen] = createSignal(false);
+  let tonightPickerRef: HTMLDivElement | undefined;
+
+  createEffect(() => {
+    if (!tonightMenuOpen()) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (tonightPickerRef && !tonightPickerRef.contains(e.target as Node)) {
+        setTonightMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setTonightMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    onCleanup(() => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    });
+  });
 
   const cities = createMemo(() => catalogData()?.cities ?? []);
 
@@ -479,28 +501,93 @@ export default function CatalogHome() {
                 <div class="catalog-tonight-controls">
                   <span class="catalog-tonight-meta catalog-desktop-only">
                     {formatNumber(visibleTonightEvents().length)} of today’s{' '}
-                    {formatCount(tonightCountryGroup()?.todayCount ?? 0, 'event')} in
+                    {formatCount(tonightCountryGroup()?.todayCount ?? 0, 'event')}
+                    <Show when={countryGroups().length === 1}>
+                      {' '}
+                      in {formatCountryWithArticle(activeTonightCountry())}
+                    </Show>
+                    <Show when={countryGroups().length > 3}> in</Show>
                   </span>
                   <span class="catalog-tonight-meta catalog-mobile-only">
-                    From {tonightEventsForCountry().fromLabel}, in
+                    From {tonightEventsForCountry().fromLabel}
+                    <Show when={countryGroups().length === 1}>
+                      , in {formatCountryWithArticle(activeTonightCountry())}
+                    </Show>
+                    <Show when={countryGroups().length > 3}>, in</Show>
                   </span>
-                  <label class="catalog-select-wrap">
-                    <span class="sr-only">Country for tonight</span>
-                    <select
-                      class="catalog-select"
-                      value={activeTonightCountry()}
-                      onChange={(e) => setSelectedTonightCountry(e.currentTarget.value)}
+
+                  <Show when={countryGroups().length > 1 && countryGroups().length <= 3}>
+                    <div
+                      class="catalog-tonight-countries"
+                      role="tablist"
+                      aria-label="Country for tonight"
                     >
                       <For each={countryGroups()}>
                         {(group) => (
-                          <option value={group.country}>
-                            {formatCountryWithArticle(group.country)}
-                          </option>
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTonightCountry() === group.country}
+                            class="catalog-tonight-country-tab"
+                            classList={{
+                              'catalog-tonight-country-tab--active':
+                                activeTonightCountry() === group.country,
+                            }}
+                            onClick={() => setSelectedTonightCountry(group.country)}
+                          >
+                            {group.country}
+                          </button>
                         )}
                       </For>
-                    </select>
-                    <ChevronDownIcon />
-                  </label>
+                    </div>
+                  </Show>
+
+                  <Show when={countryGroups().length > 3}>
+                    <div class="catalog-tonight-country-picker" ref={tonightPickerRef}>
+                      <button
+                        type="button"
+                        class="catalog-tonight-country-btn"
+                        aria-haspopup="menu"
+                        aria-expanded={tonightMenuOpen()}
+                        aria-label="Country for tonight"
+                        onClick={() => setTonightMenuOpen((open) => !open)}
+                      >
+                        <span>{formatCountryWithArticle(activeTonightCountry())}</span>
+                        <ChevronDownIcon />
+                      </button>
+                      <Show when={tonightMenuOpen()}>
+                        <div
+                          class="catalog-tonight-country-popover"
+                          role="menu"
+                          aria-label="Country for tonight"
+                        >
+                          <For each={countryGroups()}>
+                            {(group) => (
+                              <button
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={activeTonightCountry() === group.country}
+                                class="catalog-tonight-country-option"
+                                classList={{
+                                  'catalog-tonight-country-option--active':
+                                    activeTonightCountry() === group.country,
+                                }}
+                                onClick={() => {
+                                  setSelectedTonightCountry(group.country);
+                                  setTonightMenuOpen(false);
+                                }}
+                              >
+                                <span>{formatCountryWithArticle(group.country)}</span>
+                                <span class="catalog-tonight-country-option-count catalog-tabular">
+                                  {formatNumber(group.todayCount)}
+                                </span>
+                              </button>
+                            )}
+                          </For>
+                        </div>
+                      </Show>
+                    </div>
+                  </Show>
                 </div>
               </div>
 

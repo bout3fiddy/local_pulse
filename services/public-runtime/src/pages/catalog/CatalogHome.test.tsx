@@ -157,4 +157,18 @@ describe('CatalogHome', () => {
     expect(await screen.findByText('Next 7 days')).toBeInTheDocument();
     expect(screen.queryByText('Next week')).not.toBeInTheDocument();
   });
+
+  it('switches tonight country with inline tabs instead of a native select', async () => {
+    renderCatalogHome();
+
+    const nlTab = await screen.findByRole('tab', { name: 'Netherlands' });
+    const deTab = screen.getByRole('tab', { name: 'Germany' });
+    expect(document.querySelector('select')).toBeNull();
+    expect(nlTab).toHaveAttribute('aria-selected', 'true');
+    expect(deTab).toHaveAttribute('aria-selected', 'false');
+
+    fireEvent.click(deTab);
+    expect(deTab).toHaveAttribute('aria-selected', 'true');
+    expect(nlTab).toHaveAttribute('aria-selected', 'false');
+  });
 });
