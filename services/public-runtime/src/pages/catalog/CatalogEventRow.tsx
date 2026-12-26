@@ -53,10 +53,7 @@ export default function CatalogEventRow(props: CatalogEventRowProps) {
       <div class="city-event-main">
         <div class="city-event-mobile-top catalog-mobile-only">
           <span class="city-event-mobile-time catalog-tabular">{leadingLabel()}</span>
-          <span
-            class="city-event-mobile-price catalog-tabular"
-            classList={{ 'city-event-price--muted': price().muted }}
-          >
+          <span class="city-event-mobile-price catalog-tabular">
             {price().text}
           </span>
         </div>
@@ -75,10 +72,7 @@ export default function CatalogEventRow(props: CatalogEventRowProps) {
         {props.event.venue_name ?? ''}
       </span>
 
-      <span
-        class="city-event-price catalog-tabular catalog-desktop-only"
-        classList={{ 'city-event-price--muted': price().muted }}
-      >
+      <span class="city-event-price catalog-tabular catalog-desktop-only">
         {price().text}
       </span>
     </A>

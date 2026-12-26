@@ -1,5 +1,4 @@
 import { Show } from 'solid-js';
-import CompassIcon from '@/components/ui/CompassIcon';
 
 interface EventPageEmptyProps {
   errorMessage: string | null;
@@ -9,10 +8,7 @@ interface EventPageEmptyProps {
 
 export default function EventPageEmpty(props: EventPageEmptyProps) {
   return (
-    <div class="event-page-empty">
-      <div class="event-page-empty-icon">
-        <CompassIcon />
-      </div>
+    <main class="event-page-empty">
       <h1 class="event-page-empty-heading">
         {props.errorMessage ? 'Something went wrong' : 'Event not found'}
       </h1>
@@ -39,6 +35,6 @@ export default function EventPageEmpty(props: EventPageEmptyProps) {
           Back to events
         </button>
       </div>
-    </div>
+    </main>
   );
 }

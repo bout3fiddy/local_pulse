@@ -167,12 +167,12 @@
   --color-input-border-error: #c2182b;
 
   /* Focus */
-  --color-focus-ring: #0d98ba;
+  --color-focus-ring: var(--color-hero-bg);
 
   /* Scrollbar */
-  --color-scrollbar-thumb: #2c75c3;
-  --color-scrollbar-thumb-hover: #1a5fa8;
-  --color-scrollbar-track: var(--color-bg-tertiary);
+  --color-scrollbar-thumb: var(--color-fg-muted);
+  --color-scrollbar-thumb-hover: var(--color-fg-muted-warm);
+  --color-scrollbar-track: transparent;
 
   /* ============================================
      TYPOGRAPHY

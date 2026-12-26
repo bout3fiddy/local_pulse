@@ -238,7 +238,7 @@ export default function CatalogHome() {
   });
 
   const visibleTonightEvents = createMemo(() =>
-    tonightEventsForCountry().events.slice(0, isMobile() ? 6 : 12),
+    tonightEventsForCountry().events.slice(0, isMobile() ? 6 : 9),
   );
 
   const todayByCity = createMemo(() => {
@@ -453,6 +453,83 @@ export default function CatalogHome() {
             </div>
           </section>
 
+          {/* Later tonight */}
+          <Show when={visibleTonightEvents().length > 0 || todayByCity().length > 0}>
+            <section class="catalog-section catalog-tonight-section">
+              <div class="catalog-tonight-header">
+                <h2 class="catalog-tonight-heading">
+                  <span class="catalog-desktop-only">
+                    Later tonight, from {tonightEventsForCountry().fromLabel}
+                  </span>
+                  <span class="catalog-mobile-only">Later tonight</span>
+                </h2>
+
+                <div class="catalog-tonight-controls">
+                  <span class="catalog-tonight-meta catalog-desktop-only">
+                    {formatNumber(visibleTonightEvents().length)} of today’s{' '}
+                    {formatCount(tonightCountryGroup()?.todayCount ?? 0, 'event')} in
+                  </span>
+                  <span class="catalog-tonight-meta catalog-mobile-only">
+                    From {tonightEventsForCountry().fromLabel}, in
+                  </span>
+                  <label class="catalog-select-wrap">
+                    <span class="sr-only">Country for tonight</span>
+                    <select
+                      class="catalog-select"
+                      value={activeTonightCountry()}
+                      onChange={(e) => setSelectedTonightCountry(e.currentTarget.value)}
+                    >
+                      <For each={countryGroups()}>
+                        {(group) => (
+                          <option value={group.country}>
+                            {formatCountryWithArticle(group.country)}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                    <ChevronDownIcon />
+                  </label>
+                </div>
+              </div>
+
+              <Show when={visibleTonightEvents().length > 0}>
+                <TonightPosters events={visibleTonightEvents()} />
+              </Show>
+
+              <Show when={todayByCity().length > 0}>
+                <div class="catalog-today-by-city">
+                  <h3 class="catalog-today-by-city-heading">Today by city</h3>
+                  <div class="catalog-today-by-city-list">
+                    <For each={todayByCity()}>
+                      {(city) => (
+                        <A
+                          href={`/cities/${city.slug}?date=today`}
+                          class="catalog-today-city-item"
+                        >
+                          <span class="catalog-today-city-name">{city.city}</span>
+                          <span class="catalog-today-city-count catalog-tabular">
+                            {formatNumber(city.today_count)}
+                          </span>
+                        </A>
+                      )}
+                    </For>
+                    <Show when={tonightCountryGroup()}>
+                      {(group) => (
+                        <button
+                          type="button"
+                          class="catalog-today-city-all"
+                          onClick={() => jumpToDirectoryCountry(group().country)}
+                        >
+                          All {formatCount(group().cityCount, 'city', 'cities')}
+                        </button>
+                      )}
+                    </Show>
+                  </div>
+                </div>
+              </Show>
+            </section>
+          </Show>
+
           {/* All cities directory */}
           <section id="directory" class="catalog-section catalog-directory-section">
             <div class="catalog-directory-header">
@@ -562,83 +639,6 @@ export default function CatalogHome() {
               </div>
             </Show>
           </section>
-
-          {/* Later tonight */}
-          <Show when={visibleTonightEvents().length > 0 || todayByCity().length > 0}>
-            <section class="catalog-section catalog-tonight-section">
-              <div class="catalog-tonight-header">
-                <h2 class="catalog-tonight-heading">
-                  <span class="catalog-desktop-only">
-                    Later tonight, from {tonightEventsForCountry().fromLabel}
-                  </span>
-                  <span class="catalog-mobile-only">Later tonight</span>
-                </h2>
-
-                <div class="catalog-tonight-controls">
-                  <span class="catalog-tonight-meta catalog-desktop-only">
-                    {formatNumber(visibleTonightEvents().length)} of today’s{' '}
-                    {formatCount(tonightCountryGroup()?.todayCount ?? 0, 'event')} in
-                  </span>
-                  <span class="catalog-tonight-meta catalog-mobile-only">
-                    From {tonightEventsForCountry().fromLabel}, in
-                  </span>
-                  <label class="catalog-select-wrap">
-                    <span class="sr-only">Country for tonight</span>
-                    <select
-                      class="catalog-select"
-                      value={activeTonightCountry()}
-                      onChange={(e) => setSelectedTonightCountry(e.currentTarget.value)}
-                    >
-                      <For each={countryGroups()}>
-                        {(group) => (
-                          <option value={group.country}>
-                            {formatCountryWithArticle(group.country)}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                    <ChevronDownIcon />
-                  </label>
-                </div>
-              </div>
-
-              <Show when={visibleTonightEvents().length > 0}>
-                <TonightPosters events={visibleTonightEvents()} />
-              </Show>
-
-              <Show when={todayByCity().length > 0}>
-                <div class="catalog-today-by-city">
-                  <h3 class="catalog-today-by-city-heading">Today by city</h3>
-                  <div class="catalog-today-by-city-list">
-                    <For each={todayByCity()}>
-                      {(city) => (
-                        <A
-                          href={`/cities/${city.slug}?date=today`}
-                          class="catalog-today-city-item"
-                        >
-                          <span class="catalog-today-city-name">{city.city}</span>
-                          <span class="catalog-today-city-count catalog-tabular">
-                            {formatNumber(city.today_count)}
-                          </span>
-                        </A>
-                      )}
-                    </For>
-                    <Show when={tonightCountryGroup()}>
-                      {(group) => (
-                        <button
-                          type="button"
-                          class="catalog-today-city-all"
-                          onClick={() => jumpToDirectoryCountry(group().country)}
-                        >
-                          All {formatCount(group().cityCount, 'city', 'cities')}
-                        </button>
-                      )}
-                    </Show>
-                  </div>
-                </div>
-              </Show>
-            </section>
-          </Show>
         </Show>
       </main>
 
