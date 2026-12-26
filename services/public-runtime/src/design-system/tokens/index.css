@@ -204,14 +204,14 @@
   /* ============================================
      TYPOGRAPHY
      ============================================ */
-  --font-display: 'Anybody', 'Chivo', system-ui, sans-serif;
+  --font-display: 'Anybody', system-ui, sans-serif;
   --display-weight: 800;
   --tracking-display: -0.01em;
   --font-family-mono: 'Geist Mono', monospace;
   --font-mono: 'Geist Mono', monospace;
-  --font-sans: 'Chivo', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-serif: 'Chivo', Georgia, 'Times New Roman', serif;
-  --font-logo: 'Chivo', Georgia, serif;
+  --font-sans: 'Anybody', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Anybody', Georgia, 'Times New Roman', serif;
+  --font-logo: 'Anybody', Georgia, serif;
 
   /* ============================================
      HERO & ACTION TOKENS
