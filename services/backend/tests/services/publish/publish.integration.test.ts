@@ -659,12 +659,14 @@ describe("publishDraft (integration stub)", () => {
     // Fail after the INSERT INTO events statement. Statements order:
     //   1. SELECT poster_drafts FOR UPDATE
     //   2. SELECT poster_draft_media
-    //   3. CANDIDATE_QUERY_SQL (dedupe)
-    //   4. INSERT INTO posters (upsert)
-    //   5. INSERT INTO poster_media (re-parent)
-    //   6. DELETE FROM poster_draft_media
-    //   7. INSERT INTO events  ← fail AFTER this one runs
-    // failAfterNStatements: 7 → the 8th statement throws.
+    //   3. publish advisory lock
+    //   4. SAME_START_QUERY_SQL (dedupe)
+    //   5. CANDIDATE_QUERY_SQL (dedupe)
+    //   6. INSERT INTO posters (upsert)
+    //   7. INSERT INTO poster_media (re-parent)
+    //   8. DELETE FROM poster_draft_media
+    //   9. INSERT INTO events
+    // The pre-lock snapshot read counts too.
     const { sql } = makeSqlStub({
       draftRow: {
         id: "draft-1",
@@ -687,7 +689,7 @@ describe("publishDraft (integration stub)", () => {
       ],
       dedupeRows: [],
       posterId: "poster-99",
-      failAfterNStatements: 6,
+      failAfterNStatements: 8,
     });
     const { client, log: storageLog } = fakeStorage();
 

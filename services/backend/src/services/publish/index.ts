@@ -33,6 +33,7 @@ import { normalizeTags } from "@localpulse/api-contracts";
 import type { AsyncStorageClient } from "../../storage/async";
 
 import { findDuplicate, type DedupeOptions } from "./dedupe";
+import { findSameStart, lockPublishes, type SameStartEvent } from "./same-start";
 import {
   readDraftVenueSnapshot,
   selectDraftForUpdate,
@@ -69,6 +70,8 @@ export interface PublishResult {
   readonly poster_id: string;
   readonly event_url: string;
   readonly is_duplicate: boolean;
+  /** Look-alikes at the same moment; published anyway, worth a check. */
+  readonly possible_duplicates: readonly SameStartEvent[];
 }
 
 export interface PublishOptions {
@@ -211,6 +214,7 @@ interface TransactionState {
   data: EventDraftData;
   posterId: string;
   promotedKeys: readonly string[];
+  possibleDuplicates: readonly SameStartEvent[];
 }
 
 export async function publishDraft(
@@ -291,7 +295,17 @@ export async function publishDraft(
         // throws 409 — no writes happen.
         const userUrls = collectUserProvidedUrls(data);
         const candidate = buildDedupeCandidate(data, draft.user_email, userUrls);
-        const duplicate = await findDuplicate(conn, candidate, options.dedupe);
+        await lockPublishes(conn);
+        const sameStart = await findSameStart(conn, {
+          title: candidate.event_title,
+          venue_name: candidate.venue_name,
+          venue_city: candidate.venue_city,
+          ticketing_url: candidate.ticketing_url,
+          start: candidate.event_datetime,
+        });
+        const duplicate = sameStart.duplicate
+          ? { poster_id: sameStart.duplicate.poster_id, similarity: 1 }
+          : await findDuplicate(conn, candidate, options.dedupe);
         if (duplicate !== null) {
           // Fetch the existing event's URL on the same connection so the
           // 409 envelope can point callers at the live page without a
@@ -351,6 +365,7 @@ export async function publishDraft(
           data,
           posterId,
           promotedKeys: promote.promotedKeys,
+          possibleDuplicates: sameStart.review,
         };
       },
     )) as TransactionState;
@@ -400,6 +415,7 @@ export async function publishDraft(
     poster_id: state.posterId,
     event_url: eventUrl,
     is_duplicate: false,
+    possible_duplicates: state.possibleDuplicates,
   };
 }
 
