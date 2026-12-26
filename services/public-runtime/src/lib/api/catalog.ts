@@ -1,4 +1,4 @@
-import type { EventSummary } from "@localpulse/api-contracts";
+import type { CatalogListEvent } from "@localpulse/api-contracts";
 import { ApiError } from "./client";
 
 export interface CatalogCity {
@@ -29,7 +29,7 @@ export interface CityCatalogResponse {
   total_upcoming: number;
   json_url: string;
   ics_url: string;
-  events: EventSummary[];
+  events: CatalogListEvent[];
 }
 
 async function fetchRootJson<T>(path: string): Promise<T> {
@@ -53,5 +53,5 @@ export async function fetchCityCatalog(
   citySlug: string,
 ): Promise<CityCatalogResponse> {
   const slug = encodeURIComponent(citySlug.trim());
-  return fetchRootJson<CityCatalogResponse>(`/${slug}.json`);
+  return fetchRootJson<CityCatalogResponse>(`/${slug}.json?view=list`);
 }

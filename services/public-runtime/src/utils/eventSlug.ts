@@ -109,7 +109,9 @@ export function createEventSlug(event: EventSummary): string {
   return `${titleSlug}${SLUG_POSTER_SEPARATOR}${event.poster_id}`;
 }
 
-export function createEventPath(event: EventSummary): string {
+export function createEventPath(
+  event: Pick<EventSummary, 'poster_id' | 'title' | 'venue_city'>,
+): string {
   return buildEventPath({
     posterId: event.poster_id,
     title: event.title,

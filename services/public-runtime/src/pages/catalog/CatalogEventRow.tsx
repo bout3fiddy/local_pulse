@@ -1,6 +1,6 @@
 import { Show } from 'solid-js';
 import { A } from '@solidjs/router';
-import type { EventSummary } from '@localpulse/api-contracts';
+import type { CatalogListEvent } from '@localpulse/api-contracts';
 import { createEventPath } from '@/utils/event';
 import CatalogPoster from './CatalogPoster';
 import {
@@ -12,7 +12,7 @@ import {
 } from './catalogTimeUtils';
 
 interface CatalogEventRowProps {
-  event: EventSummary;
+  event: CatalogListEvent;
   dayKey?: string;
   showDate?: boolean;
   now?: Date;

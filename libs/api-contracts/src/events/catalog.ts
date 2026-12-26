@@ -44,3 +44,25 @@ export const CityCatalogFeedSchema = z.object({
 });
 
 export type CityCatalogFeed = z.infer<typeof CityCatalogFeedSchema>;
+
+/** Only what a catalog row renders or filters on (`GET /:city.json?view=list`). */
+export const CatalogListEventSchema = EventSummarySchema.pick({
+  poster_id: true,
+  title: true,
+  event_datetime: true,
+  event_datetimes: true,
+  venue_name: true,
+  venue_city: true,
+  pricing: true,
+  tags: true,
+  event_type: true,
+  poster_url: true,
+});
+
+export type CatalogListEvent = z.infer<typeof CatalogListEventSchema>;
+
+export const CityCatalogListSchema = CityCatalogFeedSchema.extend({
+  events: z.array(CatalogListEventSchema),
+});
+
+export type CityCatalogList = z.infer<typeof CityCatalogListSchema>;
