@@ -198,6 +198,41 @@ describe("Catalog feed routes", () => {
     }
   });
 
+  test("buildCityIcsFeed exports every upcoming date and keeps the main date's UID", async () => {
+    const feed = (await getCityCatalogFeedMock({ citySlug: "amsterdam" }))!;
+    const id = feed.events[0]!.poster_id;
+    const repeating = {
+      ...feed,
+      events: [
+        {
+          ...feed.events[0]!,
+          event_datetime: "2026-06-05T18:00:00Z",
+          event_datetimes: [
+            "2026-06-05T18:00:00Z",
+            "2026-06-12T18:00:00Z",
+            "2026-06-19T18:00:00Z",
+          ],
+        },
+      ],
+    } as unknown as Parameters<typeof buildCityIcsFeed>[0];
+    const starts = (now: string) =>
+      buildCityIcsFeed(repeating, "https://localpulse.nl", new Date(now))
+        .split("\r\n")
+        .filter((line) => /^(UID|DTSTART)/.test(line));
+
+    expect(starts("2026-06-10T12:00:00Z")).toEqual([
+      `UID:${id}-20260612T180000Z@localpulse.nl`,
+      "DTSTART:20260612T180000Z",
+      `UID:${id}-20260619T180000Z@localpulse.nl`,
+      "DTSTART:20260619T180000Z",
+    ]);
+    expect(starts("2026-06-05T20:00:00Z")).toContain(`UID:${id}@localpulse.nl`);
+    expect(starts("2026-07-01T12:00:00Z")).toEqual([
+      `UID:${id}@localpulse.nl`,
+      "DTSTART:20260605T180000Z",
+    ]);
+  });
+
   test("buildCityIcsFeed skips undated events cleanly", () => {
     const ics = buildCityIcsFeed(
       {

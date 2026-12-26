@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogResponse, CityCatalogResponse } from '@/lib/api/catalog';
@@ -100,8 +100,8 @@ const SAMPLE_CATALOG: CatalogResponse = {
   ],
 };
 
-function renderCityView() {
-  window.history.pushState({}, '', '/cities/amsterdam');
+function renderCityView(query = '') {
+  window.history.pushState({}, '', `/cities/amsterdam${query}`);
   return render(() => (
     <Router root={(props) => props.children}>
       <Route path="/cities/:citySlug" component={CityView} />
@@ -162,6 +162,24 @@ describe('CityView', () => {
     expect(familyBtn).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('Cocktails & Comedy')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /back to today/i })).not.toBeInTheDocument();
+  });
+
+  it('keeps the kind and Free filters when the date changes', async () => {
+    renderCityView();
+    await screen.findByText('Cocktails & Comedy');
+
+    // The only market is tomorrow, so the date moves by itself.
+    fireEvent.click(screen.getByRole('tab', { name: /market/i }));
+    await waitFor(() => expect(window.location.search).toContain('date='));
+    expect(screen.getByRole('tab', { name: /market/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('Puppet Theatre Afternoon')).not.toBeInTheDocument();
+  });
+
+  it('keeps a Free link filtered after loading', async () => {
+    renderCityView('?free=1');
+    expect(await screen.findByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^free/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('Cocktails & Comedy')).not.toBeInTheDocument();
   });
 
   it('draws the empty stage only when filters leave zero matching events', async () => {

@@ -1,4 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { buildEventExample } from "@localpulse/api-contracts/docs";
+
+import { readEventJson, requireDatabaseUrl } from "../../scripts/lp-write";
 
 const BACKEND_ROOT = new URL("../..", import.meta.url).pathname;
 
@@ -50,5 +57,35 @@ describe("scripts/lp-write.ts (local-only write CLI)", () => {
     ]);
     expect(exitCode).toBe(1);
     expect(stderr).toContain("DATABASE_PUBLIC_URL");
+  });
+
+  test("the public database address wins over the private one", () => {
+    const before = { ...process.env };
+    try {
+      process.env.DATABASE_URL = "postgres://private.internal/db";
+      process.env.DATABASE_PUBLIC_URL = "postgres://public.example/db";
+      requireDatabaseUrl();
+      expect(process.env.DATABASE_URL).toBe("postgres://public.example/db");
+    } finally {
+      process.env = before;
+    }
+  });
+
+  test("a structured description keeps its intro out of the paragraphs", async () => {
+    const example = buildEventExample();
+    const dir = await mkdtemp(join(tmpdir(), "lp-write-"));
+    try {
+      const file = join(dir, "event.json");
+      await writeFile(file, JSON.stringify(example));
+      const { intro, lineup_focus, experience_focus } = example.description;
+      const event = await readEventJson(file);
+      expect(event.description).toBe(intro.trim());
+      expect(event.description_paragraphs).toEqual([
+        lineup_focus.trim(),
+        experience_focus.trim(),
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

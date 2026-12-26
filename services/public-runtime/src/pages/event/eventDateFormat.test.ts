@@ -12,7 +12,7 @@ describe('formatEventSchedule', () => {
     );
     expect(res).toMatchObject({
       hasDate: true,
-      isToday: false,
+      todayLineIndex: null,
       dateLines: ['Saturday 2 January 2027'],
       timeText: '11:00 to 18:45',
       primaryDayKey: '2027-01-02',
@@ -27,7 +27,7 @@ describe('formatEventSchedule', () => {
     );
     expect(res).toMatchObject({
       hasDate: true,
-      isToday: false,
+      todayLineIndex: null,
       dateLines: ['Monday 28 December'],
       timeText: '20:00',
       primaryDayKey: '2026-12-28',
@@ -53,7 +53,7 @@ describe('formatEventSchedule', () => {
     );
     expect(res.dateLines).toEqual(['26 December 2026 to 17 February 2027']);
     expect(res.timeText).toBeNull();
-    expect(res.isToday).toBe(true);
+    expect(res.todayLineIndex).toBe(0);
   });
 
   it('formats consecutive nights with count and shared time', () => {
@@ -115,8 +115,23 @@ describe('formatEventSchedule', () => {
       amsterdamDec27,
     );
 
-    expect(dec26Event.isToday).toBe(false);
-    expect(dec27Event.isToday).toBe(true);
+    expect(dec26Event.todayLineIndex).toBeNull();
+    expect(dec27Event.todayLineIndex).toBe(0);
+  });
+
+  it('points Today at the matching date, not the first one', () => {
+    const now = new Date('2027-01-12T12:00:00Z');
+    const sameTime = formatEventSchedule(
+      [{ start: '2027-01-05T20:00:00+01:00' }, { start: '2027-01-12T20:00:00+01:00' }],
+      now,
+    );
+    expect(sameTime.dateLines[sameTime.todayLineIndex!]).toBe('Tuesday 12 January');
+
+    const mixedTimes = formatEventSchedule(
+      [{ start: '2027-01-05T19:00:00+01:00' }, { start: '2027-01-12T21:30:00+01:00' }],
+      now,
+    );
+    expect(mixedTimes.dateLines[mixedTimes.todayLineIndex!]).toBe('Tuesday 12 January, 21:30');
   });
 
   it('marks an in-progress multi-day run as Today', () => {
@@ -125,7 +140,7 @@ describe('formatEventSchedule', () => {
       [{ start: '2026-12-26T10:00:00+01:00', stop: '2027-02-17T22:00:00+01:00' }],
       midRun,
     );
-    expect(res.isToday).toBe(true);
+    expect(res.todayLineIndex).toBe(0);
     expect(res.dateLines).toEqual(['26 December 2026 to 17 February 2027']);
     expect(res.timeText).toBeNull();
   });
@@ -133,7 +148,7 @@ describe('formatEventSchedule', () => {
   it('handles missing dates with "Date not announced" and no Time row', () => {
     expect(formatEventSchedule([], NOW)).toEqual({
       hasDate: false,
-      isToday: false,
+      todayLineIndex: null,
       dateLines: ['Date not announced'],
       timeText: null,
       primaryDayKey: null,

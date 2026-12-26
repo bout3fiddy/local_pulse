@@ -280,6 +280,20 @@ describe('EventPage', () => {
     expect(screen.getByText('Bob')).toBeInTheDocument();
   });
 
+  it('lists performers who have no detailed entity, once each', async () => {
+    const base = makeEventDetail();
+    fetchEventDetailBySlugMock.mockResolvedValue({
+      ...base,
+      entities: [{ ...base.entities[0]!, name: 'Alice' }],
+      event: { ...base.event, performers: ['alice', 'Bob'] },
+    });
+
+    renderEventPage();
+
+    expect(await screen.findByText('Bob')).toBeInTheDocument();
+    expect(screen.getAllByText(/^alice$/i)).toHaveLength(1);
+  });
+
   it('renders Program section when lineup_text is provided', async () => {
     const base = makeEventDetail();
     fetchEventDetailBySlugMock.mockResolvedValue({
