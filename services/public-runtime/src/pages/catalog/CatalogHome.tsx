@@ -305,7 +305,7 @@ export default function CatalogHome() {
             when={catalogData()}
             fallback={
               <Show when={!catalog.error}>
-                <p class="catalog-home-subtitle">Loading upcoming events</p>
+                <p class="catalog-home-subtitle">Checking what’s on</p>
               </Show>
             }
           >
@@ -320,7 +320,7 @@ export default function CatalogHome() {
 
         <Show when={catalog.error}>
           <div class="catalog-error-banner" role="alert">
-            <p>Could not load the city catalog.</p>
+            <p>Couldn’t load the city list just now.</p>
             <button
               type="button"
               class="catalog-retry-btn"
@@ -336,15 +336,15 @@ export default function CatalogHome() {
           <section class="catalog-section catalog-active-section" aria-labelledby="most-active-heading">
             <div class="catalog-active-toolbar">
               <h2 id="most-active-heading" class="catalog-section-heading catalog-desktop-only">
-                Most active cities
+                Busy today
               </h2>
 
               <div class="catalog-jump-box ink-box" ref={jumpContainerRef}>
                 <input
                   type="text"
                   class="catalog-jump-input"
-                  placeholder="Jump to city"
-                  aria-label="Jump to city"
+                  placeholder="Pick a city"
+                  aria-label="Pick a city"
                   aria-expanded={jumpOpen()}
                   aria-autocomplete="list"
                   value={jumpQuery()}
@@ -363,7 +363,7 @@ export default function CatalogHome() {
                   <div class="catalog-jump-dropdown" role="listbox" aria-label="Matching cities">
                     <Show
                       when={jumpMatches().length > 0}
-                      fallback={<div class="catalog-jump-empty">No matching cities</div>}
+                      fallback={<div class="catalog-jump-empty">No city by that name</div>}
                     >
                       <For each={jumpMatches()}>
                         {(city, idx) => (
@@ -399,7 +399,7 @@ export default function CatalogHome() {
                 <div class="catalog-active-col-city">
                   <span class="catalog-desktop-only catalog-col-head-label">City</span>
                   <h2 class="catalog-mobile-only catalog-mobile-table-heading">
-                    Most active cities
+                    Busy today
                   </h2>
                 </div>
                 <div class="catalog-active-col-num catalog-active-col-today">

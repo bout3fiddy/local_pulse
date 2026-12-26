@@ -556,7 +556,7 @@ export default function CityView() {
                 <input
                   type="text"
                   class="city-switcher-input"
-                  placeholder="Jump to city"
+                  placeholder="Pick a city"
                   aria-label="Filter cities"
                   value={citySwitcherQuery()}
                   onInput={(e) => setCitySwitcherQuery(e.currentTarget.value)}
@@ -616,7 +616,7 @@ export default function CityView() {
               when={isUnknownCity()}
               fallback={
                 <>
-                  <p>Could not load events for this city.</p>
+                  <p>Couldn’t load this city just now.</p>
                   <button
                     type="button"
                     class="catalog-retry-btn"
@@ -627,7 +627,7 @@ export default function CityView() {
                 </>
               }
             >
-              <p>No upcoming events are listed for this city.</p>
+              <p>Nothing listed for this city yet.</p>
               <A href="/" class="catalog-retry-btn">
                 See all cities
               </A>
@@ -922,7 +922,7 @@ export default function CityView() {
 
                       <Show when={!cityData.loading && todayEvents().length === 0}>
                         <InkVignette name="stage" class="city-empty-art" />
-                        <p class="city-empty-note">No events listed for today with the current filters.</p>
+                        <p class="city-empty-note">Quiet day here. Try loosening a filter.</p>
                       </Show>
                     </section>
 
@@ -951,7 +951,7 @@ export default function CityView() {
                         when={visibleTomorrowEvents().length > 0}
                         fallback={
                           <p class="city-empty-note">
-                            No events listed for tomorrow with the current filters.
+                            Quiet tomorrow with these filters.
                           </p>
                         }
                       >
@@ -1050,7 +1050,7 @@ export default function CityView() {
                                           <Show
                                             when={day.events.length > 0}
                                             fallback={
-                                              <p class="city-empty-note">No events listed on this day.</p>
+                                              <p class="city-empty-note">Quiet day here.</p>
                                             }
                                           >
                                             <For each={day.events}>
@@ -1122,7 +1122,7 @@ export default function CityView() {
                         <Show when={!cityData.loading}>
                           <InkVignette name="stage" class="city-empty-art" />
                           <p class="city-empty-note">
-                            No events listed from this date onward with the current filters.
+                            Nothing upcoming with these filters.
                           </p>
                         </Show>
                       }
@@ -1171,7 +1171,7 @@ export default function CityView() {
                               when={dayGroup.events.length > 0}
                               fallback={
                                 <p class="city-empty-note">
-                                  No events listed on this day with the current filters.
+                                  Quiet day here.
                                 </p>
                               }
                             >

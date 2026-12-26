@@ -180,7 +180,7 @@ describe('CityView', () => {
     renderCityView();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not load events for this city.',
+      'Couldn’t load this city just now.',
     );
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Amsterdam', level: 1 })).toBeInTheDocument();
@@ -192,7 +192,7 @@ describe('CityView', () => {
     renderCityView();
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No upcoming events are listed for this city.',
+      'Nothing listed for this city yet.',
     );
     expect(screen.getByRole('link', { name: 'See all cities' })).toHaveAttribute('href', '/');
   });

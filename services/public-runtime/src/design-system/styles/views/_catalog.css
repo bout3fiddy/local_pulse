@@ -551,9 +551,10 @@
   .catalog-country-name {
     width: 320px;
     flex-shrink: 0;
-    font-size: 18px;
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: -0.01em;
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: var(--display-weight);
+    letter-spacing: var(--tracking-display);
     line-height: 24px;
     color: var(--color-fg-primary);
   }
@@ -882,9 +883,10 @@
   }
 
   .catalog-tonight-title {
-    font-size: 17px;
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: -0.01em;
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: var(--display-weight);
+    letter-spacing: var(--tracking-display);
     line-height: 23px;
     color: var(--color-on-ink);
   }
@@ -913,9 +915,10 @@
   .catalog-today-by-city-heading {
     width: 264px;
     flex-shrink: 0;
-    font-size: 17px;
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: -0.01em;
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: var(--display-weight);
+    letter-spacing: var(--tracking-display);
     line-height: 24px;
     color: var(--color-on-ink);
     margin: 0;
@@ -1341,8 +1344,10 @@
   }
 
   .catalog-mini-month-title {
-    font-size: 16px;
-    font-weight: var(--font-weight-semibold);
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: var(--display-weight);
+    letter-spacing: var(--tracking-display);
     line-height: 24px;
     color: var(--color-fg-primary);
     margin: 0 0 6px;
@@ -1552,9 +1557,10 @@
   }
 
   .city-period-title {
-    font-size: 17px;
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: -0.01em;
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: var(--display-weight);
+    letter-spacing: var(--tracking-display);
     line-height: 24px;
     color: var(--color-fg-primary);
     margin: 0;
@@ -1698,9 +1704,10 @@
 
   .city-week-day-label {
     flex: 1;
-    font-size: 17px;
-    font-weight: var(--font-weight-bold);
-    letter-spacing: -0.01em;
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: var(--display-weight);
+    letter-spacing: var(--tracking-display);
     line-height: 24px;
     color: var(--color-fg-primary);
   }
