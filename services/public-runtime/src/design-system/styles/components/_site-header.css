@@ -1,8 +1,47 @@
 @layer components {
   .site-header {
-    background-color: var(--color-bg-primary);
+    background: var(--paper-grain) var(--color-bg-primary);
     border-bottom: 2px solid var(--color-fg-primary);
     width: 100%;
+  }
+
+  /* Home only: waits until the drawn title has gone by, then settles in. */
+  .site-header--emergent {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: var(--z-sticky);
+    opacity: 0;
+    transform: translateY(-14px);
+    pointer-events: none;
+    transition:
+      opacity var(--duration-slow) ease,
+      transform var(--duration-slow) var(--ease-out-expo);
+  }
+
+  .site-header--emergent.site-header--revealed,
+  .site-header--emergent:has(:focus-visible) {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+
+  /* Pressing a link moves focus-visible off the header; don't let it vanish mid-click. */
+  @media (hover: hover) {
+    .site-header--emergent:hover {
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+    }
+  }
+
+  /* Keyboard users see where they are at once. */
+  .site-header--emergent:has(:focus-visible) {
+    transition: none;
+  }
+
+  /* Keep anchors and focused rows clear of the fixed header. */
+  html:has(.site-header--emergent) {
+    scroll-padding-top: var(--layout-header-height);
   }
 
   .header-inner {

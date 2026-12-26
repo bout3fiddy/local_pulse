@@ -5,6 +5,9 @@ import { theme, toggleTheme } from '@/lib/theme';
 
 interface HeaderProps {
   onLogoClick?: () => void;
+  /** Float over the page and stay hidden until `revealed` (or keyboard focus). */
+  emergent?: boolean;
+  revealed?: boolean;
 }
 
 function SunIcon() {
@@ -55,7 +58,13 @@ function Header(props: HeaderProps) {
   const isDark = () => theme() === 'dark';
 
   return (
-    <header class="site-header">
+    <header
+      class="site-header"
+      classList={{
+        'site-header--emergent': props.emergent,
+        'site-header--revealed': props.emergent && props.revealed,
+      }}
+    >
       <div class="header-inner">
         <A
           href="/"

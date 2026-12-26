@@ -3,7 +3,7 @@ import AppToaster from '@/components/ui/AppToaster';
 
 function Layout(props: ParentProps) {
   return (
-    <div class="min-h-screen bg-bg-primary">
+    <div class="paper-ground min-h-screen">
       <AppToaster />
       <ErrorBoundary fallback={(err, reset) => <PageErrorFallback error={err} reset={reset} />}>
         <Suspense fallback={<PageLoadingFallback />}>

@@ -1,10 +1,9 @@
 @layer utilities {
 
-  /* Shared wall-bg page shell used by about, legal, and dev pages */
+  /* Shared page shell used by about, legal, and dev pages */
   .page-content-shell {
     display: flex;
     flex-direction: column;
-    background-color: var(--color-bg-primary);
     min-height: calc(100vh - var(--layout-header-height));
   }
 }

@@ -103,6 +103,44 @@ describe('catalog styles', () => {
     expect(violations).toEqual([]);
   });
 
+  it('lays one continuous sheet of paper under every route', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8');
+    expect(css).toMatch(/\.paper-ground\s*\{\s*background:\s*var\(--paper-grain\)/);
+    // An opaque wrapper would cut a flat patch out of the grain.
+    for (const [file, selector] of [
+      ['styles/views/_catalog.css', 'catalog-page'],
+      ['styles/views/_about.css', 'about-page'],
+      ['styles/views/_legal.css', 'legal-page'],
+      ['styles/components/_event-page.css', 'event-page'],
+      ['styles/components/_page-content-shell.css', 'page-content-shell'],
+    ]) {
+      const block = new RegExp(`\\.${selector}\\s*\\{([^}]*)\\}`).exec(read(file))?.[1];
+      expect(block, selector).toBeDefined();
+      expect(block, selector).not.toMatch(/background/);
+    }
+  });
+
+  it('keeps the emergent header reachable by keyboard and steady under the pointer', () => {
+    const css = read('styles/components/_site-header.css');
+    expect(css).toMatch(/\.site-header--emergent:has\(:focus-visible\)\s*\{\s*opacity:\s*1/);
+    expect(css).toMatch(/\.site-header--emergent:hover\s*\{\s*opacity:\s*1/);
+  });
+
+  it('keeps the plain Today column until the ink has been drawn', () => {
+    const css = read('styles/views/_catalog.css');
+    expect(css).toMatch(/\.catalog-active-col-today\s*\{[^}]*background-color:\s*var\(--color-signal\)/);
+    expect(css).toMatch(/\.catalog-active-ink\[data-inked\] ~ \* > \.catalog-active-col-today/);
+  });
+
+  it('repeats the hero geometry in critical.css', () => {
+    const critical = read('tokens/critical.css');
+    const canonical = read('styles/views/_catalog.css');
+    for (const value of ['--lift: 12svh', '--shore: 30svh', 'height: 185svh', 'top: calc(var(--lift) * -1)']) {
+      expect(canonical).toContain(value);
+      expect(critical).toContain(value);
+    }
+  });
+
   it('has no text-transform: uppercase or linear-gradient in page CSS outside shimmers', () => {
     const violations: string[] = [];
 

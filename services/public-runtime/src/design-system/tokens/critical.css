@@ -67,6 +67,25 @@
   --color-hero-bg: #181816;
 }
 
+/* Homepage opening view. The hero draws before the main stylesheet may have arrived, so its
+   geometry is repeated here; canonical rules: views/_catalog.css, components/_site-header.css. */
+@layer components {
+  .site-header--emergent { position: fixed; opacity: 0 }
+  .utrecht-hero { --lift: 12svh; --shore: 30svh; position: relative }
+  .utrecht-hero-runway { height: 185svh }
+  .utrecht-hero-viewport { position: sticky; top: 0; height: 100svh }
+  .utrecht-hero-sheet { position: absolute; left: 0; right: 0; top: calc(var(--lift) * -1); height: calc(100svh + var(--lift) + var(--shore)) }
+  .utrecht-hero-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
+  .utrecht-hero-shore { height: calc(var(--lift) + var(--shore)) }
+  @media (prefers-reduced-motion: reduce) {
+    .utrecht-hero-runway { height: 100svh }
+    .utrecht-hero-sheet { top: 0 }
+  }
+}
+@layer utilities {
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+}
+
 /* Font faces */
 @font-face { font-family: 'Anybody'; src: url('__FONT:Anybody-ExtraBold__') format('woff2'); font-weight: 800; font-style: normal; font-display: swap }
 @font-face { font-family: 'Geist Mono'; src: url('__FONT:GeistMono-Regular__') format('woff2'); font-weight: 400; font-style: normal; font-display: swap }

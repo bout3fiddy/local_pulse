@@ -1,4 +1,4 @@
-import type { JSX } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { THEME_STORAGE_KEY, initTheme } from '@/lib/theme';
@@ -26,6 +26,23 @@ describe('Header', () => {
     expect(screen.getByRole('link', { name: /^about$/i })).toHaveAttribute('href', '/about');
     expect(screen.getByRole('link', { name: /^cli & mcp$/i })).toHaveAttribute('href', '/dev');
     expect(screen.getByRole('button', { name: /switch to light theme/i })).toBeInTheDocument();
+  });
+
+  it('is always visible unless a page asks it to emerge', () => {
+    render(() => <Header />);
+    expect(screen.getByRole('banner')).toHaveClass('site-header', { exact: true });
+  });
+
+  it('emerges when revealed and stays reachable by keyboard before that', () => {
+    const [revealed, setRevealed] = createSignal(false);
+    render(() => <Header emergent revealed={revealed()} />);
+    const header = screen.getByRole('banner');
+    expect(header).toHaveClass('site-header--emergent');
+    expect(header).not.toHaveClass('site-header--revealed');
+    expect(screen.getByRole('link', { name: /^about$/i })).toBeInTheDocument();
+
+    setRevealed(true);
+    expect(header).toHaveClass('site-header--revealed');
   });
 
   it('toggles between dark and light themes and persists to localStorage', () => {
