@@ -101,18 +101,9 @@
   }
 
   .modal-surface--warm {
-    background: linear-gradient(
-        to bottom,
-        var(--color-highlight-72) 0%,
-        var(--color-highlight-28) 100%
-      ),
-      var(--gradient-surface-card);
-    border-color: var(--color-ink-a08);
-    box-shadow:
-      0 12px 32px var(--color-ink-a12),
-      var(--ring-inset-subtle),
-      inset 0 1px 0 var(--color-highlight-70),
-      inset 0 -1px 0 var(--color-ink-a05);
+    background: var(--color-bg-primary);
+    border-color: var(--color-border);
+    box-shadow: var(--modal-shadow);
   }
 
   .modal-sheet-handle {

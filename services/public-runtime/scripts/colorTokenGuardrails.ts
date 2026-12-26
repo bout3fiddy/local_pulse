@@ -74,7 +74,6 @@ export type DriftViolation = {
     | 'hex-duplicates-token'
     | 'rgba-ink-alpha'
     | 'rgba-white-highlight'
-    | 'rgba-action-primary'
     | 'rgba-shadow-alpha'
     | 'hardcoded-font-weight'
     | 'focus-outline-longhand'
@@ -131,17 +130,6 @@ const WHITE_HIGHLIGHT_STEPS: Record<string, string> = {
   '0.7': '--color-highlight-70',
   '0.72': '--color-highlight-72',
   '0.9': '--color-highlight-90',
-};
-
-const ACTION_PRIMARY_STEPS: Record<string, string> = {
-  '0.04': '--color-action-primary-04',
-  '0.06': '--color-action-primary-06',
-  '0.08': '--color-action-primary-08',
-  '0.1': '--color-action-primary-10',
-  '0.15': '--color-action-primary-15',
-  '0.2': '--color-action-primary-20',
-  '0.25': '--color-action-primary-25',
-  '0.3': '--color-action-primary-30',
 };
 
 const SHADOW_ALPHA_STEPS: Record<string, string> = {
@@ -329,7 +317,7 @@ function scanInkAlpha(
   filePath: string,
 ): DriftViolation[] {
   const violations: DriftViolation[] = [];
-  const rgbaRegex = /rgba\(\s*31\s*,\s*24\s*,\s*20\s*,\s*([0-9]*\.?[0-9]+)\s*\)/g;
+  const rgbaRegex = /rgba\(\s*24\s*,\s*24\s*,\s*22\s*,\s*([0-9]*\.?[0-9]+)\s*\)/g;
 
   for (let lineIdx = 0; lineIdx < strippedLines.length; lineIdx += 1) {
     const strippedLine = strippedLines[lineIdx];
@@ -345,7 +333,7 @@ function scanInkAlpha(
         column: column + 1,
         rule: 'rgba-ink-alpha',
         snippet: sourceLine.trim(),
-        suggestion: `Replace rgba(31, 24, 20, ${match[1]}) with var(${token})`,
+        suggestion: `Replace rgba(24, 24, 22, ${match[1]}) with var(${token})`,
       });
     }
   }
@@ -402,12 +390,6 @@ const WHITE_HIGHLIGHT_SCALE: ExactRgbaScale = {
   regex: /rgba\(\s*255\s*,\s*255\s*,\s*255\s*,\s*([0-9]*\.?[0-9]+)\s*\)/g,
   rgbPrefix: '255, 255, 255',
   steps: WHITE_HIGHLIGHT_STEPS,
-};
-const ACTION_PRIMARY_SCALE: ExactRgbaScale = {
-  rule: 'rgba-action-primary',
-  regex: /rgba\(\s*178\s*,\s*73\s*,\s*31\s*,\s*([0-9]*\.?[0-9]+)\s*\)/g,
-  rgbPrefix: '178, 73, 31',
-  steps: ACTION_PRIMARY_STEPS,
 };
 const SHADOW_ALPHA_SCALE: ExactRgbaScale = {
   rule: 'rgba-shadow-alpha',
@@ -539,7 +521,6 @@ export async function scanTokenDrift(
         ...scanInkAlpha(sourceLines, strippedLines, relPath),
         ...scanFontWeight(sourceLines, strippedLines, relPath),
         ...scanExactRgbaScale(sourceLines, strippedLines, relPath, WHITE_HIGHLIGHT_SCALE),
-        ...scanExactRgbaScale(sourceLines, strippedLines, relPath, ACTION_PRIMARY_SCALE),
         ...scanExactRgbaScale(sourceLines, strippedLines, relPath, SHADOW_ALPHA_SCALE),
         ...scanFocusOutlineLonghand(sourceLines, strippedLines, relPath),
         ...scanBorderRadiusLiteral(sourceLines, strippedLines, relPath),

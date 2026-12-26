@@ -39,9 +39,9 @@ function ConfirmDialog(props: ConfirmDialogProps) {
       case 'danger':
         return 'text-accent-red';
       case 'warning':
-        return 'text-action-primary';
+        return 'text-warning';
       default:
-        return 'text-accent-cyan';
+        return 'text-fg-primary';
     }
   };
 
@@ -50,9 +50,9 @@ function ConfirmDialog(props: ConfirmDialogProps) {
       case 'danger':
         return 'bg-accent-red/[0.08]';
       case 'warning':
-        return 'bg-action-primary/[0.08]';
+        return 'bg-warning/[0.1]';
       default:
-        return 'bg-accent-cyan/[0.08]';
+        return 'bg-bg-secondary';
     }
   };
 
@@ -61,7 +61,7 @@ function ConfirmDialog(props: ConfirmDialogProps) {
       case 'danger':
         return 'border-accent-red';
       case 'warning':
-        return 'border-action-primary';
+        return 'border-warning';
       default:
         return 'border-border';
     }
@@ -77,7 +77,7 @@ function ConfirmDialog(props: ConfirmDialogProps) {
       <div class="modal-sheet-handle" aria-hidden="true" />
       <div class="flex items-start gap-4">
         <Show when={variant() === 'danger' || variant() === 'warning'}>
-          <div class={`flex-shrink-0 size-10 rounded-[10px] flex items-center justify-center ${iconBg()} ${iconColor()}`}>
+          <div class={`flex-shrink-0 size-10 rounded-[var(--radius-xs)] flex items-center justify-center ${iconBg()} ${iconColor()}`}>
             <svg class="size-[22px]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
             </svg>
@@ -85,11 +85,11 @@ function ConfirmDialog(props: ConfirmDialogProps) {
         </Show>
 
         <div class="flex-1">
-          <Dialog.Title class={`font-mono text-base font-bold uppercase tracking-wider ${iconColor()}`}>
+          <Dialog.Title class={`font-sans text-lg font-bold ${iconColor()}`}>
             {props.title}
           </Dialog.Title>
           <Show when={props.description}>
-            <Dialog.Description class="mt-2 font-mono text-sm text-fg-secondary">
+            <Dialog.Description class="mt-2 font-sans text-base text-fg-secondary">
               {props.description}
             </Dialog.Description>
           </Show>

@@ -26,7 +26,7 @@ function LegalPage(props: LegalPageProps) {
     <>
       <Header />
       <div class="page-content-shell">
-        <main class="mx-auto max-w-[56rem] px-4 py-8 md:px-6">
+        <main class="legal-page">
           <div class="legal-container">
             <header class="legal-header">
               <h1 class="legal-title">{props.title}</h1>

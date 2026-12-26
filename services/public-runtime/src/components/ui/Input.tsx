@@ -33,10 +33,10 @@ function Input(props: InputProps): JSX.Element {
 
   const inputClasses = () => {
     const base =
-      'w-full px-4 py-3 font-mono text-sm bg-bg-secondary border rounded text-fg-primary placeholder:text-fg-tertiary focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-focus-ring)] focus-visible:outline-offset-2 transition-colors';
+      'w-full px-4 py-3 font-sans text-base bg-bg-primary border rounded-[var(--radius-xs)] text-fg-primary placeholder:text-fg-placeholder focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-focus-ring)] focus-visible:outline-offset-2 transition-colors';
     const borderClass = hasError()
       ? 'border-accent-red focus:border-accent-red'
-      : 'border-border focus:border-accent-blue';
+      : 'border-input-border focus:border-hero-bg';
     const custom = local.class ?? '';
     return `${base} ${borderClass} ${custom}`.trim();
   };
@@ -46,7 +46,7 @@ function Input(props: InputProps): JSX.Element {
       <Show when={local.label}>
         <label
           for={inputId()}
-          class="block font-mono text-sm font-bold uppercase tracking-wider text-fg-primary mb-2"
+          class="block font-sans text-base font-semibold text-fg-primary mb-2"
         >
           {local.label}
           <Show when={local.required}>
@@ -73,7 +73,7 @@ function Input(props: InputProps): JSX.Element {
       />
 
       <Show when={local.hint && !hasError()}>
-        <p class="mt-3 font-mono text-xs text-fg-tertiary">{local.hint}</p>
+        <p class="mt-2 font-sans text-md text-fg-muted-warm">{local.hint}</p>
       </Show>
 
       <Show when={hasError()}>

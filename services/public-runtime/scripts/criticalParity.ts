@@ -24,7 +24,7 @@ type ParityIssue = {
   kind: 'missing-in-canonical' | 'value-mismatch';
 };
 
-const SANS_OR_MONO_REGEX = /(--font-mono|--font-sans)\s*:\s*([^;]+);/g;
+const FONT_TOKEN_REGEX = /(--font-display|--font-mono|--font-sans)\s*:\s*([^;]+);/g;
 
 // Critical.css declares tokens without a `--color-` prefix, so we widen the
 // shared parser to any custom property and invert its (value → names) result
@@ -42,7 +42,7 @@ function parseHexTokens(content: string): ParseResult {
 
 function parseFontTokens(content: string): ParseResult {
   const out: ParseResult = new Map();
-  for (const match of content.matchAll(SANS_OR_MONO_REGEX)) {
+  for (const match of content.matchAll(FONT_TOKEN_REGEX)) {
     const name = match[1];
     const value = match[2]?.trim();
     if (!name || !value) continue;

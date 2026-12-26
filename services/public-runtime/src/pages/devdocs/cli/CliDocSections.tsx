@@ -134,7 +134,7 @@ localpulse --version`}
                         {f.value ? ` ${f.value}` : ""}
                       </TableCell>
                       <TableCell class="text-muted-foreground">
-                        {f.description}
+                        {inlineCodeFromTicks(f.description)}
                       </TableCell>
                     </TableRow>
                   )}
@@ -204,7 +204,7 @@ localpulse --version`}
                     <TableRow>
                       <TableCell class="font-mono text-xs">{row.name}</TableCell>
                       <TableCell class="text-muted-foreground">
-                        {row.description}
+                        {inlineCodeFromTicks(row.description)}
                       </TableCell>
                     </TableRow>
                   )}

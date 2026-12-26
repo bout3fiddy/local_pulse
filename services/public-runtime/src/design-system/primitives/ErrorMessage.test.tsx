@@ -16,7 +16,7 @@ describe('ErrorMessage', () => {
   it('renders inline variant by default', () => {
     render(() => <ErrorMessage message="Something went wrong" />);
     const el = screen.getByText('Something went wrong');
-    expect(el.className).toContain('font-mono');
+    expect(el.className).toContain('font-sans');
     expect(el.className).toContain('text-accent-red');
     expect(el.className).not.toContain('border');
   });
@@ -33,6 +33,6 @@ describe('ErrorMessage', () => {
     render(() => <ErrorMessage message="Err" class="mt-2" />);
     const el = screen.getByText('Err');
     expect(el.className).toContain('mt-2');
-    expect(el.className).toContain('font-mono');
+    expect(el.className).toContain('font-sans');
   });
 });

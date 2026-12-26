@@ -202,13 +202,10 @@ export LP_API_URL="${cliApiUrl()}"`,
       </pre>
       <Header />
       <div class="page-content-shell">
-        <div
-          class="mcp-flat w-full mx-auto max-w-7xl px-5 md:px-6 xl:px-10 py-8"
-          id="main-content"
-        >
-          <header class="mb-4">
+        <div class="mcp-flat" id="main-content">
+          <header class="mcp-header">
             <div class="mcp-header-top">
-              <h1 class="mcp-title font-semibold tracking-tight">
+              <h1 class="mcp-title">
                 CLI &amp; MCP Reference
                 <Show when={activeTab() === "cli"}>
                   <span

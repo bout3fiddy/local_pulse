@@ -35,34 +35,34 @@ type ButtonAsAnchorProps = ButtonBaseProps &
 type ButtonProps = ButtonAsButtonProps | ButtonAsAnchorProps;
 
 const variantClasses: Record<ButtonVariant, string> = {
-  // Primary: Warm brown outline pill, fills on hover (default for important actions)
+  // Primary: Ink outline control, fills ink on hover
   primary:
-    'border border-action-primary text-action-primary rounded-full shadow-soft-sm hover:shadow-soft-md hover:bg-action-primary hover:text-bg-primary disabled:hover:bg-transparent disabled:hover:text-action-primary',
-  // Secondary: Neutral outline pill, highlights on hover (for secondary actions)
+    'border border-action-primary text-action-primary rounded-[var(--radius-xs)] hover:bg-action-primary hover:text-action-primary-inverse disabled:hover:bg-transparent disabled:hover:text-action-primary',
+  // Secondary: Neutral outline control
   secondary:
-    'border border-border text-fg-secondary rounded-full shadow-soft-sm hover:shadow-soft-md hover:border-action-primary hover:text-action-primary',
-  // Ghost: Gray outline pill, darkens on hover (for cancel/dismiss)
+    'border border-input-border text-fg-primary rounded-[var(--radius-xs)] hover:border-fg-primary hover:bg-bg-secondary',
+  // Ghost: Subtle outline control (for cancel/dismiss)
   ghost:
-    'border border-border text-fg-secondary rounded-full shadow-soft-sm hover:shadow-soft-md hover:border-fg-primary hover:text-fg-primary hover:bg-bg-secondary',
+    'border border-border text-fg-secondary rounded-[var(--radius-xs)] hover:border-fg-primary hover:text-fg-primary hover:bg-bg-secondary',
   // Text: No border, just text (for tertiary/skip actions)
   text: 'text-fg-tertiary hover:text-fg-primary hover:underline underline-offset-2',
-  // Danger: Red outline pill, fills red on hover (for destructive actions)
+  // Danger: Red outline control, fills red on hover (for destructive actions)
   danger:
-    'border border-accent-red text-accent-red rounded-full shadow-soft-sm hover:shadow-soft-md hover:bg-accent-red hover:text-bg-primary',
-  // Warning: Warm brown outline pill (semantic warning actions)
+    'border border-accent-red text-accent-red rounded-[var(--radius-xs)] hover:bg-accent-red hover:text-action-primary-inverse',
+  // Warning: Amber outline control (semantic warning actions)
   warning:
-    'border border-action-primary text-action-primary rounded-full shadow-soft-sm hover:shadow-soft-md hover:bg-action-primary hover:text-bg-primary',
+    'border border-warning text-warning rounded-[var(--radius-xs)] hover:bg-warning hover:text-action-primary-inverse',
   // Action: Flat solid primary button
   action:
-    'border border-transparent bg-action-primary text-action-primary-inverse rounded-sm hover:bg-action-primary-hover active:bg-action-primary-active',
-  // Icon: Circular icon button (used for like/overlay actions)
+    'border border-transparent bg-action-primary text-action-primary-inverse rounded-[var(--radius-xs)] hover:bg-action-primary-hover active:bg-action-primary-active',
+  // Icon: Circular icon button (used for overlay actions)
   icon: FLOATING_ICON_BUTTON_CLASS,
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: 'px-3 py-1.5 text-xs',
-  md: 'px-4 py-2 text-sm',
-  lg: 'px-6 py-3 text-base',
+  sm: 'px-3 py-1.5 text-md',
+  md: 'px-4 py-2 text-base',
+  lg: 'px-6 py-3 text-lg',
   icon: 'w-10 h-10 p-0 min-w-0',
   'icon-sm': 'w-8 h-8 p-0 min-w-0',
 };
@@ -86,7 +86,7 @@ function Button(props: ButtonProps): JSX.Element {
 
   const classes = () =>
     cn(
-      'inline-flex items-center justify-center gap-2 whitespace-nowrap font-mono font-bold uppercase tracking-wider transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed',
+      'inline-flex items-center justify-center gap-2 whitespace-nowrap font-sans font-semibold transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed',
       variantClasses[variant()],
       sizeClasses[size()],
       local.class,

@@ -1,117 +1,100 @@
 @layer components {
   /* ------------------------------------------
-     ABOUT PAGE — text left, images right
+     ABOUT PAGE — Single-column editorial + full-width poster wall
      ------------------------------------------ */
   .about-page {
-    background: var(--color-bg-secondary);
+    background: var(--color-bg-primary);
     min-height: calc(100vh - 160px);
-    padding: 6rem 0 8rem;
+    padding: 56px 0 112px;
+    font-family: var(--font-sans);
+    color: var(--color-hero-bg);
   }
 
   .about-container {
     max-width: var(--layout-container-max);
     margin: 0 auto;
-    padding: 0 2.5rem;
   }
 
-  /* Two-column layout: text + image aside */
-  .about-layout {
-    display: grid;
-    grid-template-columns: 1fr 26rem;
-    gap: 4.5rem;
-    align-items: start;
-  }
-
-  /* Left column — text flow */
   .about-content {
     display: flex;
     flex-direction: column;
     gap: 0;
   }
 
-  /* Right column — empty, provides breathing room */
-  .about-aside {
-    /* intentionally empty */
-  }
-
-  /* Title — large mono, editorial weight */
+  /* Title — single colour, single display weight */
   .about-title {
-    font-family: var(--font-mono);
-    font-size: 2.5rem;
-    font-weight: var(--font-weight-bold);
-    color: var(--color-fg-primary);
+    font-family: var(--font-display);
+    font-size: var(--text-display-page);
+    font-weight: var(--display-weight);
+    color: var(--color-hero-bg);
     margin: 0;
-    letter-spacing: -0.03em;
-    line-height: var(--line-height-tight);
+    letter-spacing: var(--tracking-display);
+    line-height: 0.92;
   }
 
-  .about-title-logo {
-    font-family: var(--font-mono);
-    font-size: inherit;
-    font-weight: var(--font-weight-regular);
-    color: var(--color-action-primary);
-    margin-left: 0;
-  }
-
+  .about-title-logo,
   .about-title-logo-accent {
-    font-family: var(--font-mono);
+    font-family: inherit;
     font-size: inherit;
-    font-weight: var(--font-weight-bold);
-    color: var(--color-fg-primary);
+    font-weight: inherit;
+    color: inherit;
   }
 
-  /* Horizontal image scroll shell — centered, one image visible at a time */
-  .about-poster-scroll {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
-    border-radius: var(--radius-lg);
-    margin: 2.5rem 0 0.75rem;
-    box-shadow: var(--shadow-soft-md);
+  /* Author badge — inline under title */
+  .about-author-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 20px;
+    margin-bottom: 44px;
+    padding: 0;
+    background: none;
+    border: none;
+    cursor: pointer;
+    transition: opacity var(--transition-fast);
   }
 
-  .about-poster-caption {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    color: var(--color-fg-tertiary);
-    text-align: center;
-    margin: 0 0 2.5rem;
+  .about-author-badge:hover {
+    opacity: 0.75;
   }
 
-  .about-poster-scroll::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* Poster images — one visible at a time */
-  .about-poster-wall-img {
-    flex: none;
-    width: 100%;
-    height: 24rem;
+  .about-author-badge-photo {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-full);
     object-fit: cover;
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-soft-sm);
-    cursor: zoom-in;
-    scroll-snap-align: start;
-    transition:
-      transform 0.3s var(--ease-smooth),
-      box-shadow 0.3s var(--ease-smooth),
-      filter 0.3s var(--ease-smooth);
   }
 
-  .about-poster-wall-img:hover {
-    transform: translateY(-2px) scale(1.02);
-    box-shadow: var(--shadow-soft-md);
-    filter: saturate(1.05) contrast(1.03);
+  .about-author-badge-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    line-height: 1.25;
+    text-align: left;
   }
 
-  /* Quote card — Carse epigraph */
+  .about-author-badge-name {
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-hero-bg);
+  }
+
+  .about-author-badge-date {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    color: var(--color-fg-muted-warm);
+  }
+
+  /* Epigraph quote — unboxed between 2px ink rules */
   .about-quote-card {
-    background: var(--color-bg-primary);
-    border-radius: var(--radius-lg);
-    padding: 2rem 2.25rem;
-    box-shadow: var(--shadow-soft-sm);
-    margin-bottom: 3.5rem;
+    background: transparent;
+    border-top: 2px solid var(--color-hero-bg);
+    border-bottom: 2px solid var(--color-hero-bg);
+    border-radius: 0;
+    padding: 40px 0;
+    box-shadow: none;
+    margin-bottom: 48px;
   }
 
   .about-quote-card-body {
@@ -121,34 +104,39 @@
   }
 
   .about-quote-card-body p {
-    font-family: var(--font-mono);
-    font-size: 15px;
+    font-family: var(--font-display);
+    font-size: 56px;
+    font-weight: var(--display-weight);
     font-style: normal;
-    line-height: 180%;
-    color: var(--color-fg-secondary);
-    margin: 0 0 1rem;
+    letter-spacing: var(--tracking-display);
+    line-height: 1.02;
+    color: var(--color-hero-bg);
+    max-width: 22ch;
+    margin: 0;
   }
 
-  .about-quote-card-body p:last-child {
-    margin-bottom: 0;
+  .about-quote-card-footer {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-top: 28px;
   }
 
   .about-quote-card-author {
     display: inline-flex;
     align-items: center;
-    gap: 0.625rem;
-    margin-top: 1.5rem;
+    gap: 12px;
     text-decoration: none;
-    transition: opacity 0.2s var(--ease-smooth);
+    transition: opacity var(--transition-fast);
   }
 
   .about-quote-card-author:hover {
-    opacity: 0.7;
+    opacity: 0.75;
   }
 
   .about-quote-card-photo {
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
     border-radius: var(--radius-full);
     object-fit: cover;
   }
@@ -161,55 +149,88 @@
   }
 
   .about-quote-card-name {
-    font-family: var(--font-mono);
-    font-size: 0.8125rem;
-    font-weight: var(--font-weight-bold);
-    color: var(--color-fg-primary);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-hero-bg);
   }
 
   .about-quote-card-desc {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    color: var(--color-fg-tertiary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    color: var(--color-fg-muted-warm);
   }
 
-  .about-quote-card-footer {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    margin-top: 0.75rem;
-  }
-
-  /* Terracotta highlighter */
+  /* Strip legacy terracotta highlighter */
   .about-highlight {
-    background: var(--color-action-primary);
-    color: var(--color-action-primary-inverse);
-    padding: 0.05em 0.2em;
-    border-radius: 2px;
+    background: transparent;
+    color: inherit;
+    padding: 0;
+    border-radius: 0;
+  }
+
+  /* Poster wall — full container width, square corners, no shadow or zoom */
+  .about-poster-scroll {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    border-radius: 0;
+    margin: 44px 0 12px;
+    box-shadow: none;
+  }
+
+  .about-poster-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .about-poster-wall-img {
+    flex: none;
+    width: 100%;
+    height: 560px;
+    object-fit: cover;
+    border-radius: 0;
+    box-shadow: none;
+    outline: 1px solid var(--color-ink-a12);
+    outline-offset: -1px;
+    cursor: zoom-in;
+    scroll-snap-align: start;
+  }
+
+  .about-poster-caption {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--color-fg-muted-warm);
+    text-align: left;
+    margin: 0 0 44px;
   }
 
   /* Horizontal dividers */
   .about-divider {
     border: none;
-    height: 2px;
+    height: 1px;
+    max-width: 680px;
+    width: 100%;
     background: var(--color-border);
-    margin: 3rem 0;
+    margin: 40px 0;
   }
 
-  /* Narrative — single column, left-aligned */
+  /* Narrative — single column, left-aligned, 680px measure */
   .about-columns {
     display: flex;
     flex-direction: column;
+    max-width: 680px;
   }
 
   .about-text {
-    font-family: var(--font-mono);
-    font-size: 15px;
+    font-family: var(--font-sans);
+    font-size: 19px;
     font-weight: var(--font-weight-regular);
-    line-height: 185%;
-    color: var(--color-fg-secondary);
+    line-height: 31px;
+    color: var(--color-hero-bg);
     text-align: left;
-    margin: 0 0 2rem;
+    margin: 0 0 24px;
   }
 
   .about-text:last-child {
@@ -218,54 +239,8 @@
 
   /* Emphasis text — after .about-text so it wins the cascade */
   .about-text--emphasis {
-    font-size: 16px;
-    font-weight: var(--font-weight-bold);
-    color: var(--color-fg-primary);
-  }
-
-  /* Author badge — inline under title */
-  .about-author-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: 1.25rem;
-    margin-bottom: 2.5rem;
-    padding: 0;
-    background: none;
-    border: none;
-    cursor: pointer;
-    transition: opacity 0.2s var(--ease-smooth);
-  }
-
-  .about-author-badge:hover {
-    opacity: 0.7;
-  }
-
-  .about-author-badge-photo {
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-full);
-    object-fit: cover;
-  }
-
-  .about-author-badge-text {
-    display: flex;
-    flex-direction: column;
-    line-height: var(--line-height-snug);
-    text-align: left;
-  }
-
-  .about-author-badge-name {
-    font-family: var(--font-mono);
-    font-size: 0.8125rem;
-    font-weight: var(--font-weight-bold);
-    color: var(--color-fg-primary);
-  }
-
-  .about-author-badge-date {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    color: var(--color-fg-tertiary);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-hero-bg);
   }
 
   /* Creator card — pop-out */
@@ -274,13 +249,14 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 0.375rem;
-    padding: 2rem;
+    gap: 6px;
+    padding: 32px;
     background: var(--color-bg-primary);
-    border-radius: var(--radius-lg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xs);
     max-width: 24rem;
     width: 24rem;
-    box-shadow: 0 24px 64px var(--color-overlay-scrim-40); /* snap 0.3 → scrim-40 for consistent lightbox-class depth */
+    box-shadow: var(--shadow-lightbox);
     animation: image-lightbox-img-in 0.35s var(--ease-smooth) both;
   }
 
@@ -289,140 +265,143 @@
     height: 96px;
     border-radius: var(--radius-full);
     object-fit: cover;
-    margin-bottom: 0.75rem;
+    margin-bottom: 12px;
   }
 
   .about-creator-name {
-    font-family: var(--font-mono);
-    font-size: 1.125rem;
+    font-family: var(--font-sans);
+    font-size: 20px;
     font-weight: var(--font-weight-bold);
-    color: var(--color-fg-primary);
+    color: var(--color-hero-bg);
     margin: 0;
   }
 
   .about-creator-meta,
   .about-creator-links {
-    font-family: var(--font-mono);
-    font-size: 0.8125rem;
-    color: var(--color-fg-tertiary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    color: var(--color-fg-muted-warm);
     margin: 0;
   }
 
   .about-creator-links {
-    margin-top: 0.25rem;
+    margin-top: 4px;
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 0.5rem 1rem;
+    gap: 8px 16px;
   }
 
   .about-creator-links a,
   .about-creator-meta a {
-    color: var(--color-action-primary);
+    color: var(--color-hero-bg);
     text-decoration: underline;
-    text-underline-offset: 2px;
-    transition: color var(--transition-fast);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
 
   .about-creator-links a:hover,
   .about-creator-meta a:hover {
-    color: var(--color-action-primary-hover);
+    text-decoration-thickness: 2px;
   }
 
-  /* Signatory — generous breathing room */
+  /* Signatory */
   .about-signatory {
-    padding-top: 2.5rem;
+    padding-top: 40px;
   }
 
   .about-signatory-svg {
     width: 9rem;
     height: auto;
     display: block;
-    color: var(--color-fg-primary);
+    color: var(--color-hero-bg);
   }
 
   .about-signatory-line {
     width: 12rem;
     height: 1px;
     background: var(--color-border);
-    margin: 0.5rem 0 0.625rem;
+    margin: 8px 0 10px;
   }
 
   .about-signatory-name {
-    font-family: var(--font-mono);
-    font-size: 0.875rem;
-    color: var(--color-fg-tertiary);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-hero-bg);
     margin: 0;
   }
 
   .about-signatory-role {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-weight: var(--font-weight-bold);
-    color: var(--color-fg-tertiary);
-    letter-spacing: var(--tracking-caps);
-    margin: 0.125rem 0 0;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: var(--font-weight-regular);
+    color: var(--color-fg-muted-warm);
+    margin: 2px 0 0;
   }
 
-  /* Mobile — stack to single column */
-  @media (max-width: 767px) {
-    .about-page {
-      padding: 3rem 0 5rem;
-    }
-
+  /* Tablet */
+  @media (max-width: 1248px) {
     .about-container {
-      padding: 0 1.25rem;
-      max-width: 100vw;
-      overflow-x: hidden;
+      padding-inline: 24px;
     }
 
-    .about-layout {
-      grid-template-columns: 1fr;
-      gap: 2.5rem;
-    }
-
-    .about-aside {
-      display: none;
-    }
-
-    .about-poster-scroll {
-      position: static;
-      margin: 2rem 0 0.75rem;
-      gap: 0.75rem;
-      border-radius: 0;
-      box-shadow: none;
-    }
-
-    .about-quote-card {
-      padding: 1.5rem;
-      margin-bottom: 2.5rem;
-    }
-
-    .about-title {
-      font-size: 2rem;
-    }
-
-    .about-text {
-      font-size: 14px;
-      line-height: 180%;
-    }
-
-    .about-divider {
-      margin: 2rem 0;
+    .about-quote-card-body p {
+      font-size: 44px;
     }
 
     .about-poster-wall-img {
-      flex: none;
-      width: 100%;
-      height: 18rem;
-      scroll-snap-align: start;
+      height: 440px;
+    }
+  }
+
+  /* Mobile */
+  @media (max-width: 767px) {
+    .about-page {
+      padding: 32px 0 64px;
+    }
+
+    .about-container {
+      padding-inline: 20px;
+    }
+
+    .about-author-badge {
+      margin-bottom: 32px;
+    }
+
+    .about-quote-card {
+      padding: 28px 0;
+      margin-bottom: 36px;
+    }
+
+    .about-quote-card-body p {
+      font-size: 32px;
+    }
+
+    .about-poster-scroll {
+      margin: 32px 0 10px;
+    }
+
+    .about-poster-wall-img {
+      height: 288px;
       scroll-snap-stop: always;
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-soft-sm);
+    }
+
+    .about-poster-caption {
+      margin-bottom: 32px;
+    }
+
+    .about-text {
+      font-size: 17px;
+      line-height: 28px;
+    }
+
+    .about-divider {
+      margin: 28px 0;
     }
 
     .about-creator {
-      padding: 1.5rem;
+      padding: 24px;
       width: auto;
       max-width: 100%;
     }

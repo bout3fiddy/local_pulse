@@ -11,7 +11,7 @@ import { cn } from "../lib/cn"
 import { toSolidToastVariant, type ToastVariant } from "../lib/toast/variants"
 
 const toastVariants = cva(
-  "app-toast group pointer-events-auto relative flex w-full items-center justify-between space-x-4 overflow-hidden border p-6 pr-8 rounded-none shadow-none transition-all data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--kb-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--kb-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[opened]:animate-in data-[closed]:animate-out data-[swipe=end]:animate-out data-[closed]:fade-out-80 data-[closed]:slide-out-to-right-full data-[opened]:slide-in-from-top-full data-[opened]:sm:slide-in-from-bottom-full",
+  "app-toast group pointer-events-auto relative flex w-full items-center justify-between gap-3 overflow-hidden border p-4 pr-8 rounded-[var(--radius-xs)] transition-all data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--kb-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--kb-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[opened]:animate-in data-[closed]:animate-out data-[swipe=end]:animate-out data-[closed]:fade-out-80 data-[closed]:slide-out-to-right-full data-[opened]:slide-in-from-top-full data-[opened]:sm:slide-in-from-bottom-full",
   {
     variants: {
       variant: {
@@ -125,7 +125,7 @@ const ToastTitle = <T extends ValidComponent = "div">(
   props: PolymorphicProps<T, ToastTitleProps<T>>
 ) => {
   const [local, others] = splitProps(props as ToastTitleProps, ["class"])
-  return <ToastPrimitive.Title class={cn("text-sm font-semibold", local.class)} {...others} />
+  return <ToastPrimitive.Title class={cn("text-base font-semibold", local.class)} {...others} />
 }
 
 type ToastDescriptionProps<T extends ValidComponent = "div"> =
@@ -135,7 +135,39 @@ const ToastDescription = <T extends ValidComponent = "div">(
   props: PolymorphicProps<T, ToastDescriptionProps<T>>
 ) => {
   const [local, others] = splitProps(props as ToastDescriptionProps, ["class"])
-  return <ToastPrimitive.Description class={cn("text-sm opacity-90", local.class)} {...others} />
+  return <ToastPrimitive.Description class={cn("text-base opacity-90", local.class)} {...others} />
+}
+
+function ToastStatusIcon(props: { variant: VariantProps<typeof toastVariants>["variant"] }) {
+  const path = () => {
+    switch (props.variant) {
+      case "success":
+        return "M5 13l4 4L19 7"
+      case "error":
+      case "destructive":
+        return "M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"
+      case "warning":
+        return "M12 9v4m0 4h.01M12 3a9 9 0 110 18 9 9 0 010-18z"
+      default:
+        return "M12 8h.01M11 12h1v4h1M12 3a9 9 0 110 18 9 9 0 010-18z"
+    }
+  }
+
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      class="toast-icon size-4 shrink-0"
+      aria-hidden="true"
+    >
+      <path d={path()} />
+    </svg>
+  )
 }
 
 function showToast(props: {
@@ -147,9 +179,12 @@ function showToast(props: {
   const variant = toSolidToastVariant(props.variant)
   ToastPrimitive.toaster.show((data) => (
     <Toast toastId={data.toastId} variant={variant} duration={props.duration}>
-      <div class="app-toast-body grid gap-1">
-        {props.title && <ToastTitle>{props.title}</ToastTitle>}
-        {props.description && <ToastDescription>{props.description}</ToastDescription>}
+      <div class="flex items-start gap-2.5">
+        <ToastStatusIcon variant={variant} />
+        <div class="app-toast-body grid gap-1">
+          {props.title && <ToastTitle>{props.title}</ToastTitle>}
+          {props.description && <ToastDescription>{props.description}</ToastDescription>}
+        </div>
       </div>
       <ToastClose />
     </Toast>

@@ -30,12 +30,15 @@ duplicates an existing scale. Before writing any literal, search here first.
 
 ### Colour
 
-- `--color-bg-*` / `--color-fg-*` — surface and text roles.
-- `--color-accent-{blue,cyan,red,green}*` — semantic brand hues + alpha ramps.
-- `--color-action-primary*` — brand CTA orange (`-04/06/08/10/15/20/25/30` = alpha ramp).
-- `--color-ink-a03…a30` — warm ink overlays (hairlines, tints).
+- `--color-bg-*` / `--color-fg-*` — wall (`#f6f6f3`, `#ecece7`, `#dfdfd8`) and ink (`#181816`, `#2e2e2a`, `#3a3a35`, `#4a4a44`, `#5a5a54`, `#6a6a63`) roles.
+- `--color-signal`, `--color-signal-hover` — Signal yellow (`#ffd21f` / `#f2c200`), the only accent.
+  - **The yellow rule:** Yellow answers "when, and where do I go next". Allowed only on: the Today column on home, the selected date on city pages, start times inside the tonight band, the "Today" mark and primary CTA on event/error pages, the current section on `/dev`, and the pulse line in the logo. Never use yellow for decoration, hover states, or text on a light ground.
+- `--color-on-ink*` — foreground/rule/surface tokens on ink bands (tonight band, footer).
+- `--color-action-primary*` — ink primary actions (`var(--color-hero-bg)` / `var(--color-fg-body)` / `var(--color-hero-bg-hover)`).
+- `--color-accent-{red,green}`, `--color-warning` — semantic statuses (`#b3261e`, `#1f6b3a`, `#8a5a00`); legacy blue/cyan aliases resolve to ink.
+- `--color-ink-a03…a30` — ink overlays (`rgba(24, 24, 22, α)`) for hairlines and tints.
 - `--color-shadow-a05…a25` — cool drop-shadow alphas.
-- `--color-highlight-15…90` — white glass/dome highlights.
+- `--color-highlight-15…90` — white highlights.
 - `--color-overlay-scrim-40/50/80/85`, `--color-overlay-paper-92` — modal/lightbox backdrops.
 - `--color-tag-*`, `--color-palette-*` — free-form event/tag assignment.
 - `--color-{focus-ring,border,input-*}` — functional roles.
@@ -43,13 +46,15 @@ duplicates an existing scale. Before writing any literal, search here first.
 
 ### Shape + typography
 
-- `--radius-xs/sm/sm-plus/md/default/md-plus/lg/xl/full/circle` (4/6/8/10/10/12/16/20/9999/50%)
+- `--radius-xs/sm/sm-plus/md/default/md-plus/lg/xl/full/circle` (4/6/8/10/10/12/16/20/9999/50%) — controls use `--radius-xs`; posters, yellow fills, code blocks and tables use `0`; only avatars are round.
 - `--space-3xs…4xl` (0.125rem–4rem); snap to the core step — `*-plus` variants are phase-out
+- `--text-display-{page,title,band,day,city,section}` — responsive Anybody display scale
 - `--text-3xs…8xl` (0.5rem–2.5rem)
+- `--display-weight` (`800`, named without `--font-weight-*` prefix so Chivo weight parity stays intact)
 - `--font-weight-regular/medium/semibold/bold`
 - `--line-height-none/tight/snug/normal/relaxed/loose`
-- `--tracking-tight/snug/wide/wider/wider-05/widest/caps-sm/caps/caps-lg/caps-xl`
-- `--font-sans`, `--font-mono`, `--font-serif`, `--font-logo`
+- `--tracking-display` (`-0.01em`), `--tracking-tight/snug/wide/wider/wider-05/widest/caps-sm/caps/caps-lg/caps-xl`
+- `--font-display`, `--font-sans`, `--font-mono`, `--font-serif`, `--font-logo`
 
 ### Motion
 
@@ -61,8 +66,8 @@ duplicates an existing scale. Before writing any literal, search here first.
 ### Depth
 
 - `--ring-inset-subtle/standard/medium/strong` — hairline inset ring (`a08/a12/a16/a24`)
-- `--focus-ring-sm/md/lg` — orange brand focus shadow (for `box-shadow` focus)
-- `--focus-outline` + `--focus-outline-offset` — `:focus-visible` shorthand (replace the `outline: 2px solid var(--color-focus-ring); outline-offset: 2px` longhand with these)
+- `--focus-ring-sm/md/lg` — ink focus shadow (for `box-shadow` focus)
+- `--focus-outline` + `--focus-outline-offset` — `:focus-visible` shorthand (redefine `--focus-outline: 2px solid var(--color-signal)` on ink surfaces)
 - `--shadow-flat-xs/sm`, `--shadow-elevated-sm/md`, `--shadow-lightbox` — composite drop shadows
 - `--skeuo-*` — skeuomorphic bevels/rims for paper/card surfaces
 - `--btn-shadow-rest/hover/active`, `--card-shadow-rest/hover`, `--modal-shadow` — ready-made composites for buttons / cards / modals

@@ -61,11 +61,11 @@ drift mistakes:
 - **Prefer existing tokens over hardcoded literals.** Before writing a hex (`#B2491F`), `rgba(...)`, `font-weight: 600`, `ms` duration, `px` spacing, or `cubic-bezier(...)` in a consuming CSS file, search `tokens/index.css` for a scale that already covers it. The `lint:tokens` pre-commit hook flags common drift categories automatically — if it catches you, don't silence it, migrate to the token.
 - **New scales require same-commit migration.** If you add a new scale (`--text-*`, `--space-*`, `--shadow-*`, etc.) to `tokens/index.css`, migrate *all* existing consumer literals in the same PR. A token with no consumers is speculative generality — either inline the value back or migrate the open-coded copies in the same change.
 - **Component-scoped tokens are exceptions, not defaults.** `--event-filter-*` and friends exist because they express a local relationship between component sub-elements. They are *not* a place to hide a new global color; if the value has any chance of recurring in another component, put it in `tokens/index.css`.
+- **The yellow rule.** Signal yellow (`--color-signal`, `#ffd21f`) is the only accent and answers "when, and where do I go next". Allowed only on: the Today column on home, the selected date on city pages, start times inside the tonight band, the "Today" mark and primary CTA on event/error pages, the current section on `/dev`, and the pulse line in the logo. Never use `--color-signal` for decoration, hover states, or text on a light ground.
 - **Flagged drift categories** (enforced by `bun run lint:tokens` — scope: `src/design-system/styles/**` AND `src/styles/**`):
   - `hex-duplicates-token` — a hex literal (`#rrggbb`) whose value matches an existing `--color-*` token.
-  - `rgba-ink-alpha` — any `rgba(31, 24, 20, α)` (warm ink overlay). Use `--color-ink-a*`.
+  - `rgba-ink-alpha` — any `rgba(24, 24, 22, α)` (ink overlay). Use `--color-ink-a*`.
   - `rgba-white-highlight` — `rgba(255, 255, 255, α)` for canonical alphas. Use `--color-highlight-*`.
-  - `rgba-action-primary` — `rgba(178, 73, 31, α)`. Use `--color-action-primary-*`.
   - `rgba-shadow-alpha` — `rgba(0, 0, 0, α)` for canonical alphas. Use `--color-shadow-a*` (or `--color-overlay-scrim-*` for opaque backdrops).
   - `hardcoded-font-weight` — `font-weight: 400|500|600|700`. Use `--font-weight-*`.
   - `hardcoded-border-radius` — `border-radius: 4px|6px|8px|10px|12px|16px|20px`. Use `--radius-*`.

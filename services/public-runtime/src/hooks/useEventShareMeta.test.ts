@@ -14,7 +14,7 @@ import {
   useEventShareMeta,
 } from './useEventShareMeta';
 
-const BASELINE_TITLE = 'Local Pulse — Discover Local Events';
+const BASELINE_TITLE = 'Local Pulse: Discover Local Events';
 const BASELINE_DESCRIPTION =
   'Find events, concerts, and cultural happenings near you';
 const BASELINE_URL = 'https://localpulse.nl/';

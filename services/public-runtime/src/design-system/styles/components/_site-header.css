@@ -1,14 +1,14 @@
 @layer components {
   .site-header {
     background-color: var(--color-bg-primary);
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 2px solid var(--color-hero-bg);
     width: 100%;
   }
 
   .header-inner {
-    max-width: 1200px;
+    max-width: var(--layout-container-max);
     margin-inline: auto;
-    height: 74px;
+    height: 72px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -36,7 +36,7 @@
     font-size: 20px;
     line-height: 24px;
     letter-spacing: -0.01em;
-    color: var(--color-fg-body);
+    color: var(--color-hero-bg);
     font-weight: var(--font-weight-regular);
   }
 
@@ -54,6 +54,7 @@
   .header-nav-link {
     font-family: var(--font-sans);
     font-size: 15px;
+    font-weight: var(--font-weight-medium);
     line-height: 24px;
     color: var(--color-hero-bg);
     text-decoration: none;
@@ -61,8 +62,14 @@
 
   .header-nav-link:hover {
     text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 4px;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 6px;
+  }
+
+  .header-nav-link[aria-current='page'] {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 6px;
   }
 
   .header-nav-link:focus-visible {

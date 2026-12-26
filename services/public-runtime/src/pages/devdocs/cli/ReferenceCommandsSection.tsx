@@ -31,6 +31,7 @@ import {
 import { CLI_REF_COMMAND_PREFIX, type NavItem, type NavSectionId } from "@/content/devdocs/types";
 import {
   CodeSnippet,
+  inlineCodeFromTicks,
   ResponseBlock,
   SectionTitleRow,
 } from "../DevDocsPrimitives";
@@ -168,7 +169,7 @@ const CommandCard = (props: {
                     {f.value ? ` ${f.value}` : ""}
                   </TableCell>
                   <TableCell class="text-muted-foreground">
-                    {f.description}
+                    {inlineCodeFromTicks(f.description)}
                   </TableCell>
                 </TableRow>
               )}

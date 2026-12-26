@@ -28,7 +28,9 @@ function ErrorMessage(props: ErrorMessageProps): JSX.Element | null {
 
   const classes = () =>
     cn(
-      variant() === 'banner' ? 'border p-3 font-mono text-sm' : 'font-mono text-sm',
+      variant() === 'banner'
+        ? 'border rounded-[var(--radius-xs)] p-3 font-sans text-base'
+        : 'font-sans text-base',
       colorClasses[color()][variant()],
       props.class,
     );

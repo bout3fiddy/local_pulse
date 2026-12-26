@@ -50,8 +50,7 @@ function About() {
       <div class="page-content-shell">
       <main class="about-page">
         <div class="about-container">
-          <div class="about-layout">
-            <div class="about-content">
+          <div class="about-content">
               <div>
                 <h1 class="about-title">
                   About{' '}
@@ -190,9 +189,6 @@ function About() {
                 <p class="about-signatory-name">Swadhin Nanda</p>
                 <p class="about-signatory-role">CREATOR</p>
               </div>
-            </div>
-
-            <aside class="about-aside" />
           </div>
         </div>
       </main>

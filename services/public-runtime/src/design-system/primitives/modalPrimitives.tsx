@@ -47,7 +47,7 @@ export const MODAL_SURFACE_MD_WARM = `${MODAL_SURFACE_MD} modal-surface--warm`;
 /* ── Leaf primitives ───────────────────────────────────────────────── */
 
 const HEADER_TITLE_CLASS =
-  'font-mono text-sm font-bold uppercase tracking-wider text-action-primary';
+  'font-sans text-lg font-bold text-fg-primary';
 
 interface ModalCloseButtonProps {
   onClose: () => void;

@@ -1,13 +1,15 @@
 @layer components {
   .site-footer {
+    --focus-outline: 2px solid var(--color-signal);
     margin-top: auto;
-    background-color: var(--color-bg-secondary);
-    border-top: 2px solid var(--color-hero-bg);
+    background-color: var(--color-hero-bg);
+    border-top: 0;
     width: 100%;
+    color: var(--color-on-ink);
   }
 
   .site-footer-inner {
-    max-width: 1200px;
+    max-width: var(--layout-container-max);
     margin-inline: auto;
     padding: 48px 0 36px;
     display: flex;
@@ -36,7 +38,7 @@
     font-weight: var(--font-weight-semibold);
     line-height: 24px;
     letter-spacing: -0.015em;
-    color: var(--color-hero-bg);
+    color: var(--color-on-ink);
     margin: 0;
   }
 
@@ -44,20 +46,22 @@
     font-family: var(--font-sans);
     font-size: 15px;
     line-height: 22px;
-    color: var(--color-fg-muted-warm);
+    color: var(--color-on-ink-muted);
     margin: 0;
   }
 
   .site-footer-inline-link {
-    color: var(--color-hero-bg);
+    color: var(--color-on-ink);
     text-decoration: underline;
     text-decoration-thickness: 1px;
-    text-decoration-color: var(--color-border-hover);
+    text-decoration-color: var(--color-input-border);
     text-underline-offset: 4px;
   }
 
   .site-footer-inline-link:hover {
-    text-decoration-color: var(--color-hero-bg);
+    color: var(--color-on-ink);
+    text-decoration-color: var(--color-on-ink);
+    text-decoration-thickness: 2px;
   }
 
   .site-footer-feeds-list {
@@ -74,7 +78,7 @@
     gap: 24px;
     width: 100%;
     padding: 12px 0;
-    border-bottom: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-on-ink-rule);
   }
 
   .site-footer-feed-row:first-child {
@@ -90,10 +94,10 @@
     font-family: var(--font-mono);
     font-size: 14px;
     line-height: 22px;
-    color: var(--color-hero-bg);
+    color: var(--color-on-ink);
     text-decoration: underline;
     text-decoration-thickness: 1px;
-    text-decoration-color: var(--color-border-hover);
+    text-decoration-color: var(--color-input-border);
     text-underline-offset: 4px;
     flex-shrink: 0;
   }
@@ -108,15 +112,16 @@
   }
 
   .site-footer-feed-url:hover {
-    color: var(--color-action-primary);
-    text-decoration-color: var(--color-action-primary);
+    color: var(--color-on-ink);
+    text-decoration-color: var(--color-on-ink);
+    text-decoration-thickness: 2px;
   }
 
   .site-footer-feed-desc {
     font-family: var(--font-sans);
     font-size: 14px;
     line-height: 22px;
-    color: var(--color-fg-muted-warm);
+    color: var(--color-on-ink-muted);
     text-align: right;
     margin: 0;
   }
@@ -127,7 +132,7 @@
     justify-content: space-between;
     width: 100%;
     padding-top: 24px;
-    border-top: 1px solid var(--color-border);
+    border-top: 1px solid var(--color-on-ink-rule);
   }
 
   .site-footer-links {
@@ -141,14 +146,14 @@
     font-family: var(--font-sans);
     font-size: 14px;
     line-height: 22px;
-    color: var(--color-hero-bg);
+    color: var(--color-on-ink);
     text-decoration: none;
   }
 
   .site-footer-link:hover,
   .site-footer-link:focus-visible {
     text-decoration: underline;
-    text-decoration-thickness: 1px;
+    text-decoration-thickness: 2px;
     text-underline-offset: 4px;
   }
 
@@ -156,7 +161,7 @@
     font-family: var(--font-sans);
     font-size: 14px;
     line-height: 22px;
-    color: var(--color-fg-muted-warm);
+    color: var(--color-on-ink-muted);
     margin: 0;
   }
 

@@ -29,19 +29,20 @@
   .catalog-main,
   .city-main {
     width: 100%;
-    max-width: 1200px;
+    max-width: var(--layout-container-max);
     margin-inline: auto;
     flex: 1;
   }
 
   .catalog-page-title {
-    font-family: var(--font-sans);
-    font-size: 64px;
-    font-weight: var(--font-weight-bold);
-    letter-spacing: -0.035em;
-    line-height: 1;
+    font-family: var(--font-display);
+    font-size: var(--text-display-page);
+    font-weight: var(--display-weight);
+    letter-spacing: var(--tracking-display);
+    line-height: 0.92;
     color: var(--color-hero-bg);
     margin: 0;
+    overflow-wrap: break-word;
   }
 
   .catalog-error-banner {
@@ -51,7 +52,7 @@
     gap: 16px;
     padding: 16px 20px;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
     margin-bottom: 32px;
     font-size: 15px;
   }
@@ -59,7 +60,7 @@
   .catalog-retry-btn {
     padding: 8px 16px;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
     background: var(--color-bg-primary);
     color: var(--color-hero-bg);
     font-family: var(--font-sans);
@@ -95,11 +96,11 @@
   }
 
   .catalog-section-heading {
-    font-family: var(--font-sans);
-    font-size: 26px;
-    font-weight: var(--font-weight-bold);
-    letter-spacing: -0.025em;
-    line-height: 30px;
+    font-family: var(--font-display);
+    font-size: var(--text-display-section);
+    font-weight: var(--display-weight);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.06;
     color: var(--color-hero-bg);
     margin: 0;
   }
@@ -123,8 +124,8 @@
     height: 44px;
     padding-inline: 16px;
     background-color: var(--color-bg-primary);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-input-border);
+    border-radius: var(--radius-xs);
     font-family: var(--font-sans);
     font-size: 16px;
     line-height: 24px;
@@ -132,7 +133,7 @@
   }
 
   .catalog-jump-input::placeholder {
-    color: var(--color-fg-muted-warm);
+    color: var(--color-fg-placeholder);
   }
 
   /* Sits on the border so the field doesn't show two outlines. */
@@ -150,7 +151,7 @@
     z-index: var(--z-dropdown);
     background-color: var(--color-bg-primary);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
     box-shadow: var(--shadow-soft-md);
     padding: 4px 0;
     max-height: 360px;
@@ -208,9 +209,13 @@
 
   .catalog-active-head {
     display: flex;
-    align-items: flex-start;
-    padding: 4px 0 12px;
+    align-items: stretch;
+    padding: 0;
     border-bottom: 1px solid var(--color-hero-bg);
+  }
+
+  .catalog-active-head > * {
+    padding-block: 10px 12px;
   }
 
   .catalog-active-col-city {
@@ -245,23 +250,38 @@
   .catalog-active-row {
     position: relative;
     display: flex;
-    align-items: baseline;
-    padding: 11px 0;
+    align-items: stretch;
+    min-height: 64px;
+    padding: 0;
     border-bottom: 1px solid var(--color-border);
   }
 
   .catalog-active-city-cell {
     display: flex;
-    align-items: baseline;
+    align-items: center;
+  }
+
+  .catalog-active-row .catalog-active-col-num {
+    justify-content: center;
+  }
+
+  .catalog-active-col-today {
+    padding-inline: 16px;
+    background-color: var(--color-signal);
+  }
+
+  .catalog-active-col-today .catalog-col-head-sub {
+    color: var(--color-hero-bg);
   }
 
   .catalog-active-city-link {
     width: 320px;
     flex-shrink: 0;
-    font-size: 32px;
-    font-weight: var(--font-weight-bold);
-    letter-spacing: -0.025em;
-    line-height: 38px;
+    font-family: var(--font-display);
+    font-size: var(--text-display-city);
+    font-weight: var(--display-weight);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.05;
     color: var(--color-hero-bg);
     text-decoration: none;
   }
@@ -278,13 +298,15 @@
   }
 
   .catalog-active-city-link:focus-visible::after {
+    /* Above the next row's Today cell, which would paint over the ring's bottom edge. */
+    z-index: 1;
     outline: var(--focus-outline);
     outline-offset: var(--focus-outline-offset);
   }
 
   .catalog-active-city-link:hover {
     text-decoration: underline;
-    text-decoration-thickness: 1px;
+    text-decoration-thickness: 2px;
     text-underline-offset: 4px;
   }
 
@@ -319,12 +341,12 @@
 
   .catalog-active-count:hover {
     text-decoration: underline;
-    text-decoration-thickness: 1px;
+    text-decoration-thickness: 2px;
     text-underline-offset: 4px;
   }
 
   .catalog-active-count--today {
-    font-size: 24px;
+    font-size: 28px;
     font-weight: var(--font-weight-bold);
   }
 
@@ -334,12 +356,17 @@
     color: var(--color-fg-muted-warm);
   }
 
+  .catalog-active-col-today .catalog-active-count--zero {
+    font-size: 20px;
+    color: var(--color-fg-tertiary);
+  }
+
   /* ------------------------------------------
      CATALOG HOME — ALL CITIES DIRECTORY
      ------------------------------------------ */
 
   .catalog-directory-section {
-    padding: 104px 0 112px;
+    padding: 88px 0 112px;
   }
 
   .catalog-directory-header {
@@ -511,14 +538,27 @@
   }
 
   /* ------------------------------------------
-     CATALOG HOME — LATER TONIGHT
+     CATALOG HOME — LATER TONIGHT (FULL-WIDTH INK BAND)
      ------------------------------------------ */
 
   .catalog-tonight-section {
-    padding: 104px 0 0;
+    --focus-outline: 2px solid var(--color-signal);
+    position: relative;
+    isolation: isolate;
+    margin-top: 104px;
+    padding: 72px 0 64px;
     display: flex;
     flex-direction: column;
     gap: 40px;
+    color: var(--color-on-ink);
+  }
+
+  .catalog-tonight-section::before {
+    content: '';
+    position: absolute;
+    inset: 0 -100vmax;
+    z-index: -1;
+    background-color: var(--color-hero-bg);
   }
 
   .catalog-tonight-header {
@@ -529,11 +569,12 @@
   }
 
   .catalog-tonight-heading {
-    font-size: 32px;
-    font-weight: var(--font-weight-bold);
-    letter-spacing: -0.03em;
-    line-height: 36px;
-    color: var(--color-hero-bg);
+    font-family: var(--font-display);
+    font-size: var(--text-display-band);
+    font-weight: var(--display-weight);
+    letter-spacing: var(--tracking-display);
+    line-height: 1;
+    color: var(--color-on-ink);
     margin: 0;
   }
 
@@ -546,19 +587,34 @@
   .catalog-tonight-meta {
     font-size: 15px;
     line-height: 24px;
-    color: var(--color-fg-muted-warm);
+    white-space: nowrap;
+    color: var(--color-on-ink-muted);
   }
 
   .catalog-select-wrap {
     position: relative;
     display: inline-flex;
     align-items: center;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
-    background-color: var(--color-bg-primary);
+    border: 1px solid var(--color-input-border);
+    border-radius: var(--radius-xs);
+    background-color: transparent;
     height: 40px;
     padding-inline: 14px;
     gap: 8px;
+  }
+
+  /* Ring the visible frame, not the borderless select inside it. */
+  .catalog-select:focus-visible {
+    outline: none;
+  }
+
+  .catalog-select-wrap:has(.catalog-select:focus-visible) {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+  }
+
+  .catalog-tonight-section .catalog-chevron {
+    color: var(--color-on-ink-muted);
   }
 
   .catalog-select {
@@ -569,9 +625,14 @@
     font-size: 15px;
     font-weight: var(--font-weight-medium);
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-on-ink);
     cursor: pointer;
     padding-right: 4px;
+  }
+
+  .catalog-select option {
+    color: var(--color-hero-bg);
+    background-color: var(--color-bg-primary);
   }
 
   .catalog-tonight-rows {
@@ -606,7 +667,11 @@
     width: 100%;
     aspect-ratio: var(--poster-ratio);
     overflow: hidden;
-    background-color: var(--color-bg-secondary);
+    background-color: var(--color-on-ink-surface);
+  }
+
+  .catalog-tonight-section .catalog-poster-placeholder {
+    background-color: var(--color-on-ink-surface);
   }
 
   .catalog-tonight-poster {
@@ -623,9 +688,10 @@
   }
 
   .catalog-tonight-time {
-    font-size: 14px;
-    line-height: 20px;
-    color: var(--color-fg-muted-warm);
+    font-size: 20px;
+    font-weight: var(--font-weight-bold);
+    line-height: 26px;
+    color: var(--color-signal);
   }
 
   .catalog-tonight-title {
@@ -633,12 +699,12 @@
     font-weight: var(--font-weight-semibold);
     letter-spacing: -0.01em;
     line-height: 23px;
-    color: var(--color-hero-bg);
+    color: var(--color-on-ink);
   }
 
   .catalog-tonight-card:hover .catalog-tonight-title {
     text-decoration: underline;
-    text-decoration-thickness: 1px;
+    text-decoration-thickness: 2px;
     text-underline-offset: 3px;
   }
 
@@ -646,7 +712,7 @@
     padding-top: 2px;
     font-size: 14px;
     line-height: 20px;
-    color: var(--color-fg-muted-warm);
+    color: var(--color-on-ink-muted);
   }
 
   .catalog-today-by-city {
@@ -654,7 +720,7 @@
     align-items: baseline;
     gap: 56px;
     padding-top: 28px;
-    border-top: 1px solid var(--color-border);
+    border-top: 1px solid var(--color-on-ink-rule);
   }
 
   .catalog-today-by-city-heading {
@@ -664,7 +730,7 @@
     font-weight: var(--font-weight-semibold);
     letter-spacing: -0.01em;
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-on-ink);
     margin: 0;
   }
 
@@ -688,19 +754,19 @@
     font-size: 16px;
     font-weight: var(--font-weight-medium);
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-on-ink);
   }
 
   .catalog-today-city-item:hover .catalog-today-city-name {
     text-decoration: underline;
-    text-decoration-thickness: 1px;
+    text-decoration-thickness: 2px;
     text-underline-offset: 4px;
   }
 
   .catalog-today-city-count {
     font-size: 14px;
     line-height: 24px;
-    color: var(--color-fg-muted-warm);
+    color: var(--color-on-ink-muted);
   }
 
   .catalog-today-city-all {
@@ -711,13 +777,13 @@
     font-family: var(--font-sans);
     font-size: 16px;
     line-height: 24px;
-    color: var(--color-fg-muted-warm);
+    color: var(--color-on-ink-muted);
   }
 
   .catalog-today-city-all:hover {
-    color: var(--color-hero-bg);
+    color: var(--color-on-ink);
     text-decoration: underline;
-    text-decoration-thickness: 1px;
+    text-decoration-thickness: 2px;
     text-underline-offset: 4px;
   }
 
@@ -757,8 +823,8 @@
     height: 36px;
     padding-inline: 12px;
     background-color: var(--color-bg-primary);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-input-border);
+    border-radius: var(--radius-xs);
     font-family: var(--font-sans);
     font-size: 15px;
     font-weight: var(--font-weight-semibold);
@@ -775,7 +841,7 @@
     z-index: var(--z-dropdown);
     background-color: var(--color-bg-primary);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
     box-shadow: var(--shadow-soft-md);
     padding: 8px;
   }
@@ -785,7 +851,7 @@
     height: 36px;
     padding-inline: 10px;
     margin-bottom: 6px;
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--color-input-border);
     border-radius: var(--radius-xs);
     background-color: var(--color-bg-primary);
     font-family: var(--font-sans);
@@ -794,7 +860,7 @@
   }
 
   .city-switcher-input::placeholder {
-    color: var(--color-fg-muted-warm);
+    color: var(--color-fg-placeholder);
   }
 
   .city-switcher-list {
@@ -912,7 +978,7 @@
     z-index: var(--z-dropdown);
     background-color: var(--color-bg-primary);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
     box-shadow: var(--shadow-soft-md);
     padding: 6px;
   }
@@ -1018,12 +1084,13 @@
   }
 
   .catalog-calendar-shortcut--active {
-    border-bottom-color: var(--color-action-primary);
+    --row-tint: var(--color-signal);
+    border-bottom-color: var(--color-signal);
   }
 
   .catalog-calendar-shortcut--active,
   .catalog-calendar-shortcut--active span:last-child {
-    color: var(--color-action-primary);
+    color: var(--color-hero-bg);
     font-weight: var(--font-weight-semibold);
   }
 
@@ -1065,7 +1132,7 @@
     align-items: center;
     justify-content: center;
     border: none;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
     background: transparent;
     cursor: pointer;
     padding: 0;
@@ -1103,16 +1170,17 @@
   }
 
   .catalog-mini-day--active {
-    background-color: var(--color-action-primary);
+    border-radius: 0;
+    background-color: var(--color-signal);
   }
 
   .catalog-mini-day--active .catalog-mini-day-num {
-    color: var(--color-action-primary-inverse);
+    color: var(--color-hero-bg);
     font-weight: var(--font-weight-bold);
   }
 
   .catalog-mini-day--active .catalog-mini-day-count {
-    color: var(--color-action-primary-inverse);
+    color: var(--color-hero-bg);
   }
 
   .catalog-later-months {
@@ -1146,9 +1214,14 @@
     color: var(--color-fg-muted-warm);
   }
 
+  .catalog-later-month-row--active {
+    --row-tint: var(--color-signal);
+    border-bottom-color: var(--color-signal);
+  }
+
   .catalog-later-month-row--active .catalog-later-month-name,
   .catalog-later-month-row--active .catalog-later-month-count {
-    color: var(--color-action-primary);
+    color: var(--color-hero-bg);
     font-weight: var(--font-weight-semibold);
   }
 
@@ -1181,16 +1254,21 @@
   }
 
   .city-stream-heading {
-    font-size: 36px;
-    font-weight: var(--font-weight-bold);
-    letter-spacing: -0.03em;
-    line-height: 42px;
+    font-family: var(--font-display);
+    font-size: var(--text-display-day);
+    font-weight: var(--display-weight);
+    letter-spacing: var(--tracking-display);
+    line-height: 1.05;
     color: var(--color-hero-bg);
     margin: 0;
   }
 
   .city-stream-heading-light {
+    font-family: var(--font-sans);
+    font-size: 22px;
     font-weight: var(--font-weight-regular);
+    letter-spacing: 0;
+    margin-left: 6px;
   }
 
   .city-stream-count {
@@ -1268,14 +1346,16 @@
   .city-event-time {
     width: 72px;
     flex-shrink: 0;
-    font-size: 15px;
-    font-weight: var(--font-weight-medium);
+    font-size: 17px;
+    font-weight: var(--font-weight-bold);
     line-height: 24px;
     color: var(--color-hero-bg);
   }
 
   .city-event-time--date {
     width: 140px;
+    font-size: 15px;
+    font-weight: var(--font-weight-medium);
   }
 
   .city-event-thumb-wrap {
@@ -1313,7 +1393,7 @@
 
   .city-event-row:hover .city-event-title {
     text-decoration: underline;
-    text-decoration-thickness: 1px;
+    text-decoration-thickness: 2px;
     text-underline-offset: 3px;
   }
 
@@ -1384,6 +1464,12 @@
     letter-spacing: -0.01em;
     line-height: 24px;
     color: var(--color-hero-bg);
+  }
+
+  /* The 22px date belongs beside a 40px day heading; in these rows it matches the day name. */
+  .city-week-day-label .city-stream-heading-light {
+    font-size: inherit;
+    margin-left: 2px;
   }
 
   .city-week-day-count {
@@ -1506,16 +1592,19 @@
         .city-accordion-row,
         .city-week-day-row,
         .city-expand-row,
-        .catalog-calendar-shortcut,
-        .catalog-later-month-row
+        .catalog-calendar-shortcut:not(.catalog-calendar-shortcut--active),
+        .catalog-later-month-row:not(.catalog-later-month-row--active)
       ):hover {
       --row-tint: var(--color-bg-secondary);
     }
 
     .catalog-jump-input:hover,
-    .catalog-select-wrap:hover,
     .city-switcher-btn:hover {
       border-color: var(--color-fg-muted);
+    }
+
+    .catalog-select-wrap:hover {
+      border-color: var(--color-on-ink);
     }
   }
 
@@ -1526,10 +1615,21 @@
       .city-accordion-row,
       .city-week-day-row,
       .city-expand-row,
-      .catalog-calendar-shortcut,
-      .catalog-later-month-row
+      .catalog-calendar-shortcut:not(.catalog-calendar-shortcut--active),
+      .catalog-later-month-row:not(.catalog-later-month-row--active)
     ):active {
     --row-tint: var(--color-bg-tertiary);
+  }
+
+  /* Declared after the shared row rules so active date rows stay yellow on rest, hover, and press. */
+  .catalog-calendar-shortcut--active,
+  .catalog-calendar-shortcut--active:hover,
+  .catalog-calendar-shortcut--active:active,
+  .catalog-later-month-row--active,
+  .catalog-later-month-row--active:hover,
+  .catalog-later-month-row--active:active {
+    --row-tint: var(--color-signal);
+    border-bottom-color: var(--color-signal);
   }
 
   .city-event-thumb,
@@ -1539,6 +1639,11 @@
   .poster-media-item-video {
     outline: 1px solid var(--color-ink-a12);
     outline-offset: -1px;
+  }
+
+  .catalog-tonight-section .catalog-tonight-poster,
+  .catalog-tonight-section .catalog-poster-placeholder {
+    outline-color: var(--color-highlight-15);
   }
 
   /* ------------------------------------------
@@ -1552,7 +1657,7 @@
     }
 
     .catalog-active-row {
-      align-items: center;
+      align-items: stretch;
     }
 
     .catalog-country-cities-grid,
@@ -1588,6 +1693,8 @@
     .catalog-active-city-cell {
       flex-wrap: wrap;
       column-gap: 12px;
+      align-content: center;
+      padding-block: 12px;
     }
 
     .catalog-active-city-link {
@@ -1678,15 +1785,10 @@
       padding-inline: 0;
     }
 
-    .catalog-page-title {
-      font-size: min(48px, 14vw);
-      line-height: 1;
-    }
-
     /* Catalog Home mobile */
     .catalog-home-headline {
-      padding: 32px 20px 28px;
-      gap: 12px;
+      padding: 28px 20px 24px;
+      gap: 10px;
     }
 
     .catalog-home-subtitle {
@@ -1700,6 +1802,7 @@
 
     .catalog-active-toolbar {
       height: auto;
+      margin-bottom: 20px;
     }
 
     .catalog-jump-box {
@@ -1711,42 +1814,55 @@
     }
 
     .catalog-active-head {
-      align-items: baseline;
-      padding: 20px 0 10px;
+      align-items: stretch;
+      padding: 0;
+    }
+
+    .catalog-active-head .catalog-active-col-city {
+      display: flex;
+      align-items: flex-end;
     }
 
     .catalog-mobile-table-heading {
-      font-size: 20px;
-      font-weight: var(--font-weight-bold);
-      letter-spacing: -0.02em;
-      line-height: 24px;
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: var(--display-weight);
+      letter-spacing: var(--tracking-display);
+      line-height: 1.05;
       color: var(--color-hero-bg);
       margin: 0;
     }
 
     .catalog-active-col-num {
-      width: 56px;
+      width: 68px;
+    }
+
+    .catalog-active-col-today {
+      width: 68px;
+      padding-inline: 12px;
     }
 
     .catalog-active-col-upcoming {
-      width: 92px;
+      width: 84px;
     }
 
     .catalog-active-row {
-      padding: 11px 0;
+      min-height: 66px;
+      padding: 0;
     }
 
     .catalog-active-city-cell {
       flex-direction: column;
       align-items: flex-start;
-      gap: 1px;
+      justify-content: center;
+      gap: 2px;
+      padding-block: 10px;
     }
 
     .catalog-active-city-link {
       width: auto;
-      font-size: 22px;
-      letter-spacing: -0.02em;
-      line-height: 26px;
+      font-size: var(--text-display-city);
+      line-height: 1.05;
     }
 
     .catalog-active-city-meta {
@@ -1756,10 +1872,19 @@
     }
 
     .catalog-active-count,
-    .catalog-active-count--today,
     .catalog-active-count--zero {
       font-size: 18px;
       line-height: 24px;
+    }
+
+    .catalog-active-count--today {
+      font-size: 22px;
+      line-height: 26px;
+    }
+
+    .catalog-active-col-today .catalog-active-count--zero {
+      font-size: 18px;
+      color: var(--color-fg-tertiary);
     }
 
     .catalog-directory-section {
@@ -1826,7 +1951,8 @@
     }
 
     .catalog-tonight-section {
-      padding: 64px 20px 0;
+      margin-top: 56px;
+      padding: 48px 20px 40px;
       gap: 28px;
     }
 
@@ -1837,9 +1963,13 @@
     }
 
     .catalog-tonight-heading {
-      font-size: 26px;
-      letter-spacing: -0.025em;
-      line-height: 32px;
+      font-size: var(--text-display-band);
+      line-height: 1;
+    }
+
+    .catalog-tonight-time {
+      font-size: 18px;
+      line-height: 22px;
     }
 
     .catalog-tonight-controls {
@@ -1897,7 +2027,7 @@
       align-items: center;
       justify-content: space-between;
       height: 48px;
-      border-bottom: 1px solid var(--color-border);
+      border-bottom: 1px solid var(--color-on-ink-rule);
       width: 100%;
       text-align: left;
     }
@@ -2005,12 +2135,14 @@
     }
 
     .city-mobile-date-tab--active {
-      border-bottom-color: var(--color-action-primary);
+      background-color: var(--color-signal);
+      box-shadow: -10px 0 0 var(--color-signal), 10px 0 0 var(--color-signal);
+      border-bottom-color: var(--color-hero-bg);
     }
 
     .city-mobile-date-tab--active .city-mobile-date-label,
     .city-mobile-date-tab--active .city-mobile-date-count {
-      color: var(--color-action-primary);
+      color: var(--color-hero-bg);
       font-weight: var(--font-weight-semibold);
     }
 
@@ -2058,8 +2190,12 @@
     }
 
     .city-stream-heading {
-      font-size: 26px;
-      line-height: 32px;
+      font-size: var(--text-display-day);
+      line-height: 1.05;
+    }
+
+    .city-stream-heading-light {
+      font-size: 18px;
     }
 
     .city-accordion-row {
@@ -2094,8 +2230,8 @@
     }
 
     .city-event-mobile-time {
-      font-size: 14px;
-      font-weight: var(--font-weight-medium);
+      font-size: 15px;
+      font-weight: var(--font-weight-bold);
       line-height: 22px;
       color: var(--color-hero-bg);
     }
