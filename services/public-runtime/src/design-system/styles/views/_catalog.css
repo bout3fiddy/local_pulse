@@ -696,7 +696,8 @@
   .catalog-tonight-controls {
     display: flex;
     align-items: center;
-    gap: 14px;
+    flex-wrap: wrap;
+    gap: 14px 20px;
   }
 
   .catalog-tonight-meta {
@@ -706,24 +707,60 @@
     color: var(--color-on-ink-muted);
   }
 
-  .catalog-select-wrap {
-    position: relative;
+  .catalog-tonight-countries {
     display: inline-flex;
     align-items: center;
-    border: 1px solid var(--color-input-border);
+    gap: 20px;
+  }
+
+  .catalog-tonight-country-tab {
+    height: 28px;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: var(--font-weight-medium);
+    line-height: 22px;
+    color: var(--color-on-ink-muted);
+    white-space: nowrap;
     border-radius: var(--radius-xs);
-    background-color: transparent;
+  }
+
+  .catalog-tonight-country-tab:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+  }
+
+  .catalog-tonight-country-tab--active {
+    color: var(--color-on-ink);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .catalog-tonight-country-picker {
+    position: relative;
+  }
+
+  .catalog-tonight-country-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     height: 40px;
     padding-inline: 14px;
-    gap: 8px;
+    border: 1px solid var(--color-on-ink-rule);
+    border-radius: var(--radius-xs);
+    background-color: transparent;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: var(--font-weight-medium);
+    line-height: 24px;
+    color: var(--color-on-ink);
+    cursor: pointer;
+    white-space: nowrap;
   }
 
-  /* Ring the visible frame, not the borderless select inside it. */
-  .catalog-select:focus-visible {
-    outline: none;
-  }
-
-  .catalog-select-wrap:has(.catalog-select:focus-visible) {
+  .catalog-tonight-country-btn:focus-visible {
     outline: var(--focus-outline);
     outline-offset: var(--focus-outline-offset);
   }
@@ -732,22 +769,57 @@
     color: var(--color-on-ink-muted);
   }
 
-  .catalog-select {
-    appearance: none;
-    background: transparent;
-    border: none;
-    font-family: var(--font-sans);
-    font-size: 15px;
-    font-weight: var(--font-weight-medium);
-    line-height: 24px;
-    color: var(--color-on-ink);
-    cursor: pointer;
-    padding-right: 4px;
+  .catalog-tonight-country-popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    min-width: 220px;
+    max-height: 300px;
+    overflow-y: auto;
+    z-index: var(--z-dropdown);
+    background-color: var(--color-on-ink-surface);
+    border: 1px solid var(--color-on-ink-rule);
+    border-radius: var(--radius-xs);
+    box-shadow: var(--shadow-soft-md);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
 
-  .catalog-select option {
-    color: var(--color-fg-primary);
-    background-color: var(--color-bg-primary);
+  .catalog-tonight-country-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    padding: 8px 10px;
+    background: none;
+    border: none;
+    border-radius: var(--radius-xs);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: var(--font-weight-regular);
+    line-height: 22px;
+    color: var(--color-on-ink-muted);
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .catalog-tonight-country-option:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: -2px;
+  }
+
+  .catalog-tonight-country-option--active {
+    color: var(--color-on-ink);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .catalog-tonight-country-option-count {
+    font-size: 13px;
+    font-weight: var(--font-weight-regular);
+    color: var(--color-on-ink-muted);
   }
 
   .catalog-tonight-rows {
@@ -1775,8 +1847,17 @@
       --ink-box-color: var(--color-fg-primary);
     }
 
-    .catalog-select-wrap:hover {
+    .catalog-tonight-country-tab:hover {
+      color: var(--color-on-ink);
+    }
+
+    .catalog-tonight-country-btn:hover {
       border-color: var(--color-on-ink);
+    }
+
+    .catalog-tonight-country-option:hover {
+      color: var(--color-on-ink);
+      background-color: var(--color-band-bg);
     }
   }
 
@@ -2146,11 +2227,17 @@
     }
 
     .catalog-tonight-controls {
-      gap: 12px;
+      gap: 4px 16px;
     }
 
-    .catalog-select-wrap {
+    .catalog-tonight-country-tab,
+    .catalog-tonight-country-btn {
       height: 44px;
+    }
+
+    .catalog-tonight-country-popover {
+      left: 0;
+      right: auto;
     }
 
     .catalog-tonight-rows {

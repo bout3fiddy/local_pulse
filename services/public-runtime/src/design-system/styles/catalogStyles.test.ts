@@ -211,11 +211,14 @@ describe('catalog styles', () => {
     );
   });
 
-  it('keeps the tonight count on one line and rings the whole country select', () => {
+  it('keeps the tonight count on one line and rings the custom country switcher', () => {
     const css = read('styles/views/_catalog.css');
     expect(css).toMatch(/\.catalog-tonight-meta\s*\{[^}]*white-space:\s*nowrap/);
     expect(css).toMatch(
-      /\.catalog-select-wrap:has\(\.catalog-select:focus-visible\)\s*\{\s*outline:\s*var\(--focus-outline\);/,
+      /\.catalog-tonight-country-tab:focus-visible\s*\{\s*outline:\s*var\(--focus-outline\);/,
+    );
+    expect(css).toMatch(
+      /\.catalog-tonight-country-btn:focus-visible\s*\{\s*outline:\s*var\(--focus-outline\);/,
     );
   });
 

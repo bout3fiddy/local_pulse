@@ -64,6 +64,7 @@
   :is(
       .header-nav-link[aria-current='page'],
       .catalog-directory-tab--active,
+      .catalog-tonight-country-tab--active,
       .city-kind-tab--active,
       .mcp-sidebar-switcher-tab[data-active='true'],
       .mcp-mobile-doc-tab[data-active='true']
@@ -74,6 +75,7 @@
   :is(
       .header-nav-link[aria-current='page'],
       .catalog-directory-tab--active,
+      .catalog-tonight-country-tab--active,
       .city-kind-tab--active,
       .mcp-sidebar-switcher-tab[data-active='true'],
       .mcp-mobile-doc-tab[data-active='true']
@@ -86,6 +88,10 @@
     background-color: var(--color-fg-primary);
     mask: var(--ink-stroke) 0 0 / 100% 100% no-repeat;
     pointer-events: none;
+  }
+
+  .catalog-tonight-country-tab--active::after {
+    background-color: var(--color-signal);
   }
 
   /* ---- Frames: four strokes that cross at the corners. Set `--ink-box-color` to recolour ---- */
@@ -279,6 +285,7 @@
     :is(
         .header-nav-link[aria-current='page'],
         .catalog-directory-tab--active,
+        .catalog-tonight-country-tab--active,
         .city-kind-tab--active,
         .mcp-sidebar-switcher-tab[data-active='true'],
         .mcp-mobile-doc-tab[data-active='true']
