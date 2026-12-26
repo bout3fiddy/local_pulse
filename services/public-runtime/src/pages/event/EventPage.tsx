@@ -109,6 +109,13 @@ function EventPage() {
             <div class="event-page-grid">
               <h1 class="event-page-title">{views.title()}</h1>
 
+              <EventPagePoster
+                title={views.title}
+                posterUrl={views.posterUrl}
+                posterMedia={views.posterMedia}
+                onLightboxOpen={lightbox.openLightbox}
+              />
+
               <EventPageFacts
                 schedule={schedule}
                 statusText={views.statusText}
@@ -124,13 +131,6 @@ function EventPage() {
                 copied={copied}
                 onOpenCalendar={() => setShowCalendarModal(true)}
                 onShare={() => void handleShare()}
-              />
-
-              <EventPagePoster
-                title={views.title}
-                posterUrl={views.posterUrl}
-                posterMedia={views.posterMedia}
-                onLightboxOpen={lightbox.openLightbox}
               />
 
               <div class="event-page-body">

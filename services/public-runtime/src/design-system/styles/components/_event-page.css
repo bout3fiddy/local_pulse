@@ -709,10 +709,14 @@
       padding: 28px 0 20px;
     }
 
+    .event-page-poster {
+      margin-bottom: 24px;
+    }
+
     .event-page-facts {
       position: static;
       align-self: stretch;
-      margin-bottom: 32px;
+      margin-bottom: 12px;
     }
 
     .poster-media-item-image,
