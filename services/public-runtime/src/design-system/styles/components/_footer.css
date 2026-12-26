@@ -2,8 +2,8 @@
   .site-footer {
     --focus-outline: 2px solid var(--color-signal);
     margin-top: auto;
-    background-color: var(--color-hero-bg);
-    border-top: 0;
+    background-color: var(--color-band-bg);
+    border-top: 1px solid var(--color-band-border);
     width: 100%;
     color: var(--color-on-ink);
   }

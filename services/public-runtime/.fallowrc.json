@@ -2,6 +2,7 @@
   "entry": [
     "src/index.tsx",
     "public/sw.js",
+    "public/theme-init.js",
     "src/design-system/tokens/critical.css",
     "src/test/setup.ts",
     "src/design-system/primitives/**"

@@ -1,6 +1,7 @@
 import type { JSX } from 'solid-js';
-import { render, screen } from '@solidjs/testing-library';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { THEME_STORAGE_KEY, initTheme } from '@/lib/theme';
 import Header from './Header';
 
 vi.mock('@solidjs/router', () => ({
@@ -12,11 +13,34 @@ vi.mock('@solidjs/router', () => ({
 }));
 
 describe('Header', () => {
-  it('renders brand link and read-only site navigation links', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    delete document.documentElement.dataset.theme;
+    initTheme();
+  });
+
+  it('renders brand link, read-only site navigation links, and theme toggle', () => {
     render(() => <Header />);
 
     expect(screen.getByRole('link', { name: /local pulse/i })).toHaveAttribute('href', '/');
     expect(screen.getByRole('link', { name: /^about$/i })).toHaveAttribute('href', '/about');
     expect(screen.getByRole('link', { name: /^cli & mcp$/i })).toHaveAttribute('href', '/dev');
+    expect(screen.getByRole('button', { name: /switch to light theme/i })).toBeInTheDocument();
+  });
+
+  it('toggles between dark and light themes and persists to localStorage', () => {
+    render(() => <Header />);
+
+    const toggle = screen.getByRole('button', { name: /switch to light theme/i });
+    expect(document.documentElement.dataset.theme).toBe('dark');
+
+    fireEvent.click(toggle);
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+    expect(screen.getByRole('button', { name: /switch to dark theme/i })).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
   });
 });

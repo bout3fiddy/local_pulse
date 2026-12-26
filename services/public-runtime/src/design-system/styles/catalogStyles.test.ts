@@ -162,4 +162,24 @@ describe('catalog styles', () => {
     expect(css).toMatch(/\.mcp-doc-main table tr\s*\{\s*border-color:\s*var\(--color-border\);/);
     expect(css).toMatch(/\.mcp-tutorial-step-body\s*\{[^}]*gap:\s*0\.75rem/);
   });
+
+  it('separates Nocturnal Dark page ink, Signal Yellow ink, and deep band backgrounds', () => {
+    const tokens = read('tokens/index.css');
+    expect(tokens).toMatch(/--color-bg-primary:\s*#121210;/);
+    expect(tokens).toMatch(/--color-fg-primary:\s*#f4f4ef;/);
+    expect(tokens).toMatch(/--color-on-signal:\s*#121210;/);
+    expect(tokens).toMatch(/--color-band-bg:\s*#0a0a09;/);
+    expect(tokens).toMatch(/\[data-theme='light'\]\s*\{[\s\S]*--color-bg-primary:\s*#f6f6f3;/);
+    expect(tokens).toMatch(/\[data-theme='light'\]\s*\{[\s\S]*--color-fg-primary:\s*#181816;/);
+
+    // Consumer CSS must use the separated semantic tokens instead of --color-hero-bg.
+    const heroUsages: string[] = [];
+    for (const file of pageCssFiles()) {
+      const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      if (css.includes('--color-hero-bg')) {
+        heroUsages.push(file);
+      }
+    }
+    expect(heroUsages).toEqual([]);
+  });
 });

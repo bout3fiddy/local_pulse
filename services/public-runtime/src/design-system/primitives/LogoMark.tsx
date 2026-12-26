@@ -29,10 +29,20 @@ function LogoMark(rawProps: LogoMarkProps) {
     >
       <title>{props.title}</title>
       <rect x="400" y="395" width="1259" height="1259" rx="170" fill="var(--color-signal)" />
-      <g transform={SQUARE_TRANSFORM} fill="var(--color-hero-bg)">
+      <g transform={SQUARE_TRANSFORM} fill="var(--color-logo-tile)">
         <path d={PATH_TOP} />
         <path d={PATH_BOTTOM} />
       </g>
+      <rect
+        x="400"
+        y="395"
+        width="1259"
+        height="1259"
+        rx="170"
+        fill="none"
+        stroke="var(--color-logo-border)"
+        stroke-width="48"
+      />
     </svg>
   );
 }

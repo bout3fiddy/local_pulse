@@ -26,6 +26,24 @@ type ParityIssue = {
 
 const FONT_TOKEN_REGEX = /(--font-display|--font-mono|--font-sans)\s*:\s*([^;]+);/g;
 
+function extractBlock(content: string, selectorRegex: RegExp): string {
+  const stripped = content.replace(/\/\*[\s\S]*?\*\//g, '');
+  const match = selectorRegex.exec(stripped);
+  if (!match) return '';
+  let i = stripped.indexOf('{', match.index);
+  if (i === -1) return '';
+  let depth = 1;
+  const bodyStart = i + 1;
+  for (i = bodyStart; i < stripped.length; i += 1) {
+    if (stripped[i] === '{') depth += 1;
+    else if (stripped[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return stripped.slice(bodyStart, i);
+    }
+  }
+  return '';
+}
+
 // Critical.css declares tokens without a `--color-` prefix, so we widen the
 // shared parser to any custom property and invert its (value → names) result
 // into (name → value).
@@ -57,26 +75,39 @@ export async function checkCriticalParity(): Promise<ParityIssue[]> {
     readFile(CRITICAL_TOKENS_FILE, 'utf8'),
   ]);
 
-  const canonicalHex = parseHexTokens(canonicalRaw);
+  const canonicalDefaultHex = parseHexTokens(extractBlock(canonicalRaw, /@theme\s*\{/));
+  const criticalDefaultHex = parseHexTokens(extractBlock(criticalRaw, /:root\s*\{/));
+
+  const canonicalLightHex = parseHexTokens(
+    extractBlock(canonicalRaw, /\[data-theme=['"]light['"]\]\s*\{/),
+  );
+  const criticalLightHex = parseHexTokens(
+    extractBlock(criticalRaw, /\[data-theme=['"]light['"]\]\s*\{/),
+  );
+
   const canonicalFonts = parseFontTokens(canonicalRaw);
-  const criticalHex = parseHexTokens(criticalRaw);
   const criticalFonts = parseFontTokens(criticalRaw);
 
   const issues: ParityIssue[] = [];
 
-  const compare = (critical: ParseResult, canonical: ParseResult): void => {
+  const compare = (
+    critical: ParseResult,
+    canonical: ParseResult,
+    scopePrefix = '',
+  ): void => {
     for (const [name, critValue] of critical) {
       const canonValue = canonical.get(name);
+      const displayName = scopePrefix ? `${scopePrefix} ${name}` : name;
       if (canonValue === undefined) {
         issues.push({
-          token: name,
+          token: displayName,
           canonical: undefined,
           critical: critValue,
           kind: 'missing-in-canonical',
         });
       } else if (canonValue !== critValue) {
         issues.push({
-          token: name,
+          token: displayName,
           canonical: canonValue,
           critical: critValue,
           kind: 'value-mismatch',
@@ -85,7 +116,8 @@ export async function checkCriticalParity(): Promise<ParityIssue[]> {
     }
   };
 
-  compare(criticalHex, canonicalHex);
+  compare(criticalDefaultHex, canonicalDefaultHex);
+  compare(criticalLightHex, canonicalLightHex, '[data-theme="light"]');
   compare(criticalFonts, canonicalFonts);
 
   return issues;

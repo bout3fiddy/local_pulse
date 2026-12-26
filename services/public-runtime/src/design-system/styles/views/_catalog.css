@@ -8,7 +8,7 @@
     display: flex;
     flex-direction: column;
     background-color: var(--color-bg-primary);
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     font-family: var(--font-sans);
   }
 
@@ -40,7 +40,7 @@
     font-weight: var(--display-weight);
     letter-spacing: var(--tracking-display);
     line-height: 0.92;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     margin: 0;
     overflow-wrap: break-word;
   }
@@ -62,7 +62,7 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-xs);
     background: var(--color-bg-primary);
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     font-family: var(--font-sans);
     font-size: 14px;
     font-weight: var(--font-weight-medium);
@@ -101,7 +101,7 @@
     font-weight: var(--display-weight);
     letter-spacing: var(--tracking-display);
     line-height: 1.06;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     margin: 0;
   }
 
@@ -129,7 +129,7 @@
     font-family: var(--font-sans);
     font-size: 16px;
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .catalog-jump-input::placeholder {
@@ -189,7 +189,7 @@
     gap: 8px;
     font-size: 15px;
     font-weight: var(--font-weight-medium);
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .catalog-jump-option-country {
@@ -211,7 +211,7 @@
     display: flex;
     align-items: stretch;
     padding: 0;
-    border-bottom: 1px solid var(--color-hero-bg);
+    border-bottom: 1px solid var(--color-fg-primary);
   }
 
   .catalog-active-head > * {
@@ -238,7 +238,7 @@
     font-size: 14px;
     font-weight: var(--font-weight-medium);
     line-height: 20px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .catalog-col-head-sub {
@@ -266,12 +266,15 @@
   }
 
   .catalog-active-col-today {
+    --focus-outline: 2px solid var(--color-on-signal);
     padding-inline: 16px;
     background-color: var(--color-signal);
   }
 
-  .catalog-active-col-today .catalog-col-head-sub {
-    color: var(--color-hero-bg);
+  .catalog-active-col-today .catalog-col-head-label,
+  .catalog-active-col-today .catalog-col-head-sub,
+  .catalog-active-col-today .catalog-active-count {
+    color: var(--color-on-signal);
   }
 
   .catalog-active-city-link {
@@ -282,7 +285,7 @@
     font-weight: var(--display-weight);
     letter-spacing: var(--tracking-display);
     line-height: 1.05;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     text-decoration: none;
   }
 
@@ -335,7 +338,7 @@
     height: 44px;
     font-size: 20px;
     line-height: 26px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     text-decoration: none;
   }
 
@@ -358,7 +361,7 @@
 
   .catalog-active-col-today .catalog-active-count--zero {
     font-size: 20px;
-    color: var(--color-fg-tertiary);
+    color: var(--color-on-signal-muted);
   }
 
   /* ------------------------------------------
@@ -400,19 +403,19 @@
   }
 
   .catalog-directory-tab--active {
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     font-weight: var(--font-weight-semibold);
-    border-bottom-color: var(--color-hero-bg);
+    border-bottom-color: var(--color-fg-primary);
   }
 
   .catalog-countries-head {
     display: flex;
     padding: 4px 44px 12px 0;
-    border-bottom: 1px solid var(--color-hero-bg);
+    border-bottom: 1px solid var(--color-fg-primary);
     font-size: 14px;
     font-weight: var(--font-weight-medium);
     line-height: 20px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .catalog-countries-head-name {
@@ -450,7 +453,7 @@
     font-weight: var(--font-weight-semibold);
     letter-spacing: -0.01em;
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .catalog-country-preview {
@@ -478,7 +481,7 @@
     flex-shrink: 0;
     font-size: 16px;
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     text-align: right;
   }
 
@@ -518,7 +521,7 @@
     font-size: 16px;
     font-weight: var(--font-weight-medium);
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -558,7 +561,9 @@
     position: absolute;
     inset: 0 -100vmax;
     z-index: -1;
-    background-color: var(--color-hero-bg);
+    background-color: var(--color-band-bg);
+    border-top: 1px solid var(--color-band-border);
+    border-bottom: 1px solid var(--color-band-border);
   }
 
   .catalog-tonight-header {
@@ -631,7 +636,7 @@
   }
 
   .catalog-select option {
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     background-color: var(--color-bg-primary);
   }
 
@@ -806,7 +811,7 @@
   }
 
   .city-breadcrumb-link:hover {
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 4px;
@@ -829,7 +834,7 @@
     font-size: 15px;
     font-weight: var(--font-weight-semibold);
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     cursor: pointer;
   }
 
@@ -856,7 +861,7 @@
     background-color: var(--color-bg-primary);
     font-family: var(--font-sans);
     font-size: 14px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .city-switcher-input::placeholder {
@@ -882,7 +887,7 @@
     background: transparent;
     font-family: var(--font-sans);
     font-size: 14px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     cursor: pointer;
     text-align: left;
   }
@@ -917,7 +922,7 @@
   }
 
   .city-heading-meta-strong {
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     font-weight: var(--font-weight-semibold);
   }
 
@@ -948,13 +953,13 @@
     font-family: var(--font-sans);
     font-size: 15px;
     line-height: 22px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     white-space: nowrap;
   }
 
   .city-kind-tab--active {
     font-weight: var(--font-weight-semibold);
-    border-bottom-color: var(--color-hero-bg);
+    border-bottom-color: var(--color-fg-primary);
   }
 
   .city-kind-count {
@@ -989,7 +994,7 @@
     gap: 8px;
     font-size: 15px;
     line-height: 22px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     cursor: pointer;
     white-space: nowrap;
     flex-shrink: 0;
@@ -1021,8 +1026,8 @@
   }
 
   .city-free-checkbox:checked {
-    border-color: var(--color-hero-bg);
-    background-color: var(--color-hero-bg);
+    border-color: var(--color-fg-primary);
+    background-color: var(--color-fg-primary);
   }
 
   .city-free-checkbox:checked::before {
@@ -1058,7 +1063,7 @@
     display: flex;
     flex-direction: column;
     width: 100%;
-    border-top: 2px solid var(--color-hero-bg);
+    border-top: 2px solid var(--color-fg-primary);
   }
 
   .catalog-calendar-shortcut {
@@ -1075,7 +1080,7 @@
     font-family: var(--font-sans);
     font-size: 16px;
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .catalog-calendar-shortcut span:last-child {
@@ -1085,12 +1090,13 @@
 
   .catalog-calendar-shortcut--active {
     --row-tint: var(--color-signal);
+    --focus-outline: 2px solid var(--color-on-signal);
     border-bottom-color: var(--color-signal);
   }
 
   .catalog-calendar-shortcut--active,
   .catalog-calendar-shortcut--active span:last-child {
-    color: var(--color-hero-bg);
+    color: var(--color-on-signal);
     font-weight: var(--font-weight-semibold);
   }
 
@@ -1104,7 +1110,7 @@
     font-size: 16px;
     font-weight: var(--font-weight-semibold);
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     margin: 0 0 6px;
   }
 
@@ -1160,7 +1166,7 @@
     font-size: 15px;
     font-weight: var(--font-weight-medium);
     line-height: 20px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .catalog-mini-day-count {
@@ -1170,17 +1176,18 @@
   }
 
   .catalog-mini-day--active {
+    --focus-outline: 2px solid var(--color-on-signal);
     border-radius: 0;
     background-color: var(--color-signal);
   }
 
   .catalog-mini-day--active .catalog-mini-day-num {
-    color: var(--color-hero-bg);
+    color: var(--color-on-signal);
     font-weight: var(--font-weight-bold);
   }
 
   .catalog-mini-day--active .catalog-mini-day-count {
-    color: var(--color-hero-bg);
+    color: var(--color-on-signal);
   }
 
   .catalog-later-months {
@@ -1205,7 +1212,7 @@
   .catalog-later-month-name {
     font-size: 15px;
     line-height: 22px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .catalog-later-month-count {
@@ -1216,12 +1223,13 @@
 
   .catalog-later-month-row--active {
     --row-tint: var(--color-signal);
+    --focus-outline: 2px solid var(--color-on-signal);
     border-bottom-color: var(--color-signal);
   }
 
   .catalog-later-month-row--active .catalog-later-month-name,
   .catalog-later-month-row--active .catalog-later-month-count {
-    color: var(--color-hero-bg);
+    color: var(--color-on-signal);
     font-weight: var(--font-weight-semibold);
   }
 
@@ -1243,7 +1251,7 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 12px;
-    border-top: 2px solid var(--color-hero-bg);
+    border-top: 2px solid var(--color-fg-primary);
     padding-top: 16px;
     padding-bottom: 24px;
   }
@@ -1259,7 +1267,7 @@
     font-weight: var(--display-weight);
     letter-spacing: var(--tracking-display);
     line-height: 1.05;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     margin: 0;
   }
 
@@ -1301,7 +1309,7 @@
     font-weight: var(--font-weight-semibold);
     letter-spacing: -0.01em;
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .city-accordion-count {
@@ -1316,7 +1324,7 @@
     justify-content: space-between;
     gap: 12px;
     padding: 44px 0 12px;
-    border-bottom: 1px solid var(--color-hero-bg);
+    border-bottom: 1px solid var(--color-fg-primary);
   }
 
   .city-period-title {
@@ -1324,7 +1332,7 @@
     font-weight: var(--font-weight-semibold);
     letter-spacing: -0.01em;
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     margin: 0;
   }
 
@@ -1349,7 +1357,7 @@
     font-size: 17px;
     font-weight: var(--font-weight-bold);
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .city-event-time--date {
@@ -1388,7 +1396,7 @@
     font-weight: var(--font-weight-semibold);
     letter-spacing: -0.01em;
     line-height: 23px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .city-event-row:hover .city-event-title {
@@ -1408,7 +1416,7 @@
     flex-shrink: 0;
     font-size: 15px;
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .city-event-price {
@@ -1416,7 +1424,7 @@
     flex-shrink: 0;
     font-size: 15px;
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     text-align: right;
   }
 
@@ -1435,7 +1443,7 @@
     font-size: 16px;
     font-weight: var(--font-weight-medium);
     letter-spacing: -0.01em;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .city-week-block + .city-week-block {
@@ -1463,7 +1471,7 @@
     font-weight: var(--font-weight-bold);
     letter-spacing: -0.01em;
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   /* The 22px date belongs beside a 40px day heading; in these rows it matches the day name. */
@@ -1475,7 +1483,7 @@
   .city-week-day-count {
     font-size: 15px;
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .city-show-next-week-btn {
@@ -1496,7 +1504,7 @@
     font-weight: var(--font-weight-medium);
     letter-spacing: -0.01em;
     line-height: 24px;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .city-show-next-week-count {
@@ -1549,7 +1557,7 @@
   .city-mobile-calendar-title {
     font-size: 20px;
     font-weight: var(--font-weight-bold);
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     margin: 0;
   }
 
@@ -1829,7 +1837,7 @@
       font-weight: var(--display-weight);
       letter-spacing: var(--tracking-display);
       line-height: 1.05;
-      color: var(--color-hero-bg);
+      color: var(--color-fg-primary);
       margin: 0;
     }
 
@@ -1884,7 +1892,7 @@
 
     .catalog-active-col-today .catalog-active-count--zero {
       font-size: 18px;
-      color: var(--color-fg-tertiary);
+      color: var(--color-on-signal-muted);
     }
 
     .catalog-directory-section {
@@ -1917,7 +1925,7 @@
     }
 
     .catalog-countries-list {
-      border-top: 1px solid var(--color-hero-bg);
+      border-top: 1px solid var(--color-fg-primary);
     }
 
     .catalog-country-row {
@@ -2120,7 +2128,7 @@
     .city-mobile-date-label {
       font-size: clamp(14px, 4.3vw, 16px);
       line-height: 22px;
-      color: var(--color-hero-bg);
+      color: var(--color-fg-primary);
     }
 
     /* Matches the height of a count line so all four labels share a baseline. */
@@ -2135,14 +2143,16 @@
     }
 
     .city-mobile-date-tab--active {
+      --focus-outline: 2px solid var(--color-on-signal);
       background-color: var(--color-signal);
       box-shadow: -10px 0 0 var(--color-signal), 10px 0 0 var(--color-signal);
-      border-bottom-color: var(--color-hero-bg);
+      border-bottom-color: var(--color-on-signal);
     }
 
     .city-mobile-date-tab--active .city-mobile-date-label,
-    .city-mobile-date-tab--active .city-mobile-date-count {
-      color: var(--color-hero-bg);
+    .city-mobile-date-tab--active .city-mobile-date-count,
+    .city-mobile-date-tab--active .catalog-chevron {
+      color: var(--color-on-signal);
       font-weight: var(--font-weight-semibold);
     }
 
@@ -2233,13 +2243,13 @@
       font-size: 15px;
       font-weight: var(--font-weight-bold);
       line-height: 22px;
-      color: var(--color-hero-bg);
+      color: var(--color-fg-primary);
     }
 
     .city-event-mobile-price {
       font-size: 14px;
       line-height: 22px;
-      color: var(--color-hero-bg);
+      color: var(--color-fg-primary);
     }
 
     .city-event-mobile-venue {

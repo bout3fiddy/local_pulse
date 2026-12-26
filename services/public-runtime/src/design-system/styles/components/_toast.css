@@ -25,7 +25,7 @@
 
   .toast,
   .app-toast-layer > li {
-    --toast-tint: var(--color-hero-bg);
+    --toast-tint: var(--color-fg-primary);
     --toast-icon: var(--toast-tint);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-xs);
@@ -43,7 +43,7 @@
   .toast[data-variant='default'],
   .app-toast-layer > li.default,
   .app-toast-layer > li.app-toast-default {
-    --toast-tint: var(--color-hero-bg);
+    --toast-tint: var(--color-fg-primary);
   }
 
   .toast[data-variant='success'] {
@@ -55,7 +55,7 @@
   }
 
   .toast[data-variant='info'] {
-    --toast-tint: var(--color-hero-bg);
+    --toast-tint: var(--color-fg-primary);
   }
 
   .toast[data-variant='error'] {
@@ -74,7 +74,7 @@
 
   .app-toast-layer > li.info,
   .app-toast-layer > li.app-toast-info {
-    --toast-tint: var(--color-hero-bg);
+    --toast-tint: var(--color-fg-primary);
   }
 
   .app-toast-layer > li.error,

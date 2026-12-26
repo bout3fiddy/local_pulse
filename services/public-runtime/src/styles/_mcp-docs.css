@@ -60,7 +60,7 @@
     font-weight: var(--display-weight);
     letter-spacing: var(--tracking-display);
     line-height: 0.98;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .mcp-flat .mcp-section-title {
@@ -69,7 +69,7 @@
     font-weight: var(--display-weight);
     letter-spacing: var(--tracking-display);
     line-height: 1.06;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     text-wrap: balance;
   }
 
@@ -230,7 +230,7 @@
     overflow-y: hidden;
     border: 1px solid var(--color-border);
     border-radius: 0;
-    background: var(--color-input-bg);
+    background: var(--color-surface-elevated);
     box-shadow: none;
   }
 
@@ -253,8 +253,8 @@
     font-size: var(--mcp-fs-sm);
     line-height: 1.35;
     font-weight: var(--font-weight-semibold);
-    background: var(--color-bg-secondary);
-    color: var(--color-hero-bg);
+    background: var(--color-table-head-bg);
+    color: var(--color-fg-primary);
   }
 
   .mcp-flat .mcp-doc-main table td {
@@ -305,7 +305,7 @@
 
   .mcp-token-cta-secondary {
     background: transparent;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     border: 1px solid var(--color-input-border);
     border-radius: var(--radius-xs);
     font-family: var(--font-sans), sans-serif;
@@ -319,7 +319,7 @@
 
   .mcp-token-cta-secondary:hover {
     background: var(--color-bg-secondary);
-    border-color: var(--color-hero-bg);
+    border-color: var(--color-fg-primary);
   }
 
   .mcp-token-cta-secondary:focus-visible {
@@ -353,7 +353,7 @@
     font-size: 17px;
     font-weight: var(--font-weight-bold);
     line-height: 1.25;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .mcp-token-dialog-description {
@@ -371,7 +371,7 @@
     border: none;
     border-radius: 9999px;
     background: transparent;
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     font-family: var(--font-sans), sans-serif;
     font-size: 13px;
     font-weight: var(--font-weight-medium);
@@ -408,7 +408,7 @@
     padding: 0.625rem 0.875rem;
     width: 100%;
     max-width: 100%;
-    background: var(--color-input-bg);
+    background: var(--color-surface-elevated);
   }
 
   .mcp-token-dialog .mcp-code-content .shiki,
@@ -422,7 +422,7 @@
   .mcp-token-dialog .mcp-code {
     border: 1px solid var(--color-border);
     border-radius: 0;
-    background: var(--color-input-bg);
+    background: var(--color-surface-elevated);
   }
 
   .mcp-token-dialog .mcp-code-copy-button {
@@ -504,7 +504,7 @@
     font-family: var(--font-sans), sans-serif;
     font-size: 13px;
     font-weight: var(--font-weight-semibold);
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     margin: 0;
   }
 
@@ -558,7 +558,7 @@
     font-family: var(--font-sans), sans-serif;
     font-size: 13px;
     font-weight: var(--font-weight-semibold);
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     line-height: 1.3;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -658,7 +658,7 @@
     font-family: var(--font-sans), sans-serif;
     font-size: 14px;
     font-weight: var(--font-weight-semibold);
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   /* Revoke-token destructive button */
@@ -680,7 +680,7 @@
   .mcp-schema-name {
     font-size: 13px;
     font-weight: var(--font-weight-semibold);
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   /* Research schema field list */
@@ -781,7 +781,7 @@
     display: block;
     width: 100%;
     max-width: 100%;
-    background: var(--color-input-bg);
+    background: var(--color-surface-elevated);
   }
 
   .mcp-flat .mcp-code-content {
@@ -814,19 +814,29 @@
 
   .mcp-flat .mcp-code {
     border: 1px solid var(--color-border);
-    background: var(--color-input-bg);
+    background: var(--color-surface-elevated);
     box-shadow: none;
     border-radius: 0;
   }
 
   .mcp-flat .mcp-code-content .shiki {
-    background: var(--color-input-bg);
+    background: var(--color-surface-elevated);
   }
 
-  /* Override SolidUI callout — no left accent, wall bg */
+  .mcp-flat .mcp-code-content .shiki,
+  .mcp-flat .mcp-code-content .shiki span {
+    color: var(--shiki-dark);
+  }
+
+  [data-theme='light'] .mcp-flat .mcp-code-content .shiki,
+  [data-theme='light'] .mcp-flat .mcp-code-content .shiki span {
+    color: var(--shiki-light);
+  }
+
+  /* Override SolidUI callout — no left accent, elevated surface */
   .mcp-flat .rounded-md.border-l-4 {
     border-left: none;
-    background: var(--color-input-bg);
+    background: var(--color-surface-elevated);
     color: var(--color-fg-body);
     border-radius: 0;
     border: 1px solid var(--color-border);
@@ -918,13 +928,13 @@
   }
 
   .mcp-flat .mcp-sidebar-switcher-tab:hover {
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
   }
 
   .mcp-flat .mcp-sidebar-switcher-tab[data-active="true"] {
     font-weight: var(--font-weight-semibold);
-    color: var(--color-hero-bg);
-    border-bottom-color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
+    border-bottom-color: var(--color-fg-primary);
   }
 
   .mcp-flat .mcp-sidebar-link {
@@ -937,24 +947,25 @@
   }
 
   .mcp-flat .mcp-sidebar-link:hover {
-    color: var(--color-hero-bg);
+    color: var(--color-fg-primary);
     background: var(--color-bg-secondary);
   }
 
   .mcp-flat .mcp-sidebar-link-active,
   .mcp-flat .mcp-doc-left a[aria-current='location'] {
+    --focus-outline: 2px solid var(--color-on-signal);
     border: none;
     padding: 6px 10px;
     border-radius: 0;
     background: var(--color-signal);
-    color: var(--color-hero-bg);
+    color: var(--color-on-signal);
     font-weight: var(--font-weight-semibold);
   }
 
   .mcp-flat .mcp-sidebar-link-active:hover,
   .mcp-flat .mcp-doc-left a[aria-current='location']:hover {
     background: var(--color-signal);
-    color: var(--color-hero-bg);
+    color: var(--color-on-signal);
   }
 
   .mcp-flat .mcp-callout-content {
