@@ -2,39 +2,40 @@
   .site-footer {
     margin-top: auto;
     background-color: var(--color-bg-secondary);
-    border-top: 1px solid var(--color-border);
+    border-top: 2px solid var(--color-hero-bg);
     width: 100%;
   }
 
   .site-footer-inner {
     max-width: 1200px;
     margin-inline: auto;
-    padding: 56px 0 40px;
+    padding: 48px 0 36px;
     display: flex;
     flex-direction: column;
-    gap: 56px;
+    gap: 36px;
   }
 
   .site-footer-feeds-band {
     display: flex;
     align-items: flex-start;
+    gap: 64px;
     width: 100%;
   }
 
   .site-footer-feeds-intro {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    width: 320px;
+    gap: 8px;
+    width: 280px;
     flex-shrink: 0;
   }
 
   .site-footer-feeds-heading {
     font-family: var(--font-sans);
-    font-size: 17px;
+    font-size: 18px;
     font-weight: var(--font-weight-semibold);
     line-height: 24px;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
     color: var(--color-hero-bg);
     margin: 0;
   }
@@ -44,7 +45,6 @@
     font-size: 15px;
     line-height: 22px;
     color: var(--color-fg-muted-warm);
-    max-width: 272px;
     margin: 0;
   }
 
@@ -52,7 +52,7 @@
     color: var(--color-hero-bg);
     text-decoration: underline;
     text-decoration-thickness: 1px;
-    text-decoration-color: var(--color-border);
+    text-decoration-color: var(--color-border-hover);
     text-underline-offset: 4px;
   }
 
@@ -63,37 +63,61 @@
   .site-footer-feeds-list {
     display: flex;
     flex-direction: column;
-    flex-grow: 1;
-    gap: 10px;
+    flex: 1;
+    min-width: 0;
   }
 
   .site-footer-feed-row {
     display: flex;
     align-items: baseline;
+    justify-content: space-between;
+    gap: 24px;
     width: 100%;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .site-footer-feed-row:first-child {
+    padding-top: 0;
+  }
+
+  .site-footer-feed-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
   }
 
   .site-footer-feed-url {
     font-family: var(--font-mono);
-    font-size: 15px;
-    line-height: 24px;
+    font-size: 14px;
+    line-height: 22px;
     color: var(--color-hero-bg);
-    text-decoration: none;
-    width: 300px;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: var(--color-border-hover);
+    text-underline-offset: 4px;
     flex-shrink: 0;
   }
 
+  .site-footer-feed-copy {
+    appearance: none;
+    background: transparent;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+  }
+
   .site-footer-feed-url:hover {
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 4px;
+    color: var(--color-action-primary);
+    text-decoration-color: var(--color-action-primary);
   }
 
   .site-footer-feed-desc {
     font-family: var(--font-sans);
-    font-size: 15px;
-    line-height: 24px;
+    font-size: 14px;
+    line-height: 22px;
     color: var(--color-fg-muted-warm);
+    text-align: right;
     margin: 0;
   }
 
@@ -102,6 +126,8 @@
     align-items: center;
     justify-content: space-between;
     width: 100%;
+    padding-top: 24px;
+    border-top: 1px solid var(--color-border);
   }
 
   .site-footer-links {
@@ -138,49 +164,52 @@
     .site-footer-inner {
       padding-inline: 24px;
     }
+
+    .site-footer-feeds-band {
+      gap: 40px;
+    }
   }
 
   @media (max-width: 767px) {
     .site-footer-inner {
-      padding: 40px 20px 44px;
+      padding: 36px 20px 40px;
       gap: 28px;
     }
 
     .site-footer-feeds-band {
       flex-direction: column;
-      gap: 28px;
+      gap: 20px;
     }
 
     .site-footer-feeds-intro {
       width: 100%;
     }
 
-    .site-footer-feeds-copy {
-      max-width: none;
-    }
-
     .site-footer-feeds-list {
-      gap: 16px;
       width: 100%;
     }
 
     .site-footer-feed-row {
       flex-direction: column;
-      gap: 2px;
+      align-items: flex-start;
+      gap: 4px;
+      padding: 14px 0;
     }
 
     .site-footer-feed-url {
-      width: auto;
+      max-width: 100%;
+      overflow-wrap: anywhere;
     }
 
     .site-footer-feed-desc {
-      line-height: 22px;
+      text-align: left;
     }
 
     .site-footer-bottom-band {
       flex-direction: column;
       align-items: flex-start;
-      gap: 8px;
+      gap: 12px;
+      padding-top: 20px;
     }
 
     .site-footer-links {
