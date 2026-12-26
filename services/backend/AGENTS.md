@@ -42,6 +42,15 @@ All request/response shapes are validated with Zod schemas from
 request body, put the schema in `libs/api-contracts/src/` first, then consume
 it here via `validateBody(SchemaName)`.
 
+## Dedupe
+
+- `services/publish/same-start.ts` runs first: same title + venue + start is a
+  duplicate even when ticket links differ. Reworded titles only produce
+  `possible_duplicates` on the publish result; they never block.
+- `services/publish/dedupe.ts` then scores looser matches within the date window.
+- `scripts/dedupe-report.ts <city-feed.json>...` lists likely duplicates already
+  published, by the same rules. It deletes nothing.
+
 ## Migration runner
 
 - Reads `.sql` files from `platform/database/postgres/migrations/` (glob +

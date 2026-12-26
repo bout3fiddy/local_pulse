@@ -203,10 +203,15 @@ async function runPublish(args: string[], jsonOutput: boolean): Promise<void> {
 
     if (jsonOutput) {
       process.stdout.write(
-        `${JSON.stringify({ status: "published", poster_id: result.poster_id, event_url: fullUrl })}\n`,
+        `${JSON.stringify({ status: "published", poster_id: result.poster_id, event_url: fullUrl, possible_duplicates: result.possible_duplicates })}\n`,
       );
     } else {
       process.stdout.write(`${fullUrl}\n`);
+      for (const other of result.possible_duplicates) {
+        process.stderr.write(
+          `Possible duplicate at the same time: "${other.title}" at ${other.venue_name} (${other.poster_id})\n`,
+        );
+      }
     }
   } catch (err) {
     // Best-effort cleanup of transient draft + uploaded draft-bucket objects.
