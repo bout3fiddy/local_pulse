@@ -1,4 +1,5 @@
 import { Show } from 'solid-js';
+import InkVignette from '@/components/ui/InkVignette';
 
 interface EventPageEmptyProps {
   errorMessage: string | null;
@@ -9,6 +10,7 @@ interface EventPageEmptyProps {
 export default function EventPageEmpty(props: EventPageEmptyProps) {
   return (
     <main class="event-page-empty">
+      <InkVignette name="raincoat" class="event-page-empty-art" />
       <h1 class="event-page-empty-heading">
         {props.errorMessage ? 'Something went wrong' : 'Event not found'}
       </h1>

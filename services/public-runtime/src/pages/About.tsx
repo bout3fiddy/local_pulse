@@ -1,5 +1,6 @@
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
 import { Header, Footer } from '@/components/layout';
+import InkVignette from '@/components/ui/InkVignette';
 import { usePageTitle } from '@/hooks/usePageTitle';
 
 const CREATOR_LINKS = [
@@ -74,7 +75,8 @@ function About() {
                 </button>
               </div>
 
-              <div class="about-quote-card">
+              <div class="ink-rule ink-rule--pulse" />
+              <div class="about-quote-card ink-rule ink-rule--bottom">
                 <blockquote class="about-quote-card-body">
                   <p>
                     A society is defined by its boundaries, a{' '}
@@ -101,6 +103,7 @@ function About() {
                       </span>
                     </span>
                   </a>
+                  <InkVignette name="bike" class="about-quote-card-art" />
                 </div>
               </div>
 
@@ -141,7 +144,7 @@ function About() {
 
               </div>
 
-              <hr class="about-divider" />
+              <hr class="about-divider ink-rule ink-rule--fine" />
 
               <div class="about-columns">
                 <p class="about-text">
@@ -160,7 +163,7 @@ function About() {
 
               </div>
 
-              <hr class="about-divider" />
+              <hr class="about-divider ink-rule ink-rule--fine" />
 
               <div class="about-columns">
                 <p class="about-text">
@@ -185,7 +188,7 @@ function About() {
                   alt="Swadhin Nanda's signature"
                   class="about-signatory-svg"
                 />
-                <div class="about-signatory-line" />
+                <div class="about-signatory-line ink-rule ink-rule--fine" />
                 <p class="about-signatory-name">Swadhin Nanda</p>
                 <p class="about-signatory-role">CREATOR</p>
               </div>

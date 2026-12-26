@@ -15,6 +15,8 @@ import { fetchCatalog, type CatalogCity, type CatalogResponse } from '@/lib/api/
 import { fetchEvents } from '@/lib/api/events';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useMobile } from '@/design-system';
+import InkTide from '@/components/ui/InkTide';
+import InkVignette from '@/components/ui/InkVignette';
 import ActiveCitiesInk from './ActiveCitiesInk';
 import TonightPosters from './TonightPosters';
 import UtrechtHero from './UtrechtHero';
@@ -483,13 +485,17 @@ export default function CatalogHome() {
           {/* Later tonight */}
           <Show when={visibleTonightEvents().length > 0 || todayByCity().length > 0}>
             <section class="catalog-section catalog-tonight-section">
+              <InkTide edge="top" />
               <div class="catalog-tonight-header">
-                <h2 class="catalog-tonight-heading">
-                  <span class="catalog-desktop-only">
-                    Later tonight, from {tonightEventsForCountry().fromLabel}
-                  </span>
-                  <span class="catalog-mobile-only">Later tonight</span>
-                </h2>
+                <div class="catalog-tonight-title-row">
+                  <h2 class="catalog-tonight-heading">
+                    <span class="catalog-desktop-only">
+                      Later tonight, from {tonightEventsForCountry().fromLabel}
+                    </span>
+                    <span class="catalog-mobile-only">Later tonight</span>
+                  </h2>
+                  <InkVignette name="notes" onBand class="catalog-tonight-notes" />
+                </div>
 
                 <div class="catalog-tonight-controls">
                   <span class="catalog-tonight-meta catalog-desktop-only">
@@ -524,7 +530,7 @@ export default function CatalogHome() {
               </Show>
 
               <Show when={todayByCity().length > 0}>
-                <div class="catalog-today-by-city">
+                <div class="catalog-today-by-city ink-rule ink-rule--fine">
                   <h3 class="catalog-today-by-city-heading">Today by city</h3>
                   <div class="catalog-today-by-city-list">
                     <For each={todayByCity()}>
@@ -554,6 +560,7 @@ export default function CatalogHome() {
                   </div>
                 </div>
               </Show>
+              <InkTide edge="bottom" />
             </section>
           </Show>
 
@@ -594,7 +601,7 @@ export default function CatalogHome() {
             <Show
               when={directoryOrder() === 'country'}
               fallback={
-                <div class="catalog-az-grid">
+                <div class="catalog-az-grid ink-rule">
                   <For each={citiesAlpha()}>
                     {(city) => (
                       <A href={`/cities/${city.slug}`} class="catalog-dir-city-link">
@@ -608,8 +615,8 @@ export default function CatalogHome() {
                 </div>
               }
             >
-              <div class="catalog-countries-list">
-                <div class="catalog-countries-head catalog-desktop-only">
+              <div class="catalog-countries-list ink-rule">
+                <div class="catalog-countries-head ink-rule ink-rule--bottom ink-rule--fine catalog-desktop-only">
                   <span class="catalog-countries-head-name">Country</span>
                   <span class="catalog-countries-head-num">Cities</span>
                   <span class="catalog-countries-head-num">Upcoming</span>

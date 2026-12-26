@@ -47,7 +47,12 @@ duplicates an existing scale. Before writing any literal, search here first.
 ### Paper
 
 - `--paper-grain` — theme-tinted grain tile. `.paper-ground` in `Layout.tsx` applies it once under every route, so page wrappers stay transparent; opaque full-width bars (the header) repeat it.
-- `--paper-tooth` — mask for large printed headings.
+- `--paper-tooth` — mask for large printed headings and yellow washes.
+
+### Ink
+
+- `--ink-rule`, `--ink-rule-pulse`, `--ink-stroke` — masks for section rules and current-tab strokes, drawn by the canvas pen (`bun run ink:generate`). Use the `ink-rule` class rather than the token; recolour with `--ink-rule-color`.
+- `--ink-patch` — clip-path with the uneven outline of a dab of colour (selected date, Tickets button).
 
 ### Shape + typography
 

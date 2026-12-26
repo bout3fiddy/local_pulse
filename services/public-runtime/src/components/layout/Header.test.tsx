@@ -30,7 +30,9 @@ describe('Header', () => {
 
   it('is always visible unless a page asks it to emerge', () => {
     render(() => <Header />);
-    expect(screen.getByRole('banner')).toHaveClass('site-header', { exact: true });
+    const header = screen.getByRole('banner');
+    expect(header).toHaveClass('site-header');
+    expect(header).not.toHaveClass('site-header--emergent');
   });
 
   it('emerges when revealed and stays reachable by keyboard before that', () => {

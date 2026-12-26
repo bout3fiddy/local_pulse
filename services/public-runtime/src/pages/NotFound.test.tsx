@@ -22,6 +22,7 @@ describe('NotFound', () => {
     expect(
       screen.getByText(/doesn't exist or has been moved/i)
     ).toBeInTheDocument();
+    expect(container.querySelector('main canvas.ink-vignette')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByRole('link', { name: /back to events/i })).toHaveAttribute('href', '/');
   });
 });

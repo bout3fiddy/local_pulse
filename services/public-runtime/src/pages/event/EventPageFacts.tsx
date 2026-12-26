@@ -36,7 +36,7 @@ export default function EventPageFacts(props: EventPageFactsProps) {
 
   return (
     <aside class="event-page-facts" aria-label="Event details">
-      <dl class="event-page-facts-list">
+      <dl class="event-page-facts-list ink-rule">
         <Show when={props.statusText()}>
           {(status) => (
             <div class="event-page-fact-row">
