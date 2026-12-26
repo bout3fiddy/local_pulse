@@ -5,7 +5,10 @@ import { installDeployRecoveryHandlers } from './lib/deployRecovery';
 import { initFrontendSentry, reportRecoveryEvent } from './lib/sentry';
 import { buildServiceWorkerPath } from './lib/serviceWorkerPath';
 import { hardResetPwaShell } from './lib/serviceWorkerReset';
+import { initTheme } from './lib/theme';
 import './styles/index.css';
+
+initTheme();
 
 // Activate deferred CSS — the full stylesheet ships with media="print" to avoid
 // render-blocking; swap to "all" once JS runs (CSP-safe, no inline handler).

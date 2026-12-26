@@ -194,14 +194,15 @@ body {
 }
 
 .mcp-flat .mcp-mobile-section-tab:hover {
-  color: var(--color-hero-bg);
+  color: var(--color-fg-primary);
 }
 
 .mcp-flat .mcp-mobile-section-tab[data-active='true'] {
+  --focus-outline: 2px solid var(--color-on-signal);
   background-color: var(--color-signal);
-  color: var(--color-hero-bg);
+  color: var(--color-on-signal);
   font-weight: var(--font-weight-semibold);
-  border-bottom-color: var(--color-hero-bg);
+  border-bottom-color: var(--color-on-signal);
 }
 
 .mcp-flat .mcp-mobile-doc-selector {
@@ -244,8 +245,8 @@ body {
 
 .mcp-flat .mcp-mobile-doc-tab[data-active='true'] {
   font-weight: var(--font-weight-semibold);
-  color: var(--color-hero-bg);
-  border-bottom-color: var(--color-hero-bg);
+  color: var(--color-fg-primary);
+  border-bottom-color: var(--color-fg-primary);
 }
 
 .mcp-flat .mcp-prev-next-btn {
@@ -255,7 +256,7 @@ body {
   font-family: var(--font-sans), sans-serif;
   font-size: 14px;
   font-weight: var(--font-weight-medium);
-  color: var(--color-hero-bg);
+  color: var(--color-fg-primary);
   background: none;
   border: none;
   padding: 6px 10px;

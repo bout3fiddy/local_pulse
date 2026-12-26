@@ -66,7 +66,11 @@ export const CodeSnippet = (props: {
       const shikiLang = lang === "text" ? "txt" : lang;
       return codeToHtml(code, {
         lang: shikiLang,
-        theme: "github-light",
+        themes: {
+          dark: "github-dark-default",
+          light: "github-light",
+        },
+        defaultColor: false,
       });
     },
   );
