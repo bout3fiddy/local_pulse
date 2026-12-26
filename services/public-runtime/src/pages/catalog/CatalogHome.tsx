@@ -12,7 +12,7 @@ import { A, useLocation, useNavigate, useSearchParams } from '@solidjs/router';
 import type { EventSummary } from '@localpulse/api-contracts';
 import { Header, Footer } from '@/components/layout';
 import { fetchCatalog, type CatalogCity, type CatalogResponse } from '@/lib/api/catalog';
-import { fetchEvents } from '@/lib/api/events';
+import { fetchEventsOnDay } from '@/lib/api/events';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useMobile } from '@/design-system';
 import InkTide from '@/components/ui/InkTide';
@@ -28,6 +28,7 @@ import {
   formatNumber,
   formatShortDayHeading,
   formatWeekRangeLabel,
+  getEventPrimaryIsoForDay,
   getEventStartMinutes,
   getZonedDayKey,
   groupCitiesByCountry,
@@ -69,13 +70,9 @@ export default function CatalogHome() {
     todayKey,
     async (day) => {
       try {
-        const res = await fetchEvents({
-          date_from: day,
-          date_to: day,
-          limit: 100,
-        });
-        lastTonight = { day, events: res.events };
-        return res.events;
+        const events = await fetchEventsOnDay(day);
+        lastTonight = { day, events };
+        return events;
       } catch {
         return [] as EventSummary[];
       }
@@ -241,14 +238,18 @@ export default function CatalogHome() {
         ? all.filter((ev) => ev.venue_city && allowedCities.has(ev.venue_city.toLowerCase()))
         : all;
 
+    // A repeating event's main date can be another day, so read today's own start time.
+    const startMinutes = (ev: EventSummary) =>
+      getEventStartMinutes(getEventPrimaryIsoForDay(ev, todayKey()));
+
     const sorted = [...scoped].sort((a, b) => {
-      const minA = getEventStartMinutes(a.event_datetime) ?? 0;
-      const minB = getEventStartMinutes(b.event_datetime) ?? 0;
+      const minA = startMinutes(a) ?? 0;
+      const minB = startMinutes(b) ?? 0;
       return minA - minB || a.title.localeCompare(b.title);
     });
 
     const late = sorted.filter((ev) => {
-      const m = getEventStartMinutes(ev.event_datetime);
+      const m = startMinutes(ev);
       return m !== null && m >= 21 * 60;
     });
     if (late.length > 0) {
@@ -256,7 +257,7 @@ export default function CatalogHome() {
     }
 
     const evening = sorted.filter((ev) => {
-      const m = getEventStartMinutes(ev.event_datetime);
+      const m = startMinutes(ev);
       return m !== null && m >= 18 * 60;
     });
     if (evening.length > 0) {

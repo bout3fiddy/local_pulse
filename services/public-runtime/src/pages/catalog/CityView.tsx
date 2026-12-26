@@ -5,6 +5,7 @@ import {
   createMemo,
   createResource,
   createSignal,
+  on,
   onCleanup,
 } from 'solid-js';
 import { A, useNavigate, useParams, useSearchParams } from '@solidjs/router';
@@ -59,6 +60,13 @@ function parseDateParam(
     return { kind: 'month', monthKey: raw, label: getMonthName(monthNum, false) };
   }
   return { kind: 'today' };
+}
+
+function toDateParam(selection: CalendarSelection): string | undefined {
+  if (selection.kind === 'today') return undefined;
+  if (selection.kind === 'day') return selection.dayKey;
+  if (selection.kind === 'month') return selection.monthKey.replace(/\+$/, '');
+  return selection.kind;
 }
 
 export default function CityView() {
@@ -121,20 +129,36 @@ export default function CityView() {
   let streamRef: HTMLDivElement | undefined;
 
   // Reset per-city state when navigating to a different city
-  createEffect(() => {
-    const _slug = params.citySlug;
-    void _slug;
-    setActiveKind(null);
-    setFreeOnly(false);
-    setBefore18Open(false);
-    setTomorrowExpanded(false);
-    setExpandedWeekDays({});
-    setVisibleWeekCount(1);
-    setContinuationDayLimit(CONTINUATION_PAGE_DAYS);
-    setPreAutoRefocusSelection(null);
-    setScrollDayKey(null);
-    setSelection(parseDateParam(searchParams.date, todayKey()));
-  });
+  createEffect(
+    on(
+      () => params.citySlug,
+      () => {
+        setActiveKind(null);
+        setFreeOnly(false);
+        setBefore18Open(false);
+        setTomorrowExpanded(false);
+        setExpandedWeekDays({});
+        setVisibleWeekCount(1);
+        setContinuationDayLimit(CONTINUATION_PAGE_DAYS);
+        setPreAutoRefocusSelection(null);
+        setScrollDayKey(null);
+        setSelection(parseDateParam(searchParams.date, todayKey()));
+      },
+      { defer: true },
+    ),
+  );
+
+  // Follow the URL's date (back, forward, links), leaving filters and our own updates alone
+  createEffect(
+    on(
+      () => searchParams.date,
+      (date) => {
+        const next = parseDateParam(date, todayKey());
+        if (toDateParam(next) !== toDateParam(selection())) setSelection(next);
+      },
+      { defer: true },
+    ),
+  );
 
   // Track which day section is currently near the top of the viewport while scrolling
   createEffect(() => {
@@ -381,19 +405,7 @@ export default function CityView() {
   };
 
   const syncDateParam = (next: CalendarSelection) => {
-    if (next.kind === 'today') {
-      setSearchParams({ date: undefined }, { replace: true });
-    } else if (next.kind === 'tomorrow') {
-      setSearchParams({ date: 'tomorrow' }, { replace: true });
-    } else if (next.kind === 'next-week') {
-      setSearchParams({ date: 'next-week' }, { replace: true });
-    } else if (next.kind === 'weekend') {
-      setSearchParams({ date: 'weekend' }, { replace: true });
-    } else if (next.kind === 'day') {
-      setSearchParams({ date: next.dayKey }, { replace: true });
-    } else if (next.kind === 'month') {
-      setSearchParams({ date: next.monthKey.replace(/\+$/, '') }, { replace: true });
-    }
+    setSearchParams({ date: toDateParam(next) }, { replace: true });
   };
 
   const reconcileSelectionAfterFilter = () => {
@@ -430,12 +442,13 @@ export default function CityView() {
   };
 
   // Auto-refocus on initial load when URL has ?family=1 / ?free=1 and no explicit ?date=
-  createEffect(() => {
-    if (!cityFeed()) return;
-    if (searchParams.date) return;
-    if (!familyOnly() && !freeOnly()) return;
-    reconcileSelectionAfterFilter();
-  });
+  createEffect(
+    on(cityFeed, (feed) => {
+      if (!feed || searchParams.date) return;
+      if (!familyOnly() && !freeOnly()) return;
+      reconcileSelectionAfterFilter();
+    }),
+  );
 
   const toggleFamilyOnly = () => {
     setFamilyOnly((prev) => !prev);

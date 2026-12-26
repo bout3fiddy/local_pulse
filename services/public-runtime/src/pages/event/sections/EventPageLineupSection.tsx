@@ -15,11 +15,15 @@ export default function EventPageLineupSection(
   props: EventPageLineupSectionProps,
 ) {
   const hasEntities = () => props.entities().length > 0;
-  const hasPerformersFallback = () =>
-    !hasEntities() && props.performers().length > 0;
+  // Performers without a detailed entry of their own
+  const otherPerformers = () => {
+    const nameKey = (name: string) => name.trim().toLowerCase();
+    const detailed = new Set(props.entities().map((entity) => nameKey(entity.name)));
+    return props.performers().filter((name) => !detailed.has(nameKey(name)));
+  };
 
   return (
-    <Show when={hasEntities() || hasPerformersFallback()}>
+    <Show when={hasEntities() || otherPerformers().length > 0}>
       <section class="event-page-section ink-rule">
         <h2 class="catalog-section-heading event-page-section-heading">
           Line-up
@@ -74,9 +78,9 @@ export default function EventPageLineupSection(
           </ul>
         </Show>
 
-        <Show when={hasPerformersFallback()}>
+        <Show when={otherPerformers().length > 0}>
           <ul class="event-page-performers-list">
-            <For each={props.performers()}>
+            <For each={otherPerformers()}>
               {(performer) => (
                 <li class="event-page-performer-item">{performer}</li>
               )}

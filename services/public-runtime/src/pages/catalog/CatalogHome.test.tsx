@@ -14,7 +14,7 @@ vi.mock('@/lib/api/catalog', () => ({
 }));
 
 vi.mock('@/lib/api/events', () => ({
-  fetchEvents: (...args: unknown[]) => fetchEventsMock(...args),
+  fetchEventsOnDay: (...args: unknown[]) => fetchEventsMock(...args),
 }));
 
 const SAMPLE_CATALOG: CatalogResponse = {
@@ -74,19 +74,15 @@ describe('CatalogHome', () => {
     fetchCatalogMock.mockReset();
     fetchEventsMock.mockReset();
     fetchCatalogMock.mockResolvedValue(SAMPLE_CATALOG);
-    fetchEventsMock.mockResolvedValue({
-      events: [
-        buildEventSummary({
-          poster_id: 'ev-1',
-          title: 'Masters of Comedy',
-          venue_name: 'Comedy Café',
-          venue_city: 'Amsterdam',
-          event_datetime: '2026-12-26T21:00:00+01:00',
-        }),
-      ],
-      total: 1,
-      has_more: false,
-    });
+    fetchEventsMock.mockResolvedValue([
+      buildEventSummary({
+        poster_id: 'ev-1',
+        title: 'Masters of Comedy',
+        venue_name: 'Comedy Café',
+        venue_city: 'Amsterdam',
+        event_datetime: '2026-12-26T21:00:00+01:00',
+      }),
+    ]);
   });
 
   // First in the file on purpose: later tests start with a remembered catalog.

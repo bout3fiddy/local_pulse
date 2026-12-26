@@ -52,21 +52,19 @@ Requires local Railway environment (DATABASE_PUBLIC_URL or DATABASE_URL + R2_*).
 `);
 }
 
-function requireDatabaseUrl(): string {
+export function requireDatabaseUrl(): void {
   const url = process.env.DATABASE_PUBLIC_URL ?? process.env.DATABASE_URL;
   if (!url || !url.trim()) {
     throw new Error(
       "Refusing to run without database access: set DATABASE_PUBLIC_URL or DATABASE_URL (e.g. via `railway run -- bun run lp:write ...`).",
     );
   }
-  // Ensure `getPool()` (which reads DATABASE_URL via getSettings) uses the resolved URL.
-  if (!process.env.DATABASE_URL) {
-    process.env.DATABASE_URL = url;
-  }
-  return url;
+  // `getPool()` reads DATABASE_URL, which under `railway run` is the private address
+  // this machine cannot reach.
+  process.env.DATABASE_URL = url;
 }
 
-async function readEventJson(pathArg: string): Promise<EventDraftData> {
+export async function readEventJson(pathArg: string): Promise<EventDraftData> {
   const rawText =
     pathArg === "-"
       ? await new Response(Bun.stdin.stream()).text()
@@ -84,7 +82,8 @@ async function readEventJson(pathArg: string): Promise<EventDraftData> {
   ) {
     const parsedInput = EventInputObjectSchema.parse(raw);
     const { intro, lineup_focus, experience_focus } = parsedInput.description;
-    const paragraphs = [intro, lineup_focus, experience_focus]
+    // The event page shows `description` first, so the intro stays out of the paragraphs.
+    const paragraphs = [lineup_focus, experience_focus]
       .map((s) => s.trim())
       .filter(Boolean);
     const flattened = {
@@ -287,8 +286,10 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err: unknown) => {
-  const message = err instanceof Error ? err.message : String(err);
-  process.stderr.write(`Error: ${message}\n`);
-  process.exit(1);
-});
+if (import.meta.main) {
+  main().catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err);
+    process.stderr.write(`Error: ${message}\n`);
+    process.exit(1);
+  });
+}

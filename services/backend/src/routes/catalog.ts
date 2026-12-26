@@ -83,6 +83,38 @@ function buildEventUrl(event: EventSummary, siteUrl: string): string {
   return toAbsoluteUrl(path, siteUrl);
 }
 
+/**
+ * Start times to export: every distinct date from today on, or the main date when none is left.
+ * The main date keeps the bare poster UID so calendars already subscribed do not duplicate it.
+ */
+function icsOccurrences(
+  event: EventSummary,
+  now: Date,
+): { uid: string; start: Date }[] {
+  const main = parseIsoToDate(event.event_datetime ?? event.event_datetimes?.[0]);
+  const byTime = new Map<number, Date>();
+  for (const raw of [event.event_datetime, ...(event.event_datetimes ?? [])]) {
+    const start = parseIsoToDate(raw);
+    if (start) byTime.set(start.getTime(), start);
+  }
+  const startOfToday = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
+  const upcoming = [...byTime.values()]
+    .filter((start) => start.getTime() >= startOfToday)
+    .sort((a, b) => a.getTime() - b.getTime());
+  const starts = upcoming.length > 0 ? upcoming : main ? [main] : [];
+  return starts.map((start) => ({
+    uid:
+      start.getTime() === main?.getTime()
+        ? `${event.poster_id}@localpulse.nl`
+        : `${event.poster_id}-${formatIcsUtc(start)}@localpulse.nl`,
+    start,
+  }));
+}
+
 /** Render an RFC 5545 iCalendar feed for a city's upcoming events. */
 export function buildCityIcsFeed(
   feed: CityCatalogFeed,
@@ -101,26 +133,25 @@ export function buildCityIcsFeed(
   ];
 
   for (const event of feed.events) {
-    const startRaw = event.event_datetime ?? event.event_datetimes?.[0] ?? null;
-    const start = parseIsoToDate(startRaw);
-    if (!start) continue;
-    const end = new Date(start.getTime() + DEFAULT_EVENT_DURATION_MS);
     const location = [event.venue_name, event.venue_city]
       .filter((part): part is string => Boolean(part && part.trim()))
       .join(", ");
     const url = buildEventUrl(event, siteUrl);
 
-    lines.push("BEGIN:VEVENT");
-    lines.push(`UID:${event.poster_id}@localpulse.nl`);
-    lines.push(`DTSTAMP:${dtstamp}`);
-    lines.push(`DTSTART:${formatIcsUtc(start)}`);
-    lines.push(`DTEND:${formatIcsUtc(end)}`);
-    lines.push(`SUMMARY:${escapeIcsText(event.title)}`);
-    if (location) {
-      lines.push(`LOCATION:${escapeIcsText(location)}`);
+    for (const { uid, start } of icsOccurrences(event, now)) {
+      const end = new Date(start.getTime() + DEFAULT_EVENT_DURATION_MS);
+      lines.push("BEGIN:VEVENT");
+      lines.push(`UID:${uid}`);
+      lines.push(`DTSTAMP:${dtstamp}`);
+      lines.push(`DTSTART:${formatIcsUtc(start)}`);
+      lines.push(`DTEND:${formatIcsUtc(end)}`);
+      lines.push(`SUMMARY:${escapeIcsText(event.title)}`);
+      if (location) {
+        lines.push(`LOCATION:${escapeIcsText(location)}`);
+      }
+      lines.push(`URL:${url}`);
+      lines.push("END:VEVENT");
     }
-    lines.push(`URL:${url}`);
-    lines.push("END:VEVENT");
   }
 
   lines.push("END:VCALENDAR");

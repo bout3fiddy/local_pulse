@@ -13,6 +13,25 @@ export async function fetchEvents(
   return api.get<EventsResponse>(`/events${queryString}`);
 }
 
+const DAY_PAGE_SIZE = 100;
+const DAY_MAX_PAGES = 10;
+
+/** Every event on one day. The API pages by start time, so stopping early drops the evening. */
+export async function fetchEventsOnDay(day: string): Promise<EventsResponse["events"]> {
+  const events: EventsResponse["events"] = [];
+  for (let page = 0; page < DAY_MAX_PAGES; page += 1) {
+    const res = await fetchEvents({
+      date_from: day,
+      date_to: day,
+      limit: DAY_PAGE_SIZE,
+      offset: page * DAY_PAGE_SIZE,
+    });
+    events.push(...res.events);
+    if (!res.has_more) break;
+  }
+  return events;
+}
+
 export async function fetchEventDetail(
   posterId: string,
   options?: { cache?: RequestCache },

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchEvents,
+  fetchEventsOnDay,
   fetchEventDetail,
   fetchEventDetailBySlug,
   fetchEventDetailsBatch,
@@ -40,6 +41,16 @@ describe('events api', () => {
 
     await fetchEventDetailsBatch(['a', 'b']);
     expect(apiMock.post).toHaveBeenCalledWith('/events/batch', { poster_ids: ['a', 'b'] });
+  });
+
+  it('reads every page of a day', async () => {
+    apiMock.get
+      .mockResolvedValueOnce({ events: [{ poster_id: 'matinee' }], has_more: true })
+      .mockResolvedValueOnce({ events: [{ poster_id: 'late' }], has_more: false });
+
+    const events = await fetchEventsOnDay('2026-12-27');
+    expect(events.map((e) => e.poster_id)).toEqual(['matinee', 'late']);
+    expect(apiMock.get).toHaveBeenCalledTimes(2);
   });
 
   it('fetches event detail with cache option', async () => {

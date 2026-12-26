@@ -26,11 +26,16 @@ export default function EventPageFacts(props: EventPageFactsProps) {
   const [datesExpanded, setDatesExpanded] = createSignal(false);
 
   const venue = () => splitVenueDisplay(props.venueName(), props.venueCity());
+  // Collapsed, the list starts late enough to include today's date.
+  const firstVisibleDate = () => {
+    const { dateLines, todayLineIndex } = props.schedule();
+    if (datesExpanded() || (todayLineIndex ?? 0) < COLLAPSED_DATES_LIMIT) return 0;
+    return Math.min(todayLineIndex!, dateLines.length - COLLAPSED_DATES_LIMIT);
+  };
   const visibleDateLines = () => {
     const lines = props.schedule().dateLines;
-    return datesExpanded() || lines.length <= COLLAPSED_DATES_LIMIT
-      ? lines
-      : lines.slice(0, COLLAPSED_DATES_LIMIT);
+    if (datesExpanded()) return lines;
+    return lines.slice(firstVisibleDate(), firstVisibleDate() + COLLAPSED_DATES_LIMIT);
   };
   const hasHiddenDates = () =>
     props.schedule().dateLines.length > COLLAPSED_DATES_LIMIT;
@@ -65,7 +70,7 @@ export default function EventPageFacts(props: EventPageFactsProps) {
                   <For each={visibleDateLines()}>
                     {(line, idx) => (
                       <span class="event-page-date-line">
-                        <Show when={idx() === 0 && props.schedule().isToday}>
+                        <Show when={firstVisibleDate() + idx() === props.schedule().todayLineIndex}>
                           <span class="event-page-today-prefix">Today</span>{' '}
                         </Show>
                         {line}

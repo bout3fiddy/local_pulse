@@ -15,7 +15,8 @@ const MS_PER_24H = 24 * 60 * 60 * 1000;
 
 export interface EventScheduleDisplay {
   hasDate: boolean;
-  isToday: boolean;
+  /** Which of `dateLines` is happening today, if any. */
+  todayLineIndex: number | null;
   dateLines: string[];
   timeText: string | null;
   primaryDayKey: string | null;
@@ -189,7 +190,7 @@ export function formatEventSchedule(
   if (normalized.length === 0) {
     return {
       hasDate: false,
-      isToday: false,
+      todayLineIndex: null,
       dateLines: ['Date not announced'],
       timeText: null,
       primaryDayKey: null,
@@ -199,7 +200,8 @@ export function formatEventSchedule(
 
   const todayKey = getZonedDayKey(now, VENUE_TIMEZONE) ?? normalized[0]!.startKey;
   const currentYear = parseDayKey(todayKey)?.year ?? new Date().getUTCFullYear();
-  const isToday = normalized.some((r) => isRangeActiveToday(r, todayKey));
+  const todayRange = normalized.find((r) => isRangeActiveToday(r, todayKey));
+  const onlyLineIndex = todayRange ? 0 : null;
   const primaryDayKey = pickPrimaryDayKey(normalized, todayKey);
   const breadcrumbDateLabel = formatShortDateWithYear(primaryDayKey, currentYear);
 
@@ -209,7 +211,7 @@ export function formatEventSchedule(
     if (only.isLongRun && only.stopKey) {
       return {
         hasDate: true,
-        isToday,
+        todayLineIndex: onlyLineIndex,
         dateLines: [formatDateRangeText(only.startKey, only.stopKey, currentYear)],
         timeText: null,
         primaryDayKey,
@@ -218,7 +220,7 @@ export function formatEventSchedule(
     }
     return {
       hasDate: true,
-      isToday,
+      todayLineIndex: onlyLineIndex,
       dateLines: [formatLongDateWithYear(only.startKey, currentYear)],
       timeText: only.timeText,
       primaryDayKey,
@@ -232,7 +234,7 @@ export function formatEventSchedule(
     const times = [...new Set(normalized.map((r) => r.timeText).filter((t): t is string => Boolean(t)))];
     return {
       hasDate: true,
-      isToday,
+      todayLineIndex: onlyLineIndex,
       dateLines: [formatLongDateWithYear(uniqueDayKeys[0]!, currentYear)],
       timeText: times.length > 0 ? times.join(', ') : null,
       primaryDayKey,
@@ -254,7 +256,7 @@ export function formatEventSchedule(
     const unit = isDaytime ? 'days' : 'nights';
     return {
       hasDate: true,
-      isToday,
+      todayLineIndex: onlyLineIndex,
       dateLines: [`${rangeLabel}, ${normalized.length} ${unit}`],
       timeText: firstTime,
       primaryDayKey,
@@ -264,12 +266,11 @@ export function formatEventSchedule(
 
   // 4. Scattered dates (or consecutive dates with varying times)
   if (!hasAnyLongRun && allSameTime && firstTime) {
-    const lines = [
-      ...new Set(normalized.map((r) => formatLongDateWithYear(r.startKey, currentYear))),
-    ];
+    const lineFor = (r: NormalizedRange) => formatLongDateWithYear(r.startKey, currentYear);
+    const lines = [...new Set(normalized.map(lineFor))];
     return {
       hasDate: true,
-      isToday,
+      todayLineIndex: todayRange ? lines.indexOf(lineFor(todayRange)) : null,
       dateLines: lines,
       timeText: firstTime,
       primaryDayKey,
@@ -277,18 +278,19 @@ export function formatEventSchedule(
     };
   }
 
-  const lines = normalized.map((r) => {
+  const lineFor = (r: NormalizedRange) => {
     if (r.isLongRun && r.stopKey) {
       return formatDateRangeText(r.startKey, r.stopKey, currentYear);
     }
     const label = formatLongDateWithYear(r.startKey, currentYear);
     return r.timeText ? `${label}, ${r.timeText}` : label;
-  });
+  };
+  const lines = [...new Set(normalized.map(lineFor))];
 
   return {
     hasDate: true,
-    isToday,
-    dateLines: [...new Set(lines)],
+    todayLineIndex: todayRange ? lines.indexOf(lineFor(todayRange)) : null,
+    dateLines: lines,
     timeText: null,
     primaryDayKey,
     breadcrumbDateLabel,
