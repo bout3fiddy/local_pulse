@@ -153,6 +153,25 @@ describe("Catalog feed routes", () => {
     expect(((await missing.json()) as { code: string }).code).toBe("city_not_found");
   });
 
+  test("GET /:city.json?view=list keeps only the fields the city page shows", async () => {
+    const app = buildApp();
+    const res = await app.request("/amsterdam.json?view=list");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { events: Record<string, unknown>[] };
+    expect(Object.keys(body.events[0]!).sort()).toEqual([
+      "event_datetime",
+      "event_datetimes",
+      "event_type",
+      "poster_id",
+      "poster_url",
+      "pricing",
+      "tags",
+      "title",
+      "venue_city",
+      "venue_name",
+    ]);
+  });
+
   test("GET /:city.ics returns valid RFC 5545 calendar feed", async () => {
     const app = buildApp();
     const res = await app.request("/amsterdam.ics");

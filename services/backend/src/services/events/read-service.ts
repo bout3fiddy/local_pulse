@@ -142,14 +142,16 @@ export async function listPastEvents(
 async function rowsToSummaries(
   sql: Sql,
   rows: EventRowRaw[],
+  opts: { withMedia: boolean } = { withMedia: true },
 ): Promise<EventSummary[]> {
   if (rows.length === 0) return [];
-  const posterIds = rows.map((r) => String(r.poster_id));
-  const mediaRows = await fetchMediaForPosters(
-    sql,
-    posterIds,
-    getSettings().media.maxPosterMediaFiles,
-  );
+  const mediaRows = opts.withMedia
+    ? await fetchMediaForPosters(
+        sql,
+        rows.map((r) => String(r.poster_id)),
+        getSettings().media.maxPosterMediaFiles,
+      )
+    : [];
   const mediaByPoster = groupMediaByPoster(mediaRows);
   const summaries: EventSummary[] = [];
   for (const row of rows) {
@@ -473,6 +475,8 @@ export async function getCatalog(args: {
 export async function getCityCatalogFeed(args: {
   sql: Sql;
   citySlug: string;
+  /** Skip the poster-media lookup when the response does not carry it. */
+  withMedia?: boolean;
 }): Promise<CityCatalogFeed | null> {
   const normalizedSlug = createSlug(args.citySlug);
   if (!normalizedSlug) return null;
@@ -491,7 +495,9 @@ export async function getCityCatalogFeed(args: {
     FETCH_CITY_FEED_EVENTS_QUERY,
     [match.rawKeys as unknown as string[]],
   );
-  const events = await rowsToSummaries(args.sql, eventRows);
+  const events = await rowsToSummaries(args.sql, eventRows, {
+    withMedia: args.withMedia ?? true,
+  });
   if (events.length === 0) return null;
 
   return {

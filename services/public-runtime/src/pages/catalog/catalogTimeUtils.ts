@@ -1,4 +1,4 @@
-import type { EventSummary } from '@localpulse/api-contracts';
+import type { CatalogListEvent } from '@localpulse/api-contracts';
 import type { CatalogCity } from '@/lib/api/catalog';
 import { getZonedDate, formatTime24h, VENUE_TIMEZONE } from '@/utils/date';
 import { formatPricingPayload, type PricingPayload } from '@/utils/pricing';
@@ -169,7 +169,7 @@ export function getWeekRangeFromOffset(
 }
 
 export function getEventOccurrenceDayKeys(
-  event: EventSummary,
+  event: CatalogListEvent,
   timeZone: string = VENUE_TIMEZONE,
 ): string[] {
   const keys = new Set<string>();
@@ -186,7 +186,7 @@ export function getEventOccurrenceDayKeys(
 }
 
 export function getEventPrimaryIsoForDay(
-  event: EventSummary,
+  event: CatalogListEvent,
   dayKey: string,
   timeZone: string = VENUE_TIMEZONE,
 ): string | null {
@@ -219,9 +219,9 @@ export function formatEventTimeOrEmpty(iso: string | null | undefined): string {
 }
 
 export function sortEventsForDay(
-  events: EventSummary[],
+  events: CatalogListEvent[],
   dayKey: string,
-): EventSummary[] {
+): CatalogListEvent[] {
   return [...events].sort((a, b) => {
     const minA = getEventStartMinutes(getEventPrimaryIsoForDay(a, dayKey));
     const minB = getEventStartMinutes(getEventPrimaryIsoForDay(b, dayKey));
@@ -232,8 +232,8 @@ export function sortEventsForDay(
   });
 }
 
-export function indexEventsByDay(events: EventSummary[]): Map<string, EventSummary[]> {
-  const map = new Map<string, EventSummary[]>();
+export function indexEventsByDay(events: CatalogListEvent[]): Map<string, CatalogListEvent[]> {
+  const map = new Map<string, CatalogListEvent[]>();
   for (const event of events) {
     const keys = getEventOccurrenceDayKeys(event);
     for (const key of keys) {
@@ -252,19 +252,19 @@ export function indexEventsByDay(events: EventSummary[]): Map<string, EventSumma
 }
 
 export interface TodayBuckets {
-  before18: EventSummary[];
-  evening: EventSummary[];
-  late: EventSummary[];
+  before18: CatalogListEvent[];
+  evening: CatalogListEvent[];
+  late: CatalogListEvent[];
 }
 
 export function bucketTodayEvents(
-  events: EventSummary[],
+  events: CatalogListEvent[],
   todayKey: string,
 ): TodayBuckets {
   const sorted = sortEventsForDay(events, todayKey);
-  const before18: EventSummary[] = [];
-  const evening: EventSummary[] = [];
-  const late: EventSummary[] = [];
+  const before18: CatalogListEvent[] = [];
+  const evening: CatalogListEvent[] = [];
+  const late: CatalogListEvent[] = [];
 
   for (const event of sorted) {
     const iso = getEventPrimaryIsoForDay(event, todayKey);
@@ -281,13 +281,13 @@ export function bucketTodayEvents(
   return { before18, evening, late };
 }
 
-export function isEventFamilyFriendly(event: EventSummary): boolean {
+export function isEventFamilyFriendly(event: CatalogListEvent): boolean {
   const tags = event.tags;
   if (!Array.isArray(tags) || tags.length === 0) return false;
   return tags.some((tag) => tag.trim().toLowerCase() === 'family-friendly');
 }
 
-export function isEventFree(event: EventSummary): boolean {
+export function isEventFree(event: CatalogListEvent): boolean {
   const pricing = event.pricing as PricingPayload | null | undefined;
   if (!pricing || typeof pricing !== 'object') return false;
   if (pricing.free === true) return true;
@@ -299,7 +299,7 @@ export function isEventFree(event: EventSummary): boolean {
 }
 
 export function formatEventRowPrice(
-  raw: EventSummary['pricing'],
+  raw: CatalogListEvent['pricing'],
 ): { text: string; muted: boolean } {
   const pricing = raw as PricingPayload | null | undefined;
   if (!pricing || typeof pricing !== 'object') {

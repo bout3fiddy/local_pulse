@@ -2,6 +2,7 @@
  * Public read-only catalog feed routes:
  *   - GET /catalog.json  — city directory + Europe/Amsterdam time-bucket counts
  *   - GET /:city.json    — full upcoming event list for a city (no row cap)
+ *                          `?view=list` keeps only the fields the city page shows
  *   - GET /:city.ics     — RFC 5545 iCalendar feed for a city's upcoming events
  *
  * Mounted before the SPA catch-all so non-feed top-level paths (`/about`,
@@ -10,7 +11,13 @@
 
 import type { Hono } from "hono";
 
-import type { CityCatalogFeed, EventSummary } from "@localpulse/api-contracts";
+import {
+  CatalogListEventSchema,
+  type CatalogListEvent,
+  type CityCatalogFeed,
+  type CityCatalogList,
+  type EventSummary,
+} from "@localpulse/api-contracts";
 
 import type { AppEnv } from "../app/createApp";
 import { getSettings } from "../config/env";
@@ -26,6 +33,22 @@ import { parseIsoToDate } from "../shared/time-utils";
 
 const CATALOG_CACHE_CONTROL = `public, max-age=${EVENTS_CACHE_MAX_AGE_SECONDS}, stale-while-revalidate=${EVENTS_CACHE_SWR_SECONDS}`;
 const DEFAULT_EVENT_DURATION_MS = 2 * 60 * 60 * 1000;
+
+const LIST_EVENT_FIELDS = Object.keys(
+  CatalogListEventSchema.shape,
+) as (keyof CatalogListEvent)[];
+
+function toCityList(feed: CityCatalogFeed): CityCatalogList {
+  return {
+    ...feed,
+    events: feed.events.map(
+      (event) =>
+        Object.fromEntries(
+          LIST_EVENT_FIELDS.map((field) => [field, event[field]]),
+        ) as CatalogListEvent,
+    ),
+  };
+}
 
 function formatIcsUtc(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -132,7 +155,12 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
     }
 
     const sql = getPool();
-    const feed = await getCityCatalogFeed({ sql, citySlug });
+    const isList = isJson && c.req.query("view") === "list";
+    const feed = await getCityCatalogFeed({
+      sql,
+      citySlug,
+      withMedia: isJson && !isList,
+    });
     if (!feed) {
       return c.json(
         codedError(
@@ -144,7 +172,7 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
     }
 
     if (isJson) {
-      return new Response(JSON.stringify(feed), {
+      return new Response(JSON.stringify(isList ? toCityList(feed) : feed), {
         status: 200,
         headers: {
           "Content-Type": "application/json; charset=utf-8",
