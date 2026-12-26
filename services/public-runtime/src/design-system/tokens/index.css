@@ -238,6 +238,13 @@
   --ink-rule: url('../assets/ink/rule.svg');
   --ink-rule-pulse: url('../assets/ink/rule-pulse.svg');
   --ink-stroke: url('../assets/ink/stroke.svg');
+  --ink-edge-across: url('../assets/ink/edge-across.svg');
+  --ink-edge-down: url('../assets/ink/edge-down.svg');
+  --ink-chevron: url('../assets/ink/chevron.svg');
+  --ink-check: url('../assets/ink/check.svg');
+  --ink-sun: url('../assets/ink/sun.svg');
+  --ink-moon: url('../assets/ink/moon.svg');
+  --ink-ticket: url('../assets/ink/ticket.svg');
   --ink-patch: polygon(
     0.6px 0.7px, 7% 1.7px, 16% 1.5px, 27% 0.9px, 38% 0.5px, 50% 1.6px, 61% 0.8px, 72% 0.8px, 84% 1.5px, 93% 1.4px,
     calc(100% - 1.7px) 1.1px, calc(100% - 0.2px) 18%, calc(100% - 0.8px) 40%, calc(100% - 0.5px) 63%,

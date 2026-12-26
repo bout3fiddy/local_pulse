@@ -15,8 +15,10 @@ import { fetchCatalog, fetchCityCatalog } from '@/lib/api/catalog';
 import { ApiError } from '@/lib/api/client';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import InkVignette from '@/components/ui/InkVignette';
+import { landmarkFor } from '@/lib/ink/landmarks';
 import CalendarRail, { type CalendarSelection } from './CalendarRail';
 import CatalogEventRow from './CatalogEventRow';
+import ChevronDownIcon from './ChevronDownIcon';
 import {
   addDaysToKey,
   bucketTodayEvents,
@@ -39,28 +41,6 @@ import {
 } from './catalogTimeUtils';
 
 const TOP_KINDS_LIMIT = 6;
-
-function ChevronDownIcon(props: { rotated?: boolean }) {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-      class="catalog-chevron"
-      classList={{ 'catalog-chevron--up': props.rotated }}
-    >
-      <path
-        d="M3.5 6L8 10.5L12.5 6"
-        stroke="currentColor"
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-    </svg>
-  );
-}
 
 function parseDateParam(
   raw: string | undefined,
@@ -389,7 +369,7 @@ export default function CityView() {
           <div class="city-switcher-wrap" ref={switcherRef}>
             <button
               type="button"
-              class="city-switcher-btn"
+              class="city-switcher-btn ink-box"
               aria-expanded={citySwitcherOpen()}
               aria-haspopup="listbox"
               onClick={() => {
@@ -442,7 +422,12 @@ export default function CityView() {
 
         {/* City heading */}
         <header class="city-heading-row">
-          <h1 class="catalog-page-title">{cityName()}</h1>
+          <div class="city-heading-title">
+            <h1 class="catalog-page-title">{cityName()}</h1>
+            <Show when={landmarkFor(params.citySlug)} keyed>
+              {(name) => <InkVignette name={name} still class="city-landmark" />}
+            </Show>
+          </div>
           <Show when={cityFeed()}>
             {(data) => (
               <p class="city-heading-meta">
@@ -640,6 +625,7 @@ export default function CityView() {
           {/* Two-column Desktop body (Calendar rail + Event stream) */}
           <div class="city-body">
             <div class="city-calendar-col catalog-desktop-only">
+              <InkVignette name="perch" class="city-calendar-cat" />
               <CalendarRail
                 todayKey={todayKey()}
                 selection={selection()}
@@ -711,7 +697,10 @@ export default function CityView() {
 
                       <Show when={todayBuckets().evening.length > 0}>
                         <div class="city-period-head ink-rule ink-rule--bottom ink-rule--fine">
-                          <h3 class="city-period-title">Evening, from 18:00</h3>
+                          <h3 class="city-period-title">
+                            Evening, from 18:00
+                            <InkVignette name="lamp" still class="city-period-art" />
+                          </h3>
                           <span class="city-period-count">
                             {formatCount(todayBuckets().evening.length, 'event')}
                           </span>
@@ -725,7 +714,10 @@ export default function CityView() {
 
                       <Show when={todayBuckets().late.length > 0}>
                         <div class="city-period-head ink-rule ink-rule--bottom ink-rule--fine">
-                          <h3 class="city-period-title">Late, from 21:00</h3>
+                          <h3 class="city-period-title">
+                            Late, from 21:00
+                            <InkVignette name="crescent" still class="city-period-art" />
+                          </h3>
                           <span class="city-period-count">
                             {formatCount(todayBuckets().late.length, 'event')}
                           </span>

@@ -52,6 +52,8 @@ duplicates an existing scale. Before writing any literal, search here first.
 ### Ink
 
 - `--ink-rule`, `--ink-rule-pulse`, `--ink-stroke` — masks for section rules and current-tab strokes, drawn by the canvas pen (`bun run ink:generate`). Use the `ink-rule` class rather than the token; recolour with `--ink-rule-color`.
+- `--ink-edge-across`, `--ink-edge-down` — the sides of a hand-drawn frame. Use the `ink-box` class; recolour with `--ink-box-color`.
+- `--ink-chevron`, `--ink-sun`, `--ink-moon`, `--ink-ticket`, `--ink-check` — icon masks. Use `InkIcon` (the check belongs to `.city-free-checkbox`).
 - `--ink-patch` — clip-path with the uneven outline of a dab of colour (selected date, Tickets button).
 
 ### Shape + typography

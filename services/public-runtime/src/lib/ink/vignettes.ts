@@ -1,12 +1,13 @@
 /** Small spot drawings for the quieter pages. No words in any of them. */
-import { duckling } from './critters';
+import { cat, duckling } from './critters';
 import { createFigures } from './figures';
+import { LANDMARKS } from './landmarks';
 import { clamp } from './math';
 import type { Pen } from './pen';
 
 const { sin, cos, max, PI } = Math;
 
-interface Vignette {
+export interface Vignette {
   /** Size of the sheet, in drawing units. */
   width: number;
   height: number;
@@ -114,12 +115,45 @@ function notes(pen: Pen, t: number) {
   at(76, 42 + sway(4) * 2, () => glyph(0, C.ink), 0.14 + sway(5) * 0.08, 0.92);
 }
 
+/** The evening shift: somebody left the light on. */
+function lamp(pen: Pen) {
+  const { ink, shape, palette: C } = pen;
+  pen.seed = 101200;
+  shape([[17, 6], [34, 5], [44, 27], [7, 28]], 3, C.yel, { poly: true, dx: 1, dy: 1, k: 1, r: 0.6, j: 0.6 });
+  ink([[25, 28], [26, 46]], 3.4, { blunt: true, j: 0.4 });
+  ink([[14, 48], [26, 45], [38, 48]], 3.6, { j: 0.4 });
+  ink([[36, 29], [36, 37]], 2.2, { j: 0.3 });
+}
+
+/** The late shift. */
+function crescent(pen: Pen) {
+  const { shape, dot, palette: C } = pen;
+  pen.seed = 101300;
+  shape(
+    [[31, 5], [16, 8], [7, 21], [9, 36], [21, 46], [36, 43], [44, 33], [33, 33], [25, 25], [24, 14]],
+    3,
+    C.yel,
+    { dx: 1, dy: 1, k: 0.98, r: 0.6, j: 0.6 },
+  );
+  dot(41, 14, 2.8);
+}
+
+/** Keeps an eye on the calendar. The tail hangs down behind it, out of sight. */
+function perch(pen: Pen, t: number) {
+  pen.seed = 101400;
+  pen.at(42, 65, () => cat(pen, t * 0.6, 0, -0.06 + sin(t * 0.35) * 0.1));
+}
+
 export const VIGNETTES = {
+  ...LANDMARKS,
   raincoat: { width: 340, height: 284, rest: 1.2, draw: raincoat },
   stage: { width: 268, height: 178, rest: 3, draw: stage },
   bike: { width: 262, height: 204, rest: 9, draw: bike },
   calendar: { width: 54, height: 54, rest: 1, draw: calendar },
   notes: { width: 94, height: 56, rest: 0.4, draw: notes },
+  lamp: { width: 52, height: 52, rest: 0, draw: lamp },
+  crescent: { width: 52, height: 52, rest: 0, draw: crescent },
+  perch: { width: 76, height: 66, rest: 0, draw: perch },
 } satisfies Record<string, Vignette>;
 
 export type VignetteName = keyof typeof VIGNETTES;

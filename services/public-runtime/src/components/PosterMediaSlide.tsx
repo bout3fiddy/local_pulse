@@ -39,7 +39,7 @@ function PosterMediaSlide(props: PosterMediaSlideProps) {
       props.buildSources(previewUrl(), props.item.is_primary, props.item.id),
     );
     return (
-      <div class="poster-media-item">
+      <div class="poster-media-item ink-box">
         <Show
           when={props.shouldRenderVideo && videoUrl()}
           fallback={
@@ -77,7 +77,7 @@ function PosterMediaSlide(props: PosterMediaSlideProps) {
     props.buildSources(sourceUrl(), props.item.is_primary, props.item.id),
   );
   return (
-    <div class="poster-media-item">
+    <div class="poster-media-item ink-box">
       <img
         src={sources().src}
         srcSet={sources().srcSet}

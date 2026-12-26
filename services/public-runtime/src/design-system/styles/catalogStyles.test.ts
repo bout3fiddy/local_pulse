@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { VIGNETTES } from '@/lib/ink/vignettes';
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), 'src/design-system', path), 'utf8');
 
@@ -248,5 +249,23 @@ describe('catalog styles', () => {
       }
     }
     expect(heroUsages).toEqual([]);
+  });
+
+  it('draws the hand-inked frames without covering a focus ring or taking a click', () => {
+    const box = /\.ink-box::after\s*\{([^}]*)\}/.exec(read('styles/components/_ink.css'))?.[1];
+    expect(box).toMatch(/pointer-events:\s*none/);
+    expect(box).toContain('--ink-edge-across');
+    expect(box).toContain('--ink-edge-down');
+    // The input's own ring takes over from the frame, so there are never two outlines.
+    expect(read('styles/views/_catalog.css')).toMatch(
+      /\.catalog-jump-box:has\(\.catalog-jump-input:focus-visible\)::after\s*\{\s*content:\s*none/,
+    );
+  });
+
+  it('keeps headroom for the cat above the sticky calendar', () => {
+    const css = read('styles/views/_catalog.css');
+    const top = Number(/\.city-calendar-col\s*\{[^}]*top:\s*(\d+)px/.exec(css)?.[1]);
+    const width = Number(/\.city-calendar-cat\s*\{[^}]*width:\s*(\d+)px/.exec(css)?.[1]);
+    expect(top).toBeGreaterThanOrEqual(Math.ceil((width * VIGNETTES.perch.height) / VIGNETTES.perch.width));
   });
 });

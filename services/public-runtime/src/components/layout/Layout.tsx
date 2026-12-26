@@ -1,5 +1,6 @@
 import { ErrorBoundary, Suspense, type ParentProps } from 'solid-js';
 import AppToaster from '@/components/ui/AppToaster';
+import { Spinner } from '@/design-system';
 
 function Layout(props: ParentProps) {
   return (
@@ -38,7 +39,7 @@ function PageLoadingFallback() {
   return (
     <div class="flex items-center justify-center min-h-[50vh]">
       <div class="flex flex-col items-center gap-4">
-        <div class="size-8 border-2 border-hero-bg border-t-transparent rounded-full animate-spin" />
+        <Spinner />
         <span class="text-fg-tertiary text-base font-sans">Loading</span>
       </div>
     </div>

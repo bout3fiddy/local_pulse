@@ -124,6 +124,11 @@
     cursor: pointer;
   }
 
+  .header-theme-icon {
+    width: 19px;
+    height: 19px;
+  }
+
   .header-theme-toggle:hover .header-theme-toggle-label {
     text-decoration: underline;
     text-decoration-thickness: 2px;

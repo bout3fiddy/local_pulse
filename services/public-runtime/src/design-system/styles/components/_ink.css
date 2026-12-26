@@ -1,7 +1,7 @@
 @layer components {
   /* ============================================
      INK — everything drawn by hand in CSS
-     Rules and tab strokes are masks inked by the canvas pen (`bun run ink:generate`), so they
+     Rules, frames, icons and tab strokes are masks inked by the canvas pen (`bun run ink:generate`), so they
      take their colour from tokens and follow the theme by themselves. Row hairlines and code
      blocks stay ruled: those are for scanning, not for charm.
      ============================================ */
@@ -86,6 +86,51 @@
     background-color: var(--color-fg-primary);
     mask: var(--ink-stroke) 0 0 / 100% 100% no-repeat;
     pointer-events: none;
+  }
+
+  /* ---- Frames: four strokes that cross at the corners. Set `--ink-box-color` to recolour ---- */
+  .ink-box {
+    position: relative;
+  }
+
+  .ink-box::after {
+    content: '';
+    position: absolute;
+    inset: var(--ink-box-inset, -2px);
+    background-color: var(--ink-box-color, var(--color-fg-muted-warm));
+    /* As with the rules: long strokes, cropped to size and never squeezed. */
+    mask:
+      var(--ink-edge-across) 0 0 / max(100%, 1200px) 5px no-repeat,
+      var(--ink-edge-across) 100% 100% / max(100%, 1200px) 5px no-repeat,
+      var(--ink-edge-down) 0 0 / 5px max(100%, 1200px) no-repeat,
+      var(--ink-edge-down) 100% 100% / 5px max(100%, 1200px) no-repeat;
+    pointer-events: none;
+  }
+
+  /* ---- Icons (InkIcon.tsx): the colour of the text beside them ---- */
+  .ink-icon {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    background-color: currentColor;
+    mask: var(--ink-icon) center / 100% 100% no-repeat;
+  }
+
+  .ink-icon--chevron {
+    --ink-icon: var(--ink-chevron);
+  }
+
+  .ink-icon--sun {
+    --ink-icon: var(--ink-sun);
+  }
+
+  .ink-icon--moon {
+    --ink-icon: var(--ink-moon);
+  }
+
+  .ink-icon--ticket {
+    --ink-icon: var(--ink-ticket);
   }
 
   /* ---- Selected date, today, current section: a dab of the same yellow as the Today column ---- */
@@ -227,6 +272,8 @@
   }
 
   @media (forced-colors: active) {
+    .ink-icon,
+    .ink-box::after,
     .ink-rule::before,
     .legal-section + .legal-section::before,
     :is(

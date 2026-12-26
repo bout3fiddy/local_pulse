@@ -1,4 +1,5 @@
 import { For, Show, createSignal, type Accessor } from 'solid-js';
+import InkIcon from '@/components/ui/InkIcon';
 import type { EventScheduleDisplay } from './eventDateFormat';
 import { splitVenueDisplay } from './eventPageUtils';
 
@@ -162,6 +163,7 @@ export default function EventPageFacts(props: EventPageFactsProps) {
                   'event-page-ticket-btn--outlined': props.isTicketUnavailable(),
                 }}
               >
+                <InkIcon name="ticket" class="event-page-ticket-icon" />
                 {props.isTicketUnavailable() ? 'Ticket page' : 'Tickets'}
               </a>
               <Show when={props.ticketingHost()}>
