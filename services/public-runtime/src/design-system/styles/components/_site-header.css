@@ -79,8 +79,10 @@
   }
 
   .header-wordmark-bold {
+    font-family: var(--font-display);
     color: var(--color-fg-primary);
-    font-weight: var(--font-weight-bold);
+    font-weight: var(--display-weight);
+    letter-spacing: var(--tracking-display);
   }
 
   .header-nav {

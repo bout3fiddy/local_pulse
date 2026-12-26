@@ -40,7 +40,7 @@ function Footer(props: FooterProps = {}) {
       <div class="site-footer-inner">
         <div class="site-footer-feeds-band">
           <div class="site-footer-feeds-intro">
-            <h2 class="site-footer-feeds-heading">Feeds and MCP</h2>
+            <h2 class="site-footer-feeds-heading">Feeds &amp; MCP</h2>
             <p class="site-footer-feeds-copy">
               Every city publishes a calendar feed and JSON file. Setup details live in{' '}
               <A href="/dev" class="site-footer-inline-link">
@@ -113,7 +113,7 @@ function Footer(props: FooterProps = {}) {
               >
                 {mcpCopied() ? 'Copied https://localpulse.nl/mcp' : 'localpulse.nl/mcp'}
               </button>
-              <p class="site-footer-feed-desc">Read-only MCP server for all cities</p>
+              <p class="site-footer-feed-desc">MCP server for all cities</p>
             </div>
           </div>
         </div>

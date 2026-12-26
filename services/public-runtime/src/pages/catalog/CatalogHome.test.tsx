@@ -100,7 +100,7 @@ describe('CatalogHome', () => {
     ));
 
     expect(await screen.findByRole('img', { name: /cartoon of a canal/i })).toBeInTheDocument();
-    expect(screen.getByText('Loading upcoming events')).toBeInTheDocument();
+    expect(screen.getByText('Checking what’s on')).toBeInTheDocument();
     expect(screen.queryByText('Suspended')).not.toBeInTheDocument();
   });
 
@@ -117,7 +117,7 @@ describe('CatalogHome', () => {
   it('filters cities with the Jump to city input and switches directory to A to Z', async () => {
     renderCatalogHome();
 
-    const jumpInput = await screen.findByPlaceholderText('Jump to city');
+    const jumpInput = await screen.findByPlaceholderText('Pick a city');
     fireEvent.input(jumpInput, { target: { value: 'Ber' } });
 
     expect(screen.getByRole('option', { name: /berlin/i })).toBeInTheDocument();
@@ -147,7 +147,9 @@ describe('CatalogHome', () => {
     fetchCatalogMock.mockRejectedValue(new Error('offline'));
     renderCatalogHome();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the city catalog.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Couldn’t load the city list just now.',
+    );
     expect(screen.getByRole('heading', { name: /events by city/i })).toBeInTheDocument();
   });
 
