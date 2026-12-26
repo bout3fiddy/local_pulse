@@ -1,5 +1,6 @@
 import { Show, createSignal, onCleanup } from 'solid-js';
 import { A } from '@solidjs/router';
+import FooterCanalEdge from './FooterCanalEdge';
 
 interface FooterProps {
   cityName?: string;
@@ -35,6 +36,7 @@ function Footer(props: FooterProps = {}) {
 
   return (
     <footer class="site-footer">
+      <FooterCanalEdge />
       <div class="site-footer-inner">
         <div class="site-footer-feeds-band">
           <div class="site-footer-feeds-intro">

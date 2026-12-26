@@ -32,7 +32,7 @@ duplicates an existing scale. Before writing any literal, search here first.
 
 - `--color-bg-*` / `--color-fg-*` — wall (`#f6f6f3`, `#ecece7`, `#dfdfd8`) and ink (`#181816`, `#2e2e2a`, `#3a3a35`, `#4a4a44`, `#5a5a54`, `#6a6a63`) roles.
 - `--color-signal`, `--color-signal-hover` — Signal yellow (`#ffd21f` / `#f2c200`), the only accent.
-  - **The yellow rule:** Yellow answers "when, and where do I go next". Allowed only on: the Today column on home, the selected date on city pages, start times inside the tonight band, the "Today" mark and primary CTA on event/error pages, the current section on `/dev`, and the pulse line in the logo. Never use yellow for decoration, hover states, or text on a light ground.
+  - **The yellow rule:** Yellow answers "when, and where do I go next". Allowed only on: the Today column on home, the selected date on city pages, start times inside the tonight band, the "Today" mark and primary CTA on event/error pages, the current section on `/dev`, the pulse line in the logo, and the hand-drawn canal illustrations (`src/lib/ink`). Never use yellow for decoration, hover states, or text on a light ground.
 - `--color-on-ink*` — foreground/rule/surface tokens on ink bands (tonight band, footer).
 - `--color-action-primary*` — ink primary actions (`var(--color-hero-bg)` / `var(--color-fg-body)` / `var(--color-hero-bg-hover)`).
 - `--color-accent-{red,green}`, `--color-warning` — semantic statuses (`#b3261e`, `#1f6b3a`, `#8a5a00`); legacy blue/cyan aliases resolve to ink.
@@ -43,6 +43,11 @@ duplicates an existing scale. Before writing any literal, search here first.
 - `--color-tag-*`, `--color-palette-*` — free-form event/tag assignment.
 - `--color-{focus-ring,border,input-*}` — functional roles.
 - Shadcn aliases (`--color-primary`, `--color-foreground`, …) — compat surface for `Button`/`Callout`/`Tabs`/`Input`/`Table`; resolves to the canonical tokens above.
+
+### Paper
+
+- `--paper-grain` — theme-tinted grain tile. `.paper-ground` in `Layout.tsx` applies it once under every route, so page wrappers stay transparent; opaque full-width bars (the header) repeat it.
+- `--paper-tooth` — mask for large printed headings.
 
 ### Shape + typography
 

@@ -7,7 +7,6 @@
     min-height: 100dvh;
     display: flex;
     flex-direction: column;
-    background-color: var(--color-bg-primary);
     color: var(--color-fg-primary);
     font-family: var(--font-sans);
   }
@@ -78,6 +77,71 @@
   }
 
   /* ------------------------------------------
+     CATALOG HOME — UTRECHT CANAL HERO
+     ------------------------------------------ */
+
+  /* The opening viewport is only the drawing. Scrolling tilts the view up into a strip of spare
+     sky (--lift), where the name gets written; below the fold the canal thins out into bare
+     paper (--shore). utrecht/stage.ts knows --lift as 12% of the viewport height. */
+  .utrecht-hero {
+    --lift: 12svh;
+    --shore: 30svh;
+    position: relative;
+    flex-shrink: 0;
+    background-color: var(--color-bg-primary);
+  }
+
+  .utrecht-hero-runway {
+    height: 185svh;
+  }
+
+  .utrecht-hero-viewport {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+  }
+
+  .utrecht-hero-sheet {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(var(--lift) * -1);
+    height: calc(100svh + var(--lift) + var(--shore));
+    will-change: transform;
+  }
+
+  /* The same paper over the paint as under the rest of the page. */
+  .utrecht-hero-sheet::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: var(--paper-grain);
+    pointer-events: none;
+  }
+
+  .utrecht-hero-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    transition: opacity var(--duration-snappy) ease;
+  }
+
+  .utrecht-hero-shore {
+    height: calc(var(--lift) + var(--shore));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .utrecht-hero-runway {
+      height: 100svh;
+    }
+
+    .utrecht-hero-sheet {
+      top: 0;
+    }
+  }
+
+  /* ------------------------------------------
      CATALOG HOME — HEADLINE & ACTIVE CITIES
      ------------------------------------------ */
 
@@ -86,6 +150,14 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+
+  /* Printed on the same paper: tiny specks where the ink skipped. The padding keeps the
+     descenders inside the mask. */
+  .catalog-home-headline .catalog-page-title {
+    padding-bottom: 0.14em;
+    margin-bottom: -0.14em;
+    mask-image: var(--paper-tooth);
   }
 
   .catalog-home-subtitle {
@@ -204,7 +276,26 @@
   }
 
   .catalog-active-table {
+    position: relative;
+    isolation: isolate;
     width: 100%;
+  }
+
+  /* Hand-inked rules and Today column (ActiveCitiesInk.tsx). Above the row tints, below the
+     numbers; the bleed leaves room for the pulse over Today. */
+  .catalog-active-ink {
+    position: absolute;
+    left: -8px;
+    top: -44px;
+    z-index: 1;
+    width: calc(100% + 16px);
+    height: calc(100% + 56px);
+    pointer-events: none;
+  }
+
+  .catalog-active-head .catalog-active-col-today > * {
+    position: relative;
+    z-index: 1;
   }
 
   .catalog-active-head {
@@ -275,6 +366,21 @@
   .catalog-active-col-today .catalog-col-head-sub,
   .catalog-active-col-today .catalog-active-count {
     color: var(--color-on-signal);
+  }
+
+  .catalog-active-ink[data-inked] ~ .catalog-active-head,
+  .catalog-active-ink[data-inked] ~ .catalog-active-row {
+    border-color: transparent;
+  }
+
+  .catalog-active-ink[data-inked] ~ * > .catalog-active-col-today {
+    background-color: transparent;
+  }
+
+  @media (forced-colors: active) {
+    .catalog-active-ink {
+      display: none;
+    }
   }
 
   .catalog-active-city-link {
@@ -1810,7 +1916,7 @@
 
     .catalog-active-toolbar {
       height: auto;
-      margin-bottom: 20px;
+      margin-bottom: 36px;
     }
 
     .catalog-jump-box {

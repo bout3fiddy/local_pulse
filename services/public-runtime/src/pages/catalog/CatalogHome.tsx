@@ -6,15 +6,18 @@ import {
   createResource,
   createSignal,
   onCleanup,
+  type Resource,
 } from 'solid-js';
-import { A, useNavigate, useSearchParams } from '@solidjs/router';
+import { A, useLocation, useNavigate, useSearchParams } from '@solidjs/router';
 import type { EventSummary } from '@localpulse/api-contracts';
 import { Header, Footer } from '@/components/layout';
-import { fetchCatalog, type CatalogCity } from '@/lib/api/catalog';
+import { fetchCatalog, type CatalogCity, type CatalogResponse } from '@/lib/api/catalog';
 import { fetchEvents } from '@/lib/api/events';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useMobile } from '@/design-system';
+import ActiveCitiesInk from './ActiveCitiesInk';
 import TonightPosters from './TonightPosters';
+import UtrechtHero from './UtrechtHero';
 import {
   addDaysToKey,
   formatCount,
@@ -49,33 +52,55 @@ function ChevronDownIcon(props: { rotated?: boolean }) {
   );
 }
 
+// What the last visit showed. Coming back renders it straight away at full height, which is
+// what lets the browser restore the scroll position; fresh numbers follow.
+let lastCatalog: CatalogResponse | undefined;
+let lastTonight: { day: string; events: EventSummary[] } | undefined;
+
 export default function CatalogHome() {
   usePageTitle(() => 'Events by city');
   const navigate = useNavigate();
   const [searchParams] = useSearchParams<{ country?: string }>();
+  const location = useLocation();
   const isMobile = useMobile();
+  const [titlePassed, setTitlePassed] = createSignal(false);
 
   const todayKey = createMemo(() => getZonedDayKey(new Date()) ?? '2026-12-26');
   const tomorrowKey = createMemo(() => addDaysToKey(todayKey(), 1));
   // `next_week_count` is a rolling week that starts today, not the calendar week.
   const nextSevenDaysEndKey = createMemo(() => addDaysToKey(todayKey(), 6));
 
-  const [catalog, { refetch: refetchCatalog }] = createResource(fetchCatalog);
-  // Reading a failed resource throws and would replace the page with the app-level
-  // error screen, so every read goes through this guard.
-  const catalogData = () => (catalog.error ? undefined : catalog());
-  const [tonightEventsResource] = createResource(todayKey, async (day) => {
-    try {
-      const res = await fetchEvents({
-        date_from: day,
-        date_to: day,
-        limit: 100,
-      });
-      return res.events;
-    } catch {
-      return [] as EventSummary[];
-    }
-  });
+  // An anchor can only be reached once everything above it has rendered, so those visits
+  // wait for the data. Otherwise the hero should not be held back by the catalog.
+  const waitsForData = Boolean(location.hash);
+
+  const [catalog, { refetch: refetchCatalog }] = createResource(
+    async () => (lastCatalog = await fetchCatalog()),
+    lastCatalog && { initialValue: lastCatalog },
+  );
+  // Reading a failed resource throws and would replace the page with the app-level error
+  // screen; reading a pending one suspends the route. Every read goes through these guards.
+  const readable = (resource: Resource<unknown>) =>
+    !resource.error && (waitsForData || resource.state === 'ready' || resource.state === 'refreshing');
+  const catalogData = () => (readable(catalog) ? catalog() : undefined);
+
+  const [tonightEventsResource] = createResource(
+    todayKey,
+    async (day) => {
+      try {
+        const res = await fetchEvents({
+          date_from: day,
+          date_to: day,
+          limit: 100,
+        });
+        lastTonight = { day, events: res.events };
+        return res.events;
+      } catch {
+        return [] as EventSummary[];
+      }
+    },
+    lastTonight?.day === todayKey() ? { initialValue: lastTonight.events } : {},
+  );
 
   // Jump to city state
   const [jumpQuery, setJumpQuery] = createSignal('');
@@ -205,7 +230,7 @@ export default function CatalogHome() {
   });
 
   const tonightEventsForCountry = createMemo(() => {
-    const all = tonightEventsResource() ?? [];
+    const all = (readable(tonightEventsResource) && tonightEventsResource()) || [];
     const allowedCities = tonightCityNameSet();
     const scoped =
       allowedCities.size > 0
@@ -266,7 +291,8 @@ export default function CatalogHome() {
 
   return (
     <div class="catalog-page">
-      <Header />
+      <Header emergent revealed={titlePassed()} />
+      <UtrechtHero onTitlePassed={setTitlePassed} />
 
       <main class="catalog-main">
         <header class="catalog-home-headline">
@@ -363,6 +389,7 @@ export default function CatalogHome() {
             </div>
 
             <div class="catalog-active-table">
+              <ActiveCitiesInk />
               <div class="catalog-active-head">
                 <div class="catalog-active-col-city">
                   <span class="catalog-desktop-only catalog-col-head-label">City</span>

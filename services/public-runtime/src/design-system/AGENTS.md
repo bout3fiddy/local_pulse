@@ -31,6 +31,7 @@ drift mistakes:
   - `README.md` — the cheat sheet.
   - `tokens.json` — generated manifest (`bun run tokens:json`).
 - `assets/fonts/` — woff2 files referenced by `tokens/fonts.css`.
+- `assets/paper/` — generated paper-grain tiles behind `--paper-grain` / `--paper-tooth` (`bun run grain:generate`).
 - `primitives/` — UI component implementations. **Two tiers**:
   - **App-level primitives** (used across features): `ModalShell`,
     `modalPrimitives`, `FilterChip`, `Spinner`, `Skeleton`, `ErrorMessage`,
@@ -61,7 +62,7 @@ drift mistakes:
 - **Prefer existing tokens over hardcoded literals.** Before writing a hex (`#B2491F`), `rgba(...)`, `font-weight: 600`, `ms` duration, `px` spacing, or `cubic-bezier(...)` in a consuming CSS file, search `tokens/index.css` for a scale that already covers it. The `lint:tokens` pre-commit hook flags common drift categories automatically — if it catches you, don't silence it, migrate to the token.
 - **New scales require same-commit migration.** If you add a new scale (`--text-*`, `--space-*`, `--shadow-*`, etc.) to `tokens/index.css`, migrate *all* existing consumer literals in the same PR. A token with no consumers is speculative generality — either inline the value back or migrate the open-coded copies in the same change.
 - **Component-scoped tokens are exceptions, not defaults.** `--event-filter-*` and friends exist because they express a local relationship between component sub-elements. They are *not* a place to hide a new global color; if the value has any chance of recurring in another component, put it in `tokens/index.css`.
-- **The yellow rule.** Signal yellow (`--color-signal`, `#ffd21f`) is the only accent and answers "when, and where do I go next". Allowed only on: the Today column on home, the selected date on city pages, start times inside the tonight band, the "Today" mark and primary CTA on event/error pages, the current section on `/dev`, and the pulse line in the logo. Never use `--color-signal` for decoration, hover states, or text on a light ground.
+- **The yellow rule.** Signal yellow (`--color-signal`, `#ffd21f`) is the only accent and answers "when, and where do I go next". Allowed only on: the Today column on home, the selected date on city pages, start times inside the tonight band, the "Today" mark and primary CTA on event/error pages, the current section on `/dev`, the pulse line in the logo, and the hand-drawn canal illustrations (`src/lib/ink`). Never use `--color-signal` for decoration, hover states, or text on a light ground.
 - **Flagged drift categories** (enforced by `bun run lint:tokens` — scope: `src/design-system/styles/**` AND `src/styles/**`):
   - `hex-duplicates-token` — a hex literal (`#rrggbb`) whose value matches an existing `--color-*` token.
   - `rgba-ink-alpha` — any `rgba(24, 24, 22, α)` (ink overlay). Use `--color-ink-a*`.

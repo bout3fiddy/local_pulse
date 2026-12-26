@@ -1,11 +1,25 @@
 @layer components {
   .site-footer {
     --focus-outline: 2px solid var(--color-signal);
+    position: relative;
     margin-top: auto;
+    /* Headroom on the page's paper for the cat in the canal strip. */
+    border-top: 48px solid transparent;
     background-color: var(--color-band-bg);
-    border-top: 1px solid var(--color-band-border);
+    background-clip: padding-box;
     width: 100%;
     color: var(--color-on-ink);
+  }
+
+  /* The band is the canal: this strip stands on the page's paper and draws the waterline
+     (FooterCanalEdge.tsx). */
+  .site-footer-canal {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% - 1px);
+    width: 100%;
+    height: 132px;
+    pointer-events: none;
   }
 
   .site-footer-inner {
@@ -176,6 +190,10 @@
   }
 
   @media (max-width: 767px) {
+    .site-footer {
+      border-top-width: 72px;
+    }
+
     .site-footer-inner {
       padding: 36px 20px 40px;
       gap: 28px;

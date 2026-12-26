@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
+import { Suspense } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogResponse } from '@/lib/api/catalog';
 import { buildEventSummary } from '@/test-utils/events';
@@ -88,6 +89,21 @@ describe('CatalogHome', () => {
     });
   });
 
+  // First in the file on purpose: later tests start with a remembered catalog.
+  it('opens on the described cartoon without waiting for the catalog', async () => {
+    fetchCatalogMock.mockReturnValue(new Promise(() => {}));
+    fetchEventsMock.mockReturnValue(new Promise(() => {}));
+    render(() => (
+      <Router root={(props) => <Suspense fallback="Suspended">{props.children}</Suspense>}>
+        <Route path="/" component={CatalogHome} />
+      </Router>
+    ));
+
+    expect(await screen.findByRole('img', { name: /cartoon of a canal/i })).toBeInTheDocument();
+    expect(screen.getByText('Loading upcoming events')).toBeInTheDocument();
+    expect(screen.queryByText('Suspended')).not.toBeInTheDocument();
+  });
+
   it('renders headline, active cities table, directory, and tonight strip', async () => {
     renderCatalogHome();
 
@@ -108,6 +124,23 @@ describe('CatalogHome', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /a to z/i }));
     expect(screen.getByRole('tab', { name: /a to z/i })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('shows the header at once when the cartoon cannot run', async () => {
+    // jsdom has no canvas, like a browser with it blocked.
+    renderCatalogHome();
+    await screen.findByRole('img', { name: /cartoon of a canal/i });
+    expect(document.querySelector('.site-header')).toHaveClass('site-header--emergent', 'site-header--revealed');
+  });
+
+  it('renders the last catalog immediately on return so scroll can be restored', async () => {
+    const first = renderCatalogHome();
+    await screen.findByText(/2,015 upcoming events in 3 cities/i);
+    first.unmount();
+
+    fetchCatalogMock.mockReturnValue(new Promise(() => {}));
+    renderCatalogHome();
+    expect(screen.getByText(/2,015 upcoming events in 3 cities/i)).toBeInTheDocument();
   });
 
   it('keeps the page and offers a retry when the catalog fails', async () => {

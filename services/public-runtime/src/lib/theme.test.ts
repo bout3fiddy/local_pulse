@@ -1,3 +1,4 @@
+import { createRenderEffect, createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   THEME_META_COLOR,
@@ -24,6 +25,18 @@ describe('theme', () => {
     metaTag.remove();
     window.localStorage.clear();
     delete document.documentElement.dataset.theme;
+  });
+
+  it('updates the document before notifying effects, so they can read the new tokens', () => {
+    initTheme();
+    const seen: string[] = [];
+    const dispose = createRoot((stop) => {
+      createRenderEffect(() => seen.push(`${theme()}:${document.documentElement.dataset.theme}`));
+      return stop;
+    });
+    setTheme('light');
+    dispose();
+    expect(seen).toEqual(['dark:dark', 'light:light']);
   });
 
   it('defaults to Nocturnal Dark when no preference is stored', () => {

@@ -92,6 +92,11 @@ body {
   overflow-x: clip;
 }
 
+/* One sheet of paper under every route; page wrappers stay transparent so the grain is continuous. */
+.paper-ground {
+  background: var(--paper-grain) var(--color-bg-primary);
+}
+
 /* ---- Mobile doc navigation ---- */
 
 .mcp-flat .mcp-header {
@@ -157,6 +162,13 @@ body {
 @media (min-width: 768px) {
   .mcp-mobile-cta-strip {
     display: none;
+  }
+}
+
+/* The opaque strip ends right where the footer's cat sits, so give the cat its own headroom. */
+@media (max-width: 767px) {
+  .mcp-mobile-cta-strip + .site-footer {
+    border-top-width: 132px;
   }
 }
 

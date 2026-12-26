@@ -42,8 +42,9 @@ const [themeSignal, setThemeSignal] = createSignal<Theme>(readInitialTheme());
 export const theme = themeSignal;
 
 export function setTheme(next: Theme): void {
-  setThemeSignal(next);
+  // Document first, so effects on `theme` that read computed styles see the new tokens.
   applyThemeToDocument(next);
+  setThemeSignal(next);
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, next);

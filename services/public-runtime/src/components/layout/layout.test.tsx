@@ -46,6 +46,11 @@ describe('layout components', () => {
     expect(screen.getByText('All times are Dutch local time')).toBeInTheDocument();
   });
 
+  it('hides the decorative canal edge from assistive technology', () => {
+    const { container } = render(() => <Footer />);
+    expect(container.querySelector('footer > canvas')).toHaveAttribute('aria-hidden', 'true');
+  });
+
   it('renders catalog.json on pages without a specific city', () => {
     render(() => <Footer />);
 

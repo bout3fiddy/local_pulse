@@ -201,6 +201,8 @@ fonts/
 !services/public-runtime/public/icon-192.png
 !services/public-runtime/public/icon-512.png
 !services/public-runtime/public/icon-maskable.png
+!services/public-runtime/src/design-system/assets/paper/
+!services/public-runtime/src/design-system/assets/paper/*.png
 
 # =============================================================================
 # Archives, bundles, patches

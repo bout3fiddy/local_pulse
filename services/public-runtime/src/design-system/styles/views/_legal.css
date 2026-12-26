@@ -1,7 +1,6 @@
 @layer components {
   /* Page layout */
   .legal-page {
-    background-color: var(--color-bg-primary);
     min-height: calc(100vh - 160px);
     padding: 56px 0 112px;
     font-family: var(--font-sans);
