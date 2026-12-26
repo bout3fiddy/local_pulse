@@ -171,4 +171,33 @@ describe('CatalogHome', () => {
     expect(deTab).toHaveAttribute('aria-selected', 'true');
     expect(nlTab).toHaveAttribute('aria-selected', 'false');
   });
+
+  it('omits cities with zero today events from the most active cities table', async () => {
+    fetchCatalogMock.mockResolvedValue({
+      ...SAMPLE_CATALOG,
+      total_cities: 4,
+      cities: [
+        ...SAMPLE_CATALOG.cities,
+        {
+          city: 'Eindhoven',
+          slug: 'eindhoven',
+          country: 'Netherlands',
+          venue_count: 14,
+          today_count: 0,
+          tomorrow_count: 5,
+          next_week_count: 20,
+          upcoming_count: 900,
+          json_url: '/eindhoven.json',
+          ics_url: '/eindhoven.ics',
+        },
+      ],
+    });
+    const { container } = renderCatalogHome();
+
+    await screen.findByText('Eindhoven');
+    const activeTable = container.querySelector('.catalog-active-table');
+    expect(activeTable).not.toBeNull();
+    expect(activeTable?.textContent).toContain('Amsterdam');
+    expect(activeTable?.textContent).not.toContain('Eindhoven');
+  });
 });
