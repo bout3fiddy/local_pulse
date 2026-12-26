@@ -229,7 +229,7 @@
     text-decoration-thickness: 2px;
   }
 
-  /* ---- Poster (uncropped, original media_url, left-aligned) ---- */
+  /* ---- Poster (consistent gallery frame, uncropped contain for all shapes) ---- */
   .event-page-poster-wrap {
     grid-area: poster;
     min-width: 0;
@@ -256,6 +256,13 @@
     flex: 0 0 100%;
     min-width: 0;
     scroll-snap-align: start;
+    aspect-ratio: 3 / 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--color-bg-secondary);
+    border: 1px solid var(--color-border);
+    overflow: hidden;
   }
 
   .poster-media-item-image,
@@ -264,7 +271,8 @@
     width: auto;
     max-width: 100%;
     height: auto;
-    max-height: 640px;
+    max-height: 100%;
+    object-fit: contain;
     border-radius: 0;
     box-shadow: none;
   }
@@ -662,9 +670,8 @@
       margin-bottom: 12px;
     }
 
-    .poster-media-item-image,
-    .poster-media-item-video {
-      max-height: 480px;
+    .poster-media-item {
+      aspect-ratio: 4 / 3;
     }
 
     .event-page-description {
