@@ -47,6 +47,7 @@ export const EventPageDocumentSchema = z.object({
   is_cancelled: z.boolean(),
   is_sold_out: z.boolean(),
   is_postponed: z.boolean(),
+  start_time_unknown: z.boolean(),
 });
 
 export type EventPageDocument = z.infer<typeof EventPageDocumentSchema>;

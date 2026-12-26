@@ -651,6 +651,13 @@ the wire shape before any audit runs; audit-level rules block
   is_sold_out`. Drop `is_sold_out` unless the new-date capacity is
   genuinely sold out.
 
+**Unknown start time**
+
+- **R-TIME-00** — never invent a start time. When the source gives only
+  a date, set `start_time_unknown: true`, give `start` as 12:00 on that
+  day, and add a `ticketing_url` (required). Readers see the date and
+  a note to check the event page; the 12:00 is never shown.
+
 **Temporal ranges**
 
 - **R-TIME-01** — `stop < start` inside a single range is rejected

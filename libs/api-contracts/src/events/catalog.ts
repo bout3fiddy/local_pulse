@@ -51,6 +51,7 @@ export const CatalogListEventSchema = EventSummarySchema.pick({
   title: true,
   event_datetime: true,
   event_datetimes: true,
+  start_time_unknown: true,
   venue_name: true,
   venue_city: true,
   pricing: true,

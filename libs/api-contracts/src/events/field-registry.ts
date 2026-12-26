@@ -359,6 +359,20 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
     audit: { required: false },
   })),
 
+  {
+    key: "start_time_unknown",
+    schema: z.boolean(),
+    patchMode: "optionalBoolean",
+    storage: { table: "posters", kind: "search-blob-only" },
+    display: {
+      section: "Embeds & status",
+      schemaBlurb:
+        "start_time_unknown — true when the source gives a date but no start time (put 12:00 in start; needs ticketing_url)",
+      editable: { type: "boolean", constraint: "" },
+    },
+    audit: { required: false },
+  },
+
   // -- Synthetic PATCH-only scalars (folded from event_datetime_ranges by
   // `derivePatchDatetimes` inside the backend route). Not in docs.
   {

@@ -71,9 +71,12 @@ function getMonthLabelFmt(tz: string, includeYear: boolean): Intl.DateTimeFormat
 export function formatVenueLocalDateTime(iso: string, tz: string = DEFAULT_TZ): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(iso);
   const parts = getDateTimeFmt(tz).formatToParts(date);
   const get = (t: string): string => parts.find((p) => p.type === t)?.value ?? "";
-  return `${get("weekday")} ${get("month")} ${get("day")} · ${get("hour")}:${get("minute")} ${get("timeZoneName")}`;
+  const day = `${get("weekday")} ${get("month")} ${get("day")}`;
+  if (dateOnly) return `${day} · start time not found`;
+  return `${day} · ${get("hour")}:${get("minute")} ${get("timeZoneName")}`;
 }
 
 /**

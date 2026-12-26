@@ -65,6 +65,8 @@ export const EventSchema = z.object({
   is_cancelled: z.boolean().default(false),
   is_sold_out: z.boolean().default(false),
   is_postponed: z.boolean().default(false),
+  /** No start time was found; every date field then holds `YYYY-MM-DD` only. */
+  start_time_unknown: z.boolean().default(false),
   is_multi_day: z.boolean().default(false),
   is_series_instance: z.boolean().default(false),
   series_name: z.string().nullable(),

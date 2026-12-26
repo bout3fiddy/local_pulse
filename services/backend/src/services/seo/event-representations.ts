@@ -50,6 +50,7 @@ export function buildEventPageDocument(
     is_cancelled: event.is_cancelled,
     is_sold_out: event.is_sold_out,
     is_postponed: event.is_postponed,
+    start_time_unknown: event.start_time_unknown,
   };
 }
 
@@ -108,7 +109,9 @@ export function buildEventMarkdownBody(doc: EventPageDocument): string {
 
   const ranges = doc.event_datetime_ranges;
   if (doc.event_datetime_display) {
-    metadata.push(`**When:** ${doc.event_datetime_display}`);
+    metadata.push(
+      `**When:** ${doc.event_datetime_display}${doc.start_time_unknown ? " (start time not found, check the event page)" : ""}`,
+    );
   } else if (doc.event_datetime) {
     metadata.push(`**When:** ${doc.event_datetime}`);
   } else if (ranges && ranges.length > 0) {

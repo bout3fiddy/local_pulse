@@ -135,7 +135,8 @@ Retrieve authoritative JSON Schemas via \`tools/list\` or
     {
       "poster_id": "string",
       "title": "string",
-      "event_datetime": "ISO 8601 or null",
+      "event_datetime": "ISO 8601, YYYY-MM-DD when start_time_unknown, or null",
+      "start_time_unknown": false,
       "venue_name": "string or null",
       "venue_city": "string or null",
       "tags": ["string"],

@@ -10,6 +10,10 @@ import {
 import { makeStyles } from "./styles";
 
 describe("formatVenueLocalDateTime", () => {
+  it("says so when only the day is known", () => {
+    expect(formatVenueLocalDateTime("2027-01-03")).toBe("Sun Jan 3 · start time not found");
+  });
+
   it("renders an ISO datetime as venue-local with weekday and tz", () => {
     // 2026-05-08T18:00:00.000Z = Fri, 8 May 20:00 CEST in Europe/Amsterdam (DST).
     const out = formatVenueLocalDateTime("2026-05-08T18:00:00.000Z");

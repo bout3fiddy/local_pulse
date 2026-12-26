@@ -6,6 +6,7 @@ const BASE_EVENT_SUMMARY: EventSummary = {
   schedule: null,
   event_datetime: '2026-01-15T20:00:00Z',
   event_datetimes: null,
+  start_time_unknown: false,
   venue_name: null,
   venue_city: null,
   venue_maps_url: null,

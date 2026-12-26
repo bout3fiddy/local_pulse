@@ -12,7 +12,7 @@
 import { SCHEMA_ORG_PERSON, type EventDetail } from "@localpulse/api-contracts";
 
 import { getSettings } from "../../config/env";
-import { parseIsoToDate } from "../../shared/time-utils";
+import { isDateOnly, parseIsoToDate } from "../../shared/time-utils";
 import { buildEventPathFromDetail, toAbsoluteUrl } from "./url";
 
 const DEFAULT_EVENT_DESCRIPTION = "Discover events on Local Pulse.";
@@ -141,6 +141,7 @@ function resolvePerformerNames(detail: EventDetail): string[] {
 
 function ensureTimezone(value: string | null | undefined, defaultTz: string): Date | null {
   if (!value) return null;
+  if (isDateOnly(value)) return parseIsoToDate(value);
   const hasOffset = /[zZ]$|[+-]\d\d:\d\d$/.test(value);
   const iso = hasOffset ? value : `${value}Z`;
   const date = new Date(iso);
@@ -154,6 +155,7 @@ function ensureTimezone(value: string | null | undefined, defaultTz: string): Da
 function formatDatetimeDisplay(
   date: Date | null,
   defaultTz: string,
+  startTimeUnknown: boolean,
 ): string | null {
   if (date === null) return null;
   try {
@@ -174,6 +176,7 @@ function formatDatetimeDisplay(
     const day = lookup.day ?? "";
     const month = lookup.month ?? "";
     const year = lookup.year ?? "";
+    if (startTimeUnknown) return `${weekday}, ${day} ${month} ${year}`;
     const hour = lookup.hour ?? "";
     const minute = lookup.minute ?? "";
     const tz = lookup.timeZoneName ?? "";
@@ -246,12 +249,21 @@ function resolveAllFields(detail: EventDetail, siteUrl: string): ResolvedFields 
   };
 }
 
+/** Schema.org takes a bare date, which is all we know without a start time. */
+function schemaDateFormatter(detail: EventDetail): (date: Date) => string {
+  return (date) =>
+    detail.event.start_time_unknown
+      ? date.toISOString().slice(0, 10)
+      : date.toISOString();
+}
+
 function buildEventJsonLd(
   detail: EventDetail,
   canonicalUrl: string,
   resolved: ResolvedFields,
 ): string | null {
   const start = parseIsoToDate(detail.event.event_datetime);
+  const toSchemaDate = schemaDateFormatter(detail);
   const venueName = resolved.venue_name;
   if (start === null || !venueName) return null;
 
@@ -273,7 +285,7 @@ function buildEventJsonLd(
     "@type": "Event",
     name: resolved.title,
     url: canonicalUrl,
-    startDate: start.toISOString(),
+    startDate: toSchemaDate(start),
     eventAttendanceMode: EVENT_TYPE_OFFLINE,
     eventStatus,
     location,
@@ -286,7 +298,7 @@ function buildEventJsonLd(
     .map(parseIsoToDate)
     .filter((d): d is Date => d !== null);
   if (endCandidates.length > 0) {
-    payload.endDate = endCandidates[endCandidates.length - 1]!.toISOString();
+    payload.endDate = toSchemaDate(endCandidates[endCandidates.length - 1]!);
   }
 
   const offers = buildOffers(detail, resolved.ticket_url);
@@ -338,6 +350,7 @@ export function buildEventPageMetadata(detail: EventDetail): EventPageMetadata {
   const canonicalPath = buildEventPathFromDetail(detail);
   const canonicalUrl = toAbsoluteUrl(canonicalPath, siteUrl);
   const resolved = resolveAllFields(detail, siteUrl);
+  const toSchemaDate = schemaDateFormatter(detail);
   const startDatetime = ensureTimezone(detail.event.event_datetime, defaultTz);
 
   return {
@@ -349,8 +362,12 @@ export function buildEventPageMetadata(detail: EventDetail): EventPageMetadata {
     image_width: resolved.image_width,
     image_height: resolved.image_height,
     image_alt: DEFAULT_IMAGE_ALT,
-    event_datetime_iso: startDatetime ? startDatetime.toISOString() : null,
-    event_datetime_display: formatDatetimeDisplay(startDatetime, defaultTz),
+    event_datetime_iso: startDatetime ? toSchemaDate(startDatetime) : null,
+    event_datetime_display: formatDatetimeDisplay(
+      startDatetime,
+      defaultTz,
+      detail.event.start_time_unknown,
+    ),
     venue_name: resolved.venue_name,
     venue_address: resolved.venue_address,
     ticket_url: resolved.ticket_url,

@@ -22,6 +22,7 @@ const BASE_EVENT: EventSummary = {
   schedule: null,
   event_datetime: null,
   event_datetimes: null,
+  start_time_unknown: false,
   venue_name: null,
   venue_city: null,
   venue_maps_url: null,
@@ -97,6 +98,7 @@ describe('createEventSummaryFromDetail', () => {
         schedule: null,
         event_datetime: null,
         event_datetimes: null,
+        start_time_unknown: false,
         performers: null,
         pricing: null,
         event_page_url: null,
@@ -162,6 +164,7 @@ describe('createEventSummaryFromDetail', () => {
         schedule: null,
         event_datetime: null,
         event_datetimes: null,
+        start_time_unknown: false,
         performers: null,
         pricing: null,
         event_page_url: null,
@@ -213,6 +216,7 @@ describe('createEventSummaryFromDetail', () => {
         schedule: null,
         event_datetime: null,
         event_datetimes: null,
+        start_time_unknown: false,
         performers: null,
         pricing: null,
         event_page_url: null,
@@ -255,6 +259,7 @@ describe('isEventUpcoming', () => {
     const event = {
       ...BASE_EVENT,
       event_datetimes: ['2025-12-31', '2026-01-02'],
+      start_time_unknown: false,
     };
     expect(isEventUpcoming(event, referenceDate)).toBe(true);
   });
@@ -263,6 +268,7 @@ describe('isEventUpcoming', () => {
     const event = {
       ...BASE_EVENT,
       event_datetimes: ['2025-12-30', '2025-12-31'],
+      start_time_unknown: false,
     };
     expect(isEventUpcoming(event, referenceDate)).toBe(false);
   });
@@ -313,6 +319,7 @@ describe('isEventPast', () => {
     const event = {
       ...BASE_EVENT,
       event_datetimes: ['2025-12-31', '2026-01-02'],
+      start_time_unknown: false,
     };
     expect(isEventPast(event, referenceDate)).toBe(false);
   });
@@ -384,6 +391,7 @@ describe('isEventToday', () => {
     const event = {
       ...BASE_EVENT,
       event_datetimes: ['2026-03-14', '2026-03-16'],
+      start_time_unknown: false,
     };
     expect(isEventToday(event, new Date('2026-03-16T12:00:00+01:00'))).toBe(true);
     expect(isEventToday(event, new Date('2026-03-15T12:00:00+01:00'))).toBe(false);
@@ -411,6 +419,7 @@ describe('getNextTodayTransitionMs', () => {
     const event = {
       ...BASE_EVENT,
       event_datetimes: ['2026-03-14', '2026-03-20'],
+      start_time_unknown: false,
     };
     // During first date, next transition is end of first date (midnight 2026-03-15)
     const result = getNextTodayTransitionMs(event, new Date('2026-03-14T12:00:00Z'));
@@ -515,6 +524,7 @@ describe('getEarliestEventDate', () => {
     const event = {
       ...BASE_EVENT,
       event_datetimes: ['2026-02-20', '2026-02-15', '2026-02-25'],
+      start_time_unknown: false,
     };
     const result = getEarliestEventDate(event);
     expect(result?.toISOString().slice(0, 10)).toBe('2026-02-15');
@@ -574,6 +584,7 @@ describe('sortEventsByDate', () => {
         ...BASE_EVENT,
         poster_id: 'undated',
         event_datetimes: ['2026-02-17', '2026-02-15'],
+        start_time_unknown: false,
       },
     ];
 

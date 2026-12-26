@@ -13,6 +13,7 @@
 
 import type { EventDetail, Entity } from "@localpulse/api-contracts";
 
+import { parseIsoToDate } from "../../shared/time-utils";
 import { htmlUnescape } from "./html-unescape";
 import { normalizeSearchBlobPricing } from "./payload-normalizer";
 import { buildPosterUrl, type PosterMediaOut } from "./poster-url";
@@ -23,6 +24,7 @@ import {
   flattenUrlList,
   parseEventDatetime,
   parseEventDatetimes,
+  toEventDateString,
   parseJsonField,
   type SearchBlob,
 } from "./search-blob";
@@ -108,6 +110,18 @@ function buildEntity(row: EntityRow): Entity {
   };
 }
 
+/** Keep only the days of a stored range whose start time is unknown. */
+function dropRangeTimes(range: unknown): unknown {
+  const { start, stop } = (range ?? {}) as { start?: unknown; stop?: unknown };
+  const day = (value: unknown): string | null => {
+    const date = parseIsoToDate(typeof value === "string" ? value : null);
+    return date ? toEventDateString(date, true) : null;
+  };
+  const startDay = day(start);
+  const stopDay = day(stop);
+  return { start: startDay, stop: stopDay === startDay ? null : stopDay };
+}
+
 export function buildEventDetail(input: BuildDetailInput): EventDetail | null {
   const { row, posterUrl, posterMedia, entityRows, includePrivate } = input;
   const posterId = String(row.poster_id);
@@ -142,6 +156,7 @@ export function buildEventDetail(input: BuildDetailInput): EventDetail | null {
   // --- Event payload ----------------------------------------------------
   const eventDatetime = parseEventDatetime(searchBlob);
   const eventDatetimes = parseEventDatetimes(searchBlob);
+  const startTimeUnknown = searchBlob.start_time_unknown === true;
 
   let pricingValue: Record<string, unknown> | null = null;
   const rawBlobPricing = normalizeSearchBlobPricing(searchBlob);
@@ -181,7 +196,9 @@ export function buildEventDetail(input: BuildDetailInput): EventDetail | null {
     row.event_datetime_ranges !== undefined
   ) {
     const parsed = parseJsonField(row.event_datetime_ranges);
-    if (Array.isArray(parsed)) eventDatetimeRanges = parsed;
+    if (Array.isArray(parsed)) {
+      eventDatetimeRanges = startTimeUnknown ? parsed.map(dropRangeTimes) : parsed;
+    }
   }
 
   const eventPayload: EventDetail["event"] = {
@@ -189,10 +206,12 @@ export function buildEventDetail(input: BuildDetailInput): EventDetail | null {
     title,
     description: unescapeOrNull(descriptionSource),
     schedule: null,
-    event_datetime: toIsoOrNull(eventDatetime),
+    event_datetime: eventDatetime
+      ? toEventDateString(eventDatetime, startTimeUnknown)
+      : null,
     event_datetimes:
       eventDatetimes && eventDatetimes.length > 0
-        ? eventDatetimes.map((d) => d.toISOString())
+        ? eventDatetimes.map((d) => toEventDateString(d, startTimeUnknown))
         : null,
     event_datetime_ranges: (eventDatetimeRanges ?? null) as
       | EventDetail["event"]["event_datetime_ranges"],
@@ -207,6 +226,7 @@ export function buildEventDetail(input: BuildDetailInput): EventDetail | null {
     is_cancelled: searchBlob.is_cancelled === true,
     is_sold_out: searchBlob.is_sold_out === true,
     is_postponed: searchBlob.is_postponed === true,
+    start_time_unknown: startTimeUnknown,
     is_multi_day: searchBlob.is_multi_day === true,
     is_series_instance: false,
     series_name: null,
@@ -264,6 +284,7 @@ export function buildMockEventDetail(posterId: string): EventDetail {
       is_cancelled: false,
       is_sold_out: false,
       is_postponed: false,
+      start_time_unknown: false,
       is_multi_day: false,
       is_series_instance: false,
       series_name: null,

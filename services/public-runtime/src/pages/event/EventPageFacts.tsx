@@ -7,6 +7,7 @@ const COLLAPSED_DATES_LIMIT = 6;
 
 interface EventPageFactsProps {
   schedule: Accessor<EventScheduleDisplay>;
+  startTimeUnknown: Accessor<boolean>;
   statusText: Accessor<string | null>;
   venueName: Accessor<string | null>;
   venueCity: Accessor<string | null>;
@@ -102,6 +103,30 @@ export default function EventPageFacts(props: EventPageFactsProps) {
               <dd class="event-page-fact-value">{time()}</dd>
             </div>
           )}
+        </Show>
+
+        <Show when={props.startTimeUnknown()}>
+          <div class="event-page-fact-row">
+            <dt class="event-page-fact-label">Time</dt>
+            <dd class="event-page-fact-value">
+              We couldn't find the start time.
+              <Show when={props.ticketingUrl()}>
+                {(url) => (
+                  <>
+                    {' '}
+                    <a
+                      href={url()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="event-page-fact-link"
+                    >
+                      Check the event page
+                    </a>
+                  </>
+                )}
+              </Show>
+            </dd>
+          </div>
         </Show>
 
         <Show when={venue().linkText || venue().suffix}>

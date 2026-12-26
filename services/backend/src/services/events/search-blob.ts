@@ -22,6 +22,7 @@ export interface SearchBlobFields {
   is_recurring: boolean;
   recurrence_pattern: string | null;
   is_multi_day: boolean;
+  start_time_unknown: boolean;
   ticketing_url: string | null;
   embed_urls: EmbedUrlSummary[];
 }
@@ -98,6 +99,7 @@ export function extractSearchBlobFields(blob: SearchBlob): SearchBlobFields {
         ? blob.recurrence_pattern
         : null,
     is_multi_day: blob.is_multi_day === true,
+    start_time_unknown: blob.start_time_unknown === true,
     ticketing_url:
       typeof blob.ticketing_url === "string" && blob.ticketing_url
         ? blob.ticketing_url
@@ -155,6 +157,13 @@ export function parseEventDatetimes(blob: SearchBlob): Date[] | null {
     (a, b) => a.getTime() - b.getTime(),
   );
   return out.length > 0 ? out : null;
+}
+
+/** ISO instant, or the local `YYYY-MM-DD` when the start time is unknown. */
+export function toEventDateString(dt: Date, startTimeUnknown: boolean): string {
+  return startTimeUnknown
+    ? formatDateKeyInZone(dt, getDefaultTzName())
+    : dt.toISOString();
 }
 
 function formatDateKeyInZone(dt: Date, tz: string): string {

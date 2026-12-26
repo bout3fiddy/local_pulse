@@ -11,7 +11,7 @@ import type { EventSummary } from "@localpulse/api-contracts";
 
 import { htmlUnescape } from "./html-unescape";
 import type { PosterMediaOut } from "./poster-url";
-import type { SearchBlobFields } from "./search-blob";
+import { toEventDateString, type SearchBlobFields } from "./search-blob";
 
 export interface BuildSummaryInput {
   poster_id: string;
@@ -26,26 +26,31 @@ export interface BuildSummaryInput {
   rejection_details: string | null;
 }
 
-function isoOrNull(value: Date | null): string | null {
-  return value ? value.toISOString() : null;
+function dateOrNull(value: Date | null, startTimeUnknown: boolean): string | null {
+  return value ? toEventDateString(value, startTimeUnknown) : null;
 }
 
-function isoListOrNull(values: readonly Date[] | null): string[] | null {
+function dateListOrNull(
+  values: readonly Date[] | null,
+  startTimeUnknown: boolean,
+): string[] | null {
   if (!values) return null;
-  const out = values.map((v) => v.toISOString());
+  const out = values.map((v) => toEventDateString(v, startTimeUnknown));
   return out.length > 0 ? out : null;
 }
 
 export function buildEventSummary(input: BuildSummaryInput): EventSummary {
   const rawTitle = input.fields.title ?? "Event";
   const title = htmlUnescape(String(rawTitle));
+  const startTimeUnknown = input.fields.start_time_unknown;
 
   return {
     poster_id: input.poster_id,
     title,
     schedule: null,
-    event_datetime: isoOrNull(input.event_datetime),
-    event_datetimes: isoListOrNull(input.event_datetimes),
+    event_datetime: dateOrNull(input.event_datetime, startTimeUnknown),
+    event_datetimes: dateListOrNull(input.event_datetimes, startTimeUnknown),
+    start_time_unknown: startTimeUnknown,
     venue_name: input.fields.venue_name,
     venue_city: input.fields.venue_city,
     venue_maps_url: input.fields.venue_maps_url,

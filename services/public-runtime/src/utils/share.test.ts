@@ -23,6 +23,7 @@ const event: EventSummary = {
   schedule: null,
   event_datetime: '2026-01-10T20:00:00Z',
   event_datetimes: null,
+  start_time_unknown: false,
   venue_name: 'Venue',
   venue_city: 'City',
   venue_maps_url: null,

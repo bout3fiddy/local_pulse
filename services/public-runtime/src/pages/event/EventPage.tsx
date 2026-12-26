@@ -118,6 +118,7 @@ function EventPage() {
 
               <EventPageFacts
                 schedule={schedule}
+                startTimeUnknown={() => detail()?.event.start_time_unknown === true}
                 statusText={views.statusText}
                 venueName={views.venueName}
                 venueCity={views.venueCity}

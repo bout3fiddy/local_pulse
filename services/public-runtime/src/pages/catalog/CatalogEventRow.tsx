@@ -27,8 +27,11 @@ export default function CatalogEventRow(props: CatalogEventRowProps) {
     const iso = props.dayKey
       ? getEventPrimaryIsoForDay(props.event, props.dayKey)
       : (props.event.event_datetime ?? props.event.event_datetimes?.[0] ?? null);
-    return formatEventTimeOrEmpty(iso);
+    return props.event.start_time_unknown ? 'Time?' : formatEventTimeOrEmpty(iso);
   };
+
+  const leadingTitle = () =>
+    props.event.start_time_unknown && !props.showDate ? 'Start time not found' : undefined;
 
   const kind = () => formatEventKindLabel(props.event.event_type);
   const price = () => formatEventRowPrice(props.event.pricing);
@@ -42,6 +45,7 @@ export default function CatalogEventRow(props: CatalogEventRowProps) {
       <span
         class="city-event-time catalog-tabular catalog-desktop-only"
         classList={{ 'city-event-time--date': Boolean(props.showDate) }}
+        title={leadingTitle()}
       >
         {leadingLabel()}
       </span>
@@ -52,7 +56,7 @@ export default function CatalogEventRow(props: CatalogEventRowProps) {
 
       <div class="city-event-main">
         <div class="city-event-mobile-top catalog-mobile-only">
-          <span class="city-event-mobile-time catalog-tabular">{leadingLabel()}</span>
+          <span class="city-event-mobile-time catalog-tabular" title={leadingTitle()}>{leadingLabel()}</span>
           <span class="city-event-mobile-price catalog-tabular">
             {price().text}
           </span>

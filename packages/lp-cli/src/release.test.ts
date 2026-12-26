@@ -24,7 +24,7 @@ describe("prepare-release", () => {
   it("writes a publish manifest with no workspace dependencies", async () => {
     const manifest = JSON.parse(await readFile(join(STAGING_DIR, "package.json"), "utf-8"));
     expect(manifest.name).toBe("@localpulse/cli");
-    expect(manifest.version).toBe("0.20.0");
+    expect(manifest.version).toBe("0.20.1");
     expect(manifest.bin).toEqual({ localpulse: "./localpulse.js" });
     expect(manifest.dependencies).not.toHaveProperty("@localpulse/api-contracts");
     const serialized = JSON.stringify(manifest);
@@ -44,7 +44,7 @@ describe("prepare-release", () => {
       stderr: "pipe",
     });
     expect(result.exitCode).toBe(0);
-    expect(new TextDecoder().decode(result.stdout).trim()).toBe("0.20.0");
+    expect(new TextDecoder().decode(result.stdout).trim()).toBe("0.20.1");
   });
 
   it("emits an executable bundle that runs via its shebang", async () => {
@@ -59,6 +59,6 @@ describe("prepare-release", () => {
       stderr: "pipe",
     });
     expect(result.exitCode).toBe(0);
-    expect(new TextDecoder().decode(result.stdout).trim()).toBe("0.20.0");
+    expect(new TextDecoder().decode(result.stdout).trim()).toBe("0.20.1");
   });
 });

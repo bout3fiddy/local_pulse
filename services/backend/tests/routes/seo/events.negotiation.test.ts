@@ -79,6 +79,7 @@ function buildDetail(overrides: Partial<EventDetail> = {}): EventDetail {
       is_cancelled: false,
       is_sold_out: false,
       is_postponed: false,
+      start_time_unknown: false,
       is_multi_day: false,
       is_series_instance: false,
       series_name: null,

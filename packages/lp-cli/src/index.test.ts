@@ -172,10 +172,10 @@ describe("localpulse read-only CLI", () => {
     expect(stdout).not.toContain("search");
   });
 
-  it("prints version 0.20.0", async () => {
+  it("prints version 0.20.1", async () => {
     const { exitCode, stdout } = await runCli("--version");
     expect(exitCode).toBe(0);
-    expect(stdout.trim()).toBe("0.20.0");
+    expect(stdout.trim()).toBe("0.20.1");
   });
 
   it("rejects removed commands (auth, drafts, publish, search)", async () => {
