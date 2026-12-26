@@ -1,6 +1,6 @@
 /** The hand shared by everybody who moves, and the figures that turn up beyond the hero. */
 import { TAU, ease, lerp, rnd } from './math';
-import { EYE, PUPIL, SKIN } from './palette';
+import { EYE, FEATHER, PUPIL, SKIN } from './palette';
 import { oval, smooth, type Pen, type Point, type Stroke } from './pen';
 
 const { sin, cos, abs, floor, min, max, PI, hypot, sqrt } = Math;
@@ -36,15 +36,22 @@ interface LegOptions {
 }
 
 export interface SoggyPose {
-  run?: boolean;
   open?: boolean;
   shut?: boolean;
-  hop?: number;
-  dry?: number;
-  sag?: number;
   tilt?: number;
   ey?: number;
   brow?: number;
+  /** Length of a step. */
+  stride?: number;
+  /** Leans the whole body forward, negative for back. */
+  lean?: number;
+  /** Where the hands are, measured from the hip. The front one holds the umbrella. */
+  front?: Point;
+  back?: Point;
+  /** Angle of the umbrella, or false once it is gone. */
+  umbrella?: number | false;
+  /** On, off (there is a jumper underneath), or off and swinging from the back hand at this angle. */
+  coat?: boolean | number;
 }
 
 interface RainColumn {
@@ -56,6 +63,8 @@ interface RainColumn {
   f?: number;
   /** 0..1, for rain that starts and stops. */
   wet?: number;
+  /** Height at which the victim gets hit: the umbrella, or lower without one. */
+  roof?: number;
   ground: (x: number) => number;
 }
 
@@ -347,54 +356,71 @@ export function createFigures(pen: Pen) {
     }
   }
 
+  /** The umbrella: too small, already broken. Origin at the handle. */
+  function brolly() {
+    ink([[0, 9], [2, -20], [-3, -44], [-1, -74]], 2.2, { blunt: true });
+    ink([[0, 9], [1, 15], [7, 15], [8, 10]], 2.2);
+    at(-1, -70, () => {
+      const p: Stroke = [
+        [-29, 5], [-24, -11], [-7, -21], [11, -18], [24, -6], [27, 13], [19, 5], [9, 7], [0, 2], [-10, 7],
+        [-19, 2],
+      ];
+      shape(p, 2.1, C.coral, { dx: 1.4, dy: 1.2 });
+      ink([[0, -20], [-10, 6]], 1.1);
+      ink([[2, -20], [10, 6]], 1.1);
+      ink([[0, -20], [1, -28]], 2);
+      ink([[27, 13], [33, 21]], 1.6);
+      ink([[-29, 5], [-36, 0]], 1.6);
+      blot([[-19, -6], [-14, -11], [-11, -5], [-16, -2]], C.paper);
+    });
+  }
+
+  /** The yellow raincoat with nobody in it. Origin where it hangs: over a railing or from a hand. */
+  function slicker() {
+    shape([[-9, 0], [-17, 6], [-23, 26], [-16, 29], [-9, 12]], 1.9, C.yel, { dx: 1, dy: 1, k: 1 }); // sleeve
+    shape(
+      [[-13, -3], [0, -6], [13, -3], [16, 14], [19, 36], [6, 33], [-4, 38], [-17, 34], [-15, 14]],
+      2.2,
+      C.yel,
+      { dx: 1.6, dy: 1.2, k: 1 },
+    );
+    shape([[-8, -3], [0, -6], [10, -3], [9, 9], [1, 15], [-7, 9]], 1.8, C.yel, { dx: 0.6, dy: 0.6, k: 1 }); // hood
+    ink([[2, 15], [4, 32]], 1.3, { c: PUPIL });
+    [20, 27].forEach((y) => dot(-2, y, 1.6, PUPIL));
+    shape([[11, -1], [18, 5], [25, 22], [18, 26], [11, 12]], 1.9, C.yel, { dx: 1, dy: 1, k: 1 });
+  }
+
   // Somebody it always rains on
   function soggy(t: number, ph: number, o: SoggyPose) {
     const b = -abs(sin(ph)) * 2.4,
-      hop = o.hop || 0,
-      dry = o.dry || 0;
-    legs(-34, ph, o.run ? 23 : 11, o.run ? 18 : 6, { w: 4.6, shoe: 1.12, c: C.teal });
+      [fx, fy] = o.front ?? [17, -28],
+      [bx, by] = o.back ?? [-17, -8],
+      coat = o.coat ?? true;
+    legs(-34, ph, o.stride ?? 11, 6, { w: 4.6, shoe: 1.12, c: C.teal });
     at(
       0,
-      -32 + b + hop,
+      -32 + b,
       () => {
-        const ux = lerp(17, 25, dry); // the umbrella: too small, already broken
-        at(
-          ux,
-          -30,
-          () => {
-            ink([[0, 9], [2, -20], [-3, -44], [-1, -74]], 2.2, { blunt: true });
-            ink([[0, 9], [1, 15], [7, 15], [8, 10]], 2.2);
-            at(-1, -70, () => {
-              const p: Stroke = [
-                [-29, 5], [-24, -11], [-7, -21], [11, -18], [24, -6], [27, 13], [19, 5], [9, 7], [0, 2], [-10, 7],
-                [-19, 2],
-              ];
-              shape(p, 2.1, C.coral, { dx: 1.4, dy: 1.2 });
-              ink([[0, -20], [-10, 6]], 1.1);
-              ink([[2, -20], [10, 6]], 1.1);
-              ink([[0, -20], [1, -28]], 2);
-              ink([[27, 13], [33, 21]], 1.6);
-              ink([[-29, 5], [-36, 0]], 1.6);
-              blot([[-19, -6], [-14, -11], [-11, -5], [-16, -2]], C.paper);
-            });
-          },
-          lerp(-0.2, 0.42, dry) + sin(t * 5) * 0.03 - (o.run ? 0.7 : 0),
-        );
-        hose(-5, -28, -17, -9 - dry * 24, -5, 3.8);
-        dot(-17, -8 - dry * 24, 3.3);
-        shape(
-          [[-21, 9], [-18, -10], [-15, -30], [-5, -40], [8, -38], [14, -22], [21, 8], [2, 12]],
-          2.2,
-          C.yel,
-          { dx: 2, dy: 1.4, k: 0.98 },
-        );
-        ink([[4, -34], [7, 9]], 1.3, { c: PUPIL });
-        [-22, -11, 0].forEach((y) => dot(0, y, 1.7, PUPIL));
-        ink([[-13, -6], [-5, -5]], 1.4, { c: PUPIL });
+        if (o.umbrella !== false) at(fx, fy - 2, brolly, (o.umbrella ?? -0.2) + sin(t * 5) * 0.03);
+        if (typeof coat === 'number') at(bx, by, slicker, coat);
+        hose(-5, -28, bx, by - 1, -5, 3.8);
+        dot(bx, by, 3.3);
+        if (coat === true) {
+          shape(
+            [[-21, 9], [-18, -10], [-15, -30], [-5, -40], [8, -38], [14, -22], [21, 8], [2, 12]],
+            2.2,
+            C.yel,
+            { dx: 2, dy: 1.4, k: 0.98 },
+          );
+          ink([[4, -34], [7, 9]], 1.3, { c: PUPIL });
+          [-22, -11, 0].forEach((y) => dot(0, y, 1.7, PUPIL));
+          ink([[-13, -6], [-5, -5]], 1.4, { c: PUPIL });
+        } else jumper();
         at(
           7,
-          -35 + (o.sag || 0),
+          -35,
           () => {
+            if (coat !== true) locks(-3, -25, 13, 2.5, 5.1, 21, 311, t, 2.1);
             head(0.98, {
               nose: 'hook',
               skin: 3,
@@ -404,23 +430,37 @@ export function createFigures(pen: Pen) {
               brow: o.brow ?? -3,
               open: o.open,
             });
-            shape(
-              [
-                [-9, 5], [-21, -4], [-24, -22], [-17, -42], [-22, -53], [-2, -48], [12, -41], [19, -30], [8, -34],
-                [-3, -32], [-8, -20], [-6, -6],
-              ],
-              2.1,
-              C.yel,
-              { dx: 0.8, dy: 0.6, k: 1 },
-            ); // hood
+            if (coat === true)
+              shape(
+                [
+                  [-9, 5], [-21, -4], [-24, -22], [-17, -42], [-22, -53], [-2, -48], [12, -41], [19, -30], [8, -34],
+                  [-3, -32], [-8, -20], [-6, -6],
+                ],
+                2.1,
+                C.yel,
+                { dx: 0.8, dy: 0.6, k: 1 },
+              ); // hood
           },
           o.tilt ?? 0.2,
         );
-        hose(6, -28, ux - 1, -28, 6, 3.8);
-        dot(ux, -28, 3.6);
+        hose(6, -28, fx - 1, fy, 6, 3.8);
+        dot(fx, fy, 3.6);
       },
-      o.run ? 0.24 : 0.05,
+      o.lean ?? 0.05,
     );
+  }
+  function jumper() {
+    // what the raincoat was hiding all along: somebody's favourite knitwear
+    shape(
+      [[-13, 4], [-15, -14], [-12, -32], [-4, -38], [7, -37], [12, -24], [14, -8], [12, 4], [0, 7]],
+      2.2,
+      C.coral,
+      { dx: 1.6, dy: 1.2, k: 0.98 },
+    );
+    ink([[-13, -20], [-8, -15], [-3, -21], [2, -15], [7, -21], [12, -17]], 2.6, { c: FEATHER, j: 0.3 });
+    ink([[-14, -11], [0, -8], [13, -11]], 1.8, { c: FEATHER, j: 0.3 });
+    ink([[-12, 1], [0, 4], [12, 1]], 1.3, { c: PUPIL, a: 0.8 });
+    ink([[-5, -38], [2, -35], [9, -38]], 3.6, { j: 0.3 });
   }
 
   function grump(t: number, mood: number) {
@@ -454,13 +494,13 @@ export function createFigures(pen: Pen) {
   }
 
   /** Rain from the cloud at (cx, cy): a private column, not one centimetre wider than its victim. */
-  function drizzle(t: number, { cx, cy, y, f = 1, wet = 1, ground }: RainColumn) {
+  function drizzle(t: number, { cx, cy, y, f = 1, wet = 1, roof = 151, ground }: RainColumn) {
     for (let i = 0; i < 48 && wet > 0.02; i++) {
       const v = t * 1.9 + rnd(i + 300),
         e = floor(v),
         u = v - e,
         r = lerp(-43, 45, (i + rnd(i * 17 + e * 5 + 3)) / 48),
-        hit = r * f > -11 && r * f < 37 ? -151 : 0,
+        hit = r * f > -11 && r * f < 37 ? -roof : 0,
         y1 = hit ? y + hit : ground(cx + r),
         y0 = cy + 15,
         Y = y0 + u * (y - y0),
@@ -483,7 +523,7 @@ export function createFigures(pen: Pen) {
     }
   }
 
-  /** A little sign: 0 and 1 are notes, 2 a star, anything else a squiggle. */
+  /** A little sign: 0 and 1 are notes, 2 a star, 4 a heart, anything else a squiggle. */
   function glyph(kind: number, c: string) {
     if (kind === 0) {
       blot(oval(-3, 0, 6, 4.4, 8, -0.4), c);
@@ -503,9 +543,11 @@ export function createFigures(pen: Pen) {
         p.push([cos(a) * r, sin(a) * r]);
       }
       shape(p, 1.6, c, { poly: true, dx: 1, dy: 1 });
+    } else if (kind === 4) {
+      shape([[0, 9], [-10, -1], [-8, -9], [-1, -5], [6, -10], [11, -2]], 1.6, c, { dx: 0.8, dy: 0.8, k: 1 });
     } else
       ink([[-15, 3], [-9, -6], [-4, 5], [2, -7], [7, 5], [14, -4]], 2.6, { c });
   }
 
-  return { hose, shoe, head, locks, legs, pennant, cyclist, soggy, grump, drizzle, glyph };
+  return { hose, shoe, head, locks, legs, pennant, cyclist, soggy, brolly, slicker, grump, drizzle, glyph };
 }

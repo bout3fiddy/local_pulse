@@ -10,11 +10,12 @@ import { BOILS, createPen, type Pen } from '@/lib/ink/pen';
 import { pixelRatio } from '@/lib/ink/sketch';
 import { prefersReducedMotion } from '@/lib/prefersReducedMotion';
 import type { Theme } from '@/lib/theme';
-import { OPENING } from './utrecht/cast';
-import { createChoreography } from './utrecht/choreography';
+import { createActs } from './utrecht/acts';
+import { createClouds } from './utrecht/acts/sky';
 import { createLettering } from './utrecht/lettering';
 import { createScenery } from './utrecht/scenery';
 import { createStage, isUpright } from './utrecht/stage';
+import { OPENING } from './utrecht/timeline';
 
 /** ~30fps is plenty for ink. */
 const FRAME_MS = 30;
@@ -107,7 +108,8 @@ export function mountUtrechtCanvas(options: UtrechtCanvasOptions): UtrechtCanvas
       paintPlate,
       toWorld: () => toWorld(pen),
       sails: createScenery(pen, stage).sails,
-      choreography: createChoreography(pen, stage),
+      clouds: createClouds(pen, stage),
+      acts: createActs(pen, stage),
       lettering: createLettering(pen, stage),
     };
   }
@@ -124,7 +126,7 @@ export function mountUtrechtCanvas(options: UtrechtCanvasOptions): UtrechtCanvas
 
   function draw(g: CanvasRenderingContext2D) {
     if (!scene) return;
-    const { pen, plates, toWorld, choreography, lettering, sails } = scene;
+    const { pen, plates, toWorld, clouds, acts, lettering, sails } = scene;
     const t = clock();
     const boil = Math.floor(t * BOIL_FPS) % BOILS;
     const toPixels = () => g.setTransform(1, 0, 0, 1, 0, 0);
@@ -134,12 +136,12 @@ export function mountUtrechtCanvas(options: UtrechtCanvasOptions): UtrechtCanvas
     toPixels();
     g.clearRect(0, 0, canvas.width, canvas.height);
     toWorld();
-    choreography.clouds(t, 1 - ease(during(0.04, 0.2)));
+    clouds(t, 1 - ease(during(0.04, 0.2)));
     toPixels();
     g.drawImage(plates[(boil - FIRST_BOIL + BOILS) % BOILS] ?? plates[0], 0, 0);
     toWorld();
     sails(t);
-    choreography.cast(t);
+    acts(t);
 
     // The evening steps back half a pace while the name is written over it.
     const hush = 0.3 * ease(during(0.08, 0.45));

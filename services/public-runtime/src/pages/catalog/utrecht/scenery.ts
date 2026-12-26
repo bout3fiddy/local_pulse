@@ -8,7 +8,8 @@ const { sin, cos, min, floor, PI, hypot } = Math;
 
 export function createScenery(pen: Pen, stage: Stage) {
   const { g, ink, wash, scribble, shape, trace, blot, dot, at, palette: C } = pen;
-  const { plan: L, WY, xl, xr, yt, yb, yw, lift, scale, road, roadline, doorway } = stage;
+  const { plan: L, anchors, xl, xr, yt, yb, yw, lift, scale, road, roadline, doorway } = stage;
+  const { wharfY: WY, waterY } = anchors;
 
   function tower(x0: number) {
     // far away, half hidden, never explained
@@ -360,7 +361,7 @@ export function createScenery(pen: Pen, stage: Stage) {
     // one flat wash, then rows of teal pencil, edge to edge and down to the bottom of the page
     const a = xl - 24,
       b = xr + 24,
-      top = WY + 20,
+      top = waterY,
       p: Stroke = [];
     for (let i = 0; i <= 60; i++) p.push([lerp(a, b, i / 60), top + wob(77 + pen.boil * 3, i * 0.9) * 1.6]);
     // below the fold the wash dries out in three tide lines

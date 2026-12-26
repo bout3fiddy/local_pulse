@@ -26,7 +26,8 @@
     "fallow": "fallow dead-code --unused-files",
     "icons:generate": "bun run scripts/generate-icons.ts",
     "grain:generate": "bun run scripts/generate-paper-grain.ts",
-    "ink:generate": "bun run scripts/generate-ink-strokes.ts"
+    "ink:generate": "bun run scripts/generate-ink-strokes.ts",
+    "hero:capture": "bun run scripts/capture-hero.ts"
   },
   "dependencies": {
     "@kobalte/core": "^0.13.11",

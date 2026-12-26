@@ -37,14 +37,18 @@ interface Plan {
   clouds: [number, number, number][];
   /** How far down the steps the bass player starts, 0..1. */
   bass: number;
+  /** Where the cyclist is on the opening frame, and how far they ride off the page between laps. */
   bike: number;
   bikeGap: number;
   boat: number;
   row: number;
   swan: number;
   fish: number[];
-  /** The raincoat's walk: start, dash from, dash to, turn, and the time offset. */
-  rain: [number, number, number, number, number];
+  /**
+   * The raincoat's story: where they lose their temper, where the coat gets hung, how far from the cat
+   * they stand (positive: on its right), and how far into the first walk the opening frame is, 0..1.
+   */
+  story: { tantrum: number; coat: number; reach: number; opening: number };
 }
 
 // Two compositions of the same drawing: a wide frieze, and an upright page with more sky and deeper water.
@@ -81,7 +85,7 @@ const WIDE: Plan = {
   row: 300,
   swan: 92,
   fish: [494, 1010, 1140, 770],
-  rain: [1138, 770, 640, 556, 0.3],
+  story: { tantrum: 1052, coat: 1016, reach: 68, opening: 0.55 },
 };
 const TALL: Plan = {
   w: 500,
@@ -99,7 +103,7 @@ const TALL: Plan = {
   b0: 1e6,
   b1: 1e6 + 1,
   rise: 0,
-  rail: [372, 1e4],
+  rail: [304, 1e4],
   cat: 446,
   dom: 306,
   domk: 1.28,
@@ -109,14 +113,17 @@ const TALL: Plan = {
   moon: [424, 62],
   clouds: [[96, 104, 1], [330, 40, 0.72]],
   bass: 0.62,
-  bike: -250,
-  bikeGap: 900,
+  bike: 440,
+  bikeGap: 2900,
   boat: 170,
   row: 262,
   swan: 118,
   fish: [404, 90, 300, 440],
-  rain: [226, 322, 416, 440, 2],
+  story: { tantrum: 292, coat: 326, reach: -82, opening: 0.96 },
 };
+
+/** Height of the railing above the street. */
+const RAILING = 31;
 
 /** Below this width/height ratio the upright composition takes over. */
 export const isUpright = (width: number, height: number) => width / height < 0.9;
@@ -165,8 +172,32 @@ export function createStage(width: number, height: number, sheetHeight: number) 
     return [[plan.door - r, WY], ...arch, [plan.door + r, WY]];
   };
 
+  /** Named places, for acts that want to meet each other. Points are where the feet go. */
+  const anchors = {
+    streetY: plan.gy,
+    wharfY: WY,
+    /** Top edge of the canal. */
+    waterY: WY + 20,
+    posterPillar: [plan.pillar, plan.gy] as Point,
+    /** Where one stands to read the posters. */
+    posterGaze: [plan.look, plan.gy] as Point,
+    lampPost: [plan.lamp, plan.gy] as Point,
+    stepsTop: [plan.st0, plan.gy] as Point,
+    stepsFoot: [plan.st1 + 10, WY] as Point,
+    cellarDoor: [plan.door, WY] as Point,
+    /** Top of the railing, where the cat sits. */
+    bridgeRailingCat: [plan.cat, road(plan.cat) - RAILING] as Point,
+    /** Arm's length from the cat. */
+    besideCat: [plan.cat + plan.story.reach, road(plan.cat + plan.story.reach)] as Point,
+    /** Top of the railing, where coats get hung. */
+    coatRail: [plan.story.coat, road(plan.story.coat) - RAILING] as Point,
+    /** Where the raincoat has had enough. */
+    tantrum: [plan.story.tantrum, road(plan.story.tantrum)] as Point,
+  };
+
   return {
     plan,
+    anchors,
     width,
     height,
     scale,
@@ -178,7 +209,6 @@ export function createStage(width: number, height: number, sheetHeight: number) 
     yt,
     yb,
     yw,
-    WY,
     lanes,
     /** Pen weight that stays legible when the drawing shrinks. */
     heft: clamp(0.92 / scale, 0.95, 1.3),
