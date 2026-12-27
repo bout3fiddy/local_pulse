@@ -366,6 +366,7 @@ const KNOWN_NON_NL_CITY_COUNTRIES: Readonly<Record<string, string>> = {
   hamburg: "Germany",
   munich: "Germany",
   london: "United Kingdom",
+  madrid: "Spain",
   paris: "France",
 };
 
