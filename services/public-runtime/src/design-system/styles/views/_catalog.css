@@ -1945,6 +1945,11 @@
       width: 116px;
     }
 
+    .catalog-active-col-today {
+      width: 128px;
+      padding-inline: 14px;
+    }
+
     .catalog-active-city-cell {
       flex-wrap: wrap;
       column-gap: 12px;
@@ -2091,11 +2096,11 @@
     }
 
     .catalog-active-col-num {
-      width: 68px;
+      width: 72px;
     }
 
     .catalog-active-col-today {
-      width: 68px;
+      width: 92px;
       padding-inline: 12px;
     }
 
@@ -2135,8 +2140,9 @@
     }
 
     .catalog-active-count--today {
-      font-size: 22px;
-      line-height: 26px;
+      font-size: 20px;
+      line-height: 24px;
+      white-space: nowrap;
     }
 
     .catalog-active-col-today .catalog-active-count--zero {
