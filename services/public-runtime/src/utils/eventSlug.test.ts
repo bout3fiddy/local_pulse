@@ -99,7 +99,7 @@ describe('eventSlug', () => {
       venue_city: '3511 BD Utrecht',
     });
 
-    expect(path).toBe('/events/utrecht/e/test-event--poster-1/');
+    expect(path).toBe('/events/utrecht/e/test-event--poster-1');
   });
 
   it('normalizes unicode postal-prefixed venue_city when building event paths', () => {
@@ -108,7 +108,7 @@ describe('eventSlug', () => {
       venue_city: 'ÖL Utrecht',
     });
 
-    expect(path).toBe('/events/utrecht/e/test-event--poster-1/');
+    expect(path).toBe('/events/utrecht/e/test-event--poster-1');
   });
 
   it('does not inherit city context when opening no-city events', () => {
@@ -119,7 +119,7 @@ describe('eventSlug', () => {
       venue_city: null,
     });
 
-    expect(window.location.pathname).toBe('/events/e/no-city-event--poster-1/');
+    expect(window.location.pathname).toBe('/events/e/no-city-event--poster-1');
     history.replaceState({}, '', '/');
   });
 

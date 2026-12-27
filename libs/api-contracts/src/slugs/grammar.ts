@@ -15,8 +15,9 @@
  *   - event slug: `<title-slug>--<poster_id>` (or bare `<poster_id>` when
  *     the title is empty)
  *   - poster-id separator: `--` (double dash)
- *   - event path with city: `/events/<city-slug>/e/<event-slug>/`
- *   - event path without city: `/events/e/<event-slug>/`
+ *   - event path with city: `/events/<city-slug>/e/<event-slug>`
+ *   - event path without city: `/events/e/<event-slug>` (no trailing
+ *     slash: the backend 301s slash variants to the bare path)
  *
  * The `resolveCitySlug` fallback order is:
  *   1. explicit `venue_city`
@@ -285,8 +286,8 @@ export function joinEventPath(args: {
   eventSlug: string;
 }): string {
   const { citySlug, eventSlug } = args;
-  if (citySlug) return `/events/${citySlug}/e/${eventSlug}/`;
-  return `/events/e/${eventSlug}/`;
+  if (citySlug) return `/events/${citySlug}/e/${eventSlug}`;
+  return `/events/e/${eventSlug}`;
 }
 
 // ---------------------------------------------------------------------------

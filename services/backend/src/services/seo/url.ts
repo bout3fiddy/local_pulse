@@ -53,7 +53,7 @@ export function buildEventPath(args: {
 }
 
 /**
- * Build the canonical `/events/{city}/e/{slug}/` path for a resolved
+ * Build the canonical `/events/{city}/e/{slug}` path for a resolved
  * `EventDetail`. Uses `venue_city` as the primary city source and
  * `venue_name` as the 2-part-location tie-breaker.
  */

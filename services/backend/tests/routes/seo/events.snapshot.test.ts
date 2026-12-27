@@ -116,7 +116,7 @@ describe("renderEventPageHtml", () => {
       '<meta name="description" content="A night of music at Paradiso." />',
     );
     expect(html).toContain(
-      '<link rel="canonical" href="https://localpulse.nl/events/amsterdam/e/summer-fest--abcd1234/" />',
+      '<link rel="canonical" href="https://localpulse.nl/events/amsterdam/e/summer-fest--abcd1234" />',
     );
     expect(html).toContain('<meta property="og:type" content="event" />');
     expect(html).toContain(

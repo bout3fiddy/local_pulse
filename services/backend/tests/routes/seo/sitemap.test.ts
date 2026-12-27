@@ -60,7 +60,7 @@ describe("buildUrlSetXml", () => {
   test("single entry renders loc + lastmod", () => {
     const xml = buildUrlSetXml([
       {
-        loc: "https://localpulse.nl/events/e/foo--bar/",
+        loc: "https://localpulse.nl/events/e/foo--bar",
         lastmod: "2026-04-16T12:00:00Z",
       },
     ]);
@@ -68,7 +68,7 @@ describe("buildUrlSetXml", () => {
       '<?xml version="1.0" encoding="UTF-8"?>\n' +
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
         "  <url>\n" +
-        "    <loc>https://localpulse.nl/events/e/foo--bar/</loc>\n" +
+        "    <loc>https://localpulse.nl/events/e/foo--bar</loc>\n" +
         "    <lastmod>2026-04-16T12:00:00Z</lastmod>\n" +
         "  </url>\n" +
         "</urlset>",
@@ -77,10 +77,10 @@ describe("buildUrlSetXml", () => {
 
   test("entry without lastmod omits the tag", () => {
     const xml = buildUrlSetXml([
-      { loc: "https://localpulse.nl/events/e/bar/", lastmod: null },
+      { loc: "https://localpulse.nl/events/e/bar", lastmod: null },
     ]);
     expect(xml).toContain(
-      "  <url>\n    <loc>https://localpulse.nl/events/e/bar/</loc>\n  </url>",
+      "  <url>\n    <loc>https://localpulse.nl/events/e/bar</loc>\n  </url>",
     );
     expect(xml).not.toContain("<lastmod>");
   });
@@ -115,11 +115,11 @@ describe("buildSitemapEntries", () => {
     const entries = buildSitemapEntries(rows, "https://localpulse.nl");
     expect(entries).toEqual([
       {
-        loc: "https://localpulse.nl/events/amsterdam/e/summer-fest--abcd1234/",
+        loc: "https://localpulse.nl/events/amsterdam/e/summer-fest--abcd1234",
         lastmod: "2026-04-16T12:00:00Z",
       },
       {
-        loc: "https://localpulse.nl/events/e/another-show--efgh5678/",
+        loc: "https://localpulse.nl/events/e/another-show--efgh5678",
         lastmod: null,
       },
     ]);
@@ -138,7 +138,7 @@ describe("buildSitemapEntries", () => {
     ];
     const entries = buildSitemapEntries(rows, "https://localpulse.nl");
     expect(entries[0]?.loc).toBe(
-      "https://localpulse.nl/events/amsterdam/e/summer-fest--abcd1234/",
+      "https://localpulse.nl/events/amsterdam/e/summer-fest--abcd1234",
     );
   });
 
@@ -173,7 +173,7 @@ describe("buildSitemapEntries", () => {
     }
     // The URL-unsafe title is normalized through `createSlug`.
     expect(entries[1]!.loc).toContain(
-      "/events/rotterdam/e/why-how-art-fest--p2/",
+      "/events/rotterdam/e/why-how-art-fest--p2",
     );
   });
 });
