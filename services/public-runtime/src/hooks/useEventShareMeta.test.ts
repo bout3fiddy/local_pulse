@@ -352,7 +352,7 @@ describe('useEventShareMeta', () => {
             'An evening of live jazz featuring local artists.',
           );
           expect(baseline.ogUrl.content).toBe(
-            'https://localpulse.nl/events/utrecht/e/jazz-night-at-tivoli--poster-1/',
+            'https://localpulse.nl/events/utrecht/e/jazz-night-at-tivoli--poster-1',
           );
           expect(baseline.ogImageWidth.content).toBe('1080');
           expect(baseline.ogImageHeight.content).toBe('1350');

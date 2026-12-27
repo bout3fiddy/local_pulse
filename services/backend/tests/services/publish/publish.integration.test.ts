@@ -282,7 +282,7 @@ describe("publishDraft (integration stub)", () => {
     expect(result.poster_id).toBe("poster-99");
     expect(result.is_duplicate).toBe(false);
     expect(result.event_url).toBe(
-      "/events/amsterdam/e/my-test-event--poster-99/",
+      "/events/amsterdam/e/my-test-event--poster-99",
     );
 
     // Asserts: the full pipeline fired in order.
@@ -586,10 +586,10 @@ describe("publishDraft (integration stub)", () => {
     // Canonical event URL of the pre-existing match surfaces on the
     // error so the 409 envelope can point callers at the live page.
     expect(dup.eventUrl).toBe(
-      "/events/amsterdam/e/my-test-event--existing-poster-123/",
+      "/events/amsterdam/e/my-test-event--existing-poster-123",
     );
     expect(dup.details.event_url).toBe(
-      "/events/amsterdam/e/my-test-event--existing-poster-123/",
+      "/events/amsterdam/e/my-test-event--existing-poster-123",
     );
 
     // No writes fired: no INSERT INTO posters etc.
@@ -818,7 +818,7 @@ describe("POST /api/drafts/:draftId/publish — 409 duplicate envelope", () => {
         code: "duplicate_event",
         details: {
           poster_id: "existing-poster-xyz",
-          event_url: "/events/amsterdam/e/my-test-event--existing-poster-xyz/",
+          event_url: "/events/amsterdam/e/my-test-event--existing-poster-xyz",
         },
       },
     });

@@ -95,10 +95,10 @@ describe("buildEventPageMetadata", () => {
   test("canonical URL is absolute + city-scoped", () => {
     const md = buildEventPageMetadata(buildFixture());
     expect(md.canonical_path).toBe(
-      "/events/amsterdam/e/summer-fest--abcd1234/",
+      "/events/amsterdam/e/summer-fest--abcd1234",
     );
     expect(md.canonical_url).toBe(
-      "https://localpulse.nl/events/amsterdam/e/summer-fest--abcd1234/",
+      "https://localpulse.nl/events/amsterdam/e/summer-fest--abcd1234",
     );
   });
 

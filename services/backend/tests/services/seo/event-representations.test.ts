@@ -154,7 +154,7 @@ describe("buildEventMarkdownBody", () => {
     expect(body).toContain("Paradiso");
     expect(body).toContain("Amsterdam");
     expect(body).toContain("Band A, Band B");
-    expect(body).toContain("Canonical URL: https://localpulse.nl/events/amsterdam/e/summer-fest--abcd1234/");
+    expect(body).toContain("Canonical URL: https://localpulse.nl/events/amsterdam/e/summer-fest--abcd1234");
   });
 
   test("renders event_datetime_display when available", () => {

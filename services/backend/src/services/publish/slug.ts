@@ -3,7 +3,7 @@
  * contract-level `buildEventPath` so the publish response uses the exact
  * same slug + city-fallback grammar as the SEO canonical builder — a row
  * with `venue_city = null` but a parseable `venue_address` must resolve
- * to the same `/events/{city-from-address}/e/{slug}/` on both surfaces.
+ * to the same `/events/{city-from-address}/e/{slug}` on both surfaces.
  */
 
 import { buildEventPath } from "@localpulse/api-contracts";
@@ -19,11 +19,11 @@ export interface EventUrlInput {
 }
 
 /**
- * Build the canonical `/events/{city}/e/{title-slug}--{poster_id}/` URL
+ * Build the canonical `/events/{city}/e/{title-slug}--{poster_id}` URL
  * used in the publish response + stored links. When `venue_city` is
  * absent, the city is parsed out of `venue_address` using the shared
  * `resolveCitySlug` fallback; when neither resolves, the path falls
- * back to `/events/e/{event_slug}/`.
+ * back to `/events/e/{event_slug}`.
  */
 export function buildEventUrl(input: EventUrlInput): string {
   return buildEventPath({

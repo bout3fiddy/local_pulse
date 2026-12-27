@@ -58,14 +58,14 @@ describe("buildEventSlug", () => {
 describe("buildEventPath", () => {
   test("without city slug", () => {
     expect(buildEventPath({ citySlug: null, eventSlug: "foo--bar" })).toBe(
-      "/events/e/foo--bar/",
+      "/events/e/foo--bar",
     );
   });
 
   test("with city slug", () => {
     expect(
       buildEventPath({ citySlug: "amsterdam", eventSlug: "foo--bar" }),
-    ).toBe("/events/amsterdam/e/foo--bar/");
+    ).toBe("/events/amsterdam/e/foo--bar");
   });
 });
 
@@ -129,7 +129,7 @@ describe("buildEventPathFromSearchBlob", () => {
         venue_city: "Amsterdam",
       },
     });
-    expect(path).toBe("/events/amsterdam/e/summer-fest--abcd1234/");
+    expect(path).toBe("/events/amsterdam/e/summer-fest--abcd1234");
   });
 
   test("missing title falls back to poster id slug", () => {
@@ -137,7 +137,7 @@ describe("buildEventPathFromSearchBlob", () => {
       posterId: "abcd1234",
       searchBlob: { venue_city: "Amsterdam" },
     });
-    expect(path).toBe("/events/amsterdam/e/abcd1234/");
+    expect(path).toBe("/events/amsterdam/e/abcd1234");
   });
 
   test("no search blob → id-only path", () => {
@@ -145,7 +145,7 @@ describe("buildEventPathFromSearchBlob", () => {
       posterId: "abcd1234",
       searchBlob: null,
     });
-    expect(path).toBe("/events/e/abcd1234/");
+    expect(path).toBe("/events/e/abcd1234");
   });
 
   test("HTML-escaped title is unescaped before slugging", () => {
@@ -153,14 +153,14 @@ describe("buildEventPathFromSearchBlob", () => {
       posterId: "abcd1234",
       searchBlob: { title: "Rock &amp; Roll" },
     });
-    expect(path).toBe("/events/e/rock-roll--abcd1234/");
+    expect(path).toBe("/events/e/rock-roll--abcd1234");
   });
 });
 
 describe("toAbsoluteUrl", () => {
   test("joins against site url", () => {
-    expect(toAbsoluteUrl("/events/e/foo/", "https://localpulse.nl")).toBe(
-      "https://localpulse.nl/events/e/foo/",
+    expect(toAbsoluteUrl("/events/e/foo", "https://localpulse.nl")).toBe(
+      "https://localpulse.nl/events/e/foo",
     );
   });
 

@@ -192,13 +192,13 @@ describe("buildEventSlug", () => {
 describe("joinEventPath", () => {
   test("emits city-scoped path when city slug present", () => {
     expect(joinEventPath({ citySlug: "amsterdam", eventSlug: "x--y" })).toBe(
-      "/events/amsterdam/e/x--y/",
+      "/events/amsterdam/e/x--y",
     );
   });
 
   test("emits city-less path when city slug absent", () => {
     expect(joinEventPath({ citySlug: null, eventSlug: "x--y" })).toBe(
-      "/events/e/x--y/",
+      "/events/e/x--y",
     );
   });
 });
@@ -211,13 +211,13 @@ describe("buildEventPath", () => {
         title: "My Cool Event",
         venueCity: "Amsterdam",
       }),
-    ).toBe("/events/amsterdam/e/my-cool-event--abc-123/");
+    ).toBe("/events/amsterdam/e/my-cool-event--abc-123");
   });
 
   test("no city + unparseable address falls back to city-less path", () => {
     expect(
       buildEventPath({ posterId: "abc-123", title: "Test", venueCity: null }),
-    ).toBe("/events/e/test--abc-123/");
+    ).toBe("/events/e/test--abc-123");
   });
 
   test("unicode city is slug-normalized", () => {
@@ -227,7 +227,7 @@ describe("buildEventPath", () => {
         title: "Show",
         venueCity: "Köln",
       }),
-    ).toBe("/events/koln/e/show--def/");
+    ).toBe("/events/koln/e/show--def");
   });
 
   test("whitespace on title + city is stripped", () => {
@@ -237,7 +237,7 @@ describe("buildEventPath", () => {
         title: "  Spaced Title  ",
         venueCity: "  Utrecht  ",
       }),
-    ).toBe("/events/utrecht/e/spaced-title--xyz/");
+    ).toBe("/events/utrecht/e/spaced-title--xyz");
   });
 
   // --- Regression guards: location fallback parity --------------------------
@@ -253,7 +253,7 @@ describe("buildEventPath", () => {
         venueAddress: "Weteringschans 6-8, Amsterdam, Netherlands",
         venueName: "Paradiso",
       }),
-    ).toBe("/events/amsterdam/e/show--abc-123/");
+    ).toBe("/events/amsterdam/e/show--abc-123");
   });
 
   test("falls back to venue_address with 2-part + matching venue name", () => {
@@ -265,7 +265,7 @@ describe("buildEventPath", () => {
         venueAddress: "Paradiso, Amsterdam",
         venueName: "Paradiso",
       }),
-    ).toBe("/events/amsterdam/e/show--abc-123/");
+    ).toBe("/events/amsterdam/e/show--abc-123");
   });
 
   test("strips postal prefix from single-segment address", () => {
@@ -276,7 +276,7 @@ describe("buildEventPath", () => {
         venueCity: null,
         venueAddress: "1012 AB Amsterdam",
       }),
-    ).toBe("/events/amsterdam/e/show--abc-123/");
+    ).toBe("/events/amsterdam/e/show--abc-123");
   });
 
   test("explicit city wins even when venue_address is present", () => {
@@ -287,7 +287,7 @@ describe("buildEventPath", () => {
         venueCity: "Rotterdam",
         venueAddress: "Street, Amsterdam, Netherlands",
       }),
-    ).toBe("/events/rotterdam/e/show--abc-123/");
+    ).toBe("/events/rotterdam/e/show--abc-123");
   });
 });
 
