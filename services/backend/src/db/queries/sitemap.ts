@@ -7,6 +7,8 @@
 
 import type { Sql } from "postgres";
 
+import { POSTER_RUN_DATETIMES_SQL } from "./events";
+
 export const SITEMAP_EXPIRED_EVENT_GRACE_DAYS = 7;
 export const SITEMAP_MAX_URLS = 50_000;
 
@@ -43,6 +45,8 @@ export const SITEMAP_EVENTS_QUERY = `
           ELSE '[]'::jsonb
         END
       ) AS elem
+      UNION ALL
+      ${POSTER_RUN_DATETIMES_SQL}
     ) AS event_dates
   ) AS expiration_dates ON TRUE
   WHERE p.status = 'compiled'

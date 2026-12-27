@@ -162,7 +162,7 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
     display: {
       section: "Core (required)",
       schemaBlurb:
-        "event_datetime_ranges[] — at least one {start, stop?} with ISO 8601 datetimes",
+        "event_datetime_ranges[] — at least one {start, stop?} with ISO 8601 datetimes; a long run is one range with weekdays[] (1 = Monday) and except[] (closed days)",
       editable: {
         type: "object[]",
         constraint: "[{start, stop?}] with ISO 8601 datetimes (Europe/Amsterdam offset)",

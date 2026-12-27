@@ -11,17 +11,18 @@
  *   5. `event_datetime_ranges` preserved verbatim from the events row.
  */
 
-import type { EventDetail, Entity } from "@localpulse/api-contracts";
+import type { EventDateRange, EventDetail, Entity } from "@localpulse/api-contracts";
 
-import { parseIsoToDate } from "../../shared/time-utils";
 import { htmlUnescape } from "./html-unescape";
 import { normalizeSearchBlobPricing } from "./payload-normalizer";
 import { buildPosterUrl, type PosterMediaOut } from "./poster-url";
 import { parseRawPricing } from "./pricing";
 import {
+  dropRangeTimes,
   extractParticipants,
   extractTags,
   flattenUrlList,
+  nextRunDate,
   parseEventDatetime,
   parseEventDatetimes,
   toEventDateString,
@@ -110,18 +111,6 @@ function buildEntity(row: EntityRow): Entity {
   };
 }
 
-/** Keep only the days of a stored range whose start time is unknown. */
-function dropRangeTimes(range: unknown): unknown {
-  const { start, stop } = (range ?? {}) as { start?: unknown; stop?: unknown };
-  const day = (value: unknown): string | null => {
-    const date = parseIsoToDate(typeof value === "string" ? value : null);
-    return date ? toEventDateString(date, true) : null;
-  };
-  const startDay = day(start);
-  const stopDay = day(stop);
-  return { start: startDay, stop: stopDay === startDay ? null : stopDay };
-}
-
 export function buildEventDetail(input: BuildDetailInput): EventDetail | null {
   const { row, posterUrl, posterMedia, entityRows, includePrivate } = input;
   const posterId = String(row.poster_id);
@@ -154,7 +143,7 @@ export function buildEventDetail(input: BuildDetailInput): EventDetail | null {
   }
 
   // --- Event payload ----------------------------------------------------
-  const eventDatetime = parseEventDatetime(searchBlob);
+  const eventDatetime = nextRunDate(searchBlob) ?? parseEventDatetime(searchBlob);
   const eventDatetimes = parseEventDatetimes(searchBlob);
   const startTimeUnknown = searchBlob.start_time_unknown === true;
 
@@ -197,7 +186,7 @@ export function buildEventDetail(input: BuildDetailInput): EventDetail | null {
   ) {
     const parsed = parseJsonField(row.event_datetime_ranges);
     if (Array.isArray(parsed)) {
-      eventDatetimeRanges = startTimeUnknown ? parsed.map(dropRangeTimes) : parsed;
+      eventDatetimeRanges = startTimeUnknown ? (parsed as EventDateRange[]).map(dropRangeTimes) : parsed;
     }
   }
 

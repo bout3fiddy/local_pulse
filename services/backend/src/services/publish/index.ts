@@ -305,6 +305,7 @@ export async function publishDraft(
           venue_city: candidate.venue_city,
           ticketing_url: candidate.ticketing_url,
           starts: (data.event_datetime_ranges ?? []).map((range) => range.start),
+          stops: (data.event_datetime_ranges ?? []).flatMap((range) => range.stop ?? []),
         });
         const duplicate = sameStart.duplicate
           ? { poster_id: sameStart.duplicate.poster_id, similarity: 1 }

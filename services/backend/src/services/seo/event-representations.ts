@@ -6,10 +6,11 @@
  * without the other is a type error.
  */
 
-import type {
-  EventDateRangeRead,
-  EventDetail,
-  EventPageDocument,
+import {
+  isRun,
+  type EventDateRangeRead,
+  type EventDetail,
+  type EventPageDocument,
 } from "@localpulse/api-contracts";
 
 import {
@@ -66,8 +67,14 @@ function formatStatusLine(doc: EventPageDocument): string | null {
   return flags.length > 0 ? flags.join(" · ") : null;
 }
 
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
 function formatRange(range: EventDateRangeRead): string {
-  return range.stop ? `${range.start} → ${range.stop}` : range.start;
+  const span = range.stop ? `${range.start} → ${range.stop}` : range.start;
+  if (!isRun(range)) return span;
+  const days = (range.weekdays ?? []).map((day) => WEEKDAYS[day - 1]).join(", ");
+  const closed = range.except?.length ? `, not on ${range.except.join(", ")}` : "";
+  return `${span} (${days}${closed})`;
 }
 
 function formatVenueLine(doc: EventPageDocument): string | null {
@@ -120,7 +127,7 @@ export function buildEventMarkdownBody(doc: EventPageDocument): string {
     metadata.push(`**When:** ${formatRange(ranges[0]!)}`);
   }
 
-  if (ranges && ranges.length > 1) {
+  if (ranges && (ranges.length > 1 || ranges.some(isRun))) {
     const rangeList = ranges.map(formatRange).map((r) => `- ${r}`).join("\n");
     metadata.push(`**Schedule:**\n${rangeList}`);
   }

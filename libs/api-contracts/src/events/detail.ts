@@ -40,6 +40,10 @@ export type Entity = z.infer<typeof EntitySchema>;
 export const EventDateRangeReadSchema = z.object({
   start: EventDateTimeRead,
   stop: EventDateTimeRead.nullable().optional(),
+  /** ISO weekdays (Monday = 1) on which a long range takes place; see `shared/date-runs.ts`. */
+  weekdays: z.array(z.number().int()).nullable().optional(),
+  /** Days (`YYYY-MM-DD`) inside the range on which it does not. */
+  except: z.array(z.string()).nullable().optional(),
 });
 
 export type EventDateRangeRead = z.infer<typeof EventDateRangeReadSchema>;

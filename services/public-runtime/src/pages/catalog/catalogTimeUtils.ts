@@ -1,4 +1,4 @@
-import type { CatalogListEvent } from '@localpulse/api-contracts';
+import { runDayKey, runOccurrences, type CatalogListEvent } from '@localpulse/api-contracts';
 import type { CatalogCity } from '@/lib/api/catalog';
 import { getZonedDate, formatTime24h, VENUE_TIMEZONE } from '@/utils/date';
 import { formatPricingPayload, type PricingPayload } from '@/utils/pricing';
@@ -182,6 +182,9 @@ export function getEventOccurrenceDayKeys(
   if (event.event_datetimes) {
     for (const iso of event.event_datetimes) addIso(iso);
   }
+  for (const run of event.runs ?? []) {
+    for (const { day } of runOccurrences(run, runDayKey())) keys.add(day);
+  }
   return [...keys].sort();
 }
 
@@ -197,9 +200,12 @@ export function getEventPrimaryIsoForDay(
       if (iso && !candidates.includes(iso)) candidates.push(iso);
     }
   }
-  for (const iso of candidates) {
-    if (getZonedDayKey(iso, timeZone) === dayKey) return iso;
+  for (const run of event.runs ?? []) {
+    const onDay = runOccurrences(run, dayKey)[0];
+    if (onDay?.day === dayKey) candidates.push(onDay.start);
   }
+  const onDay = candidates.filter((iso) => getZonedDayKey(iso, timeZone) === dayKey).sort();
+  if (onDay[0]) return onDay[0];
   return event.event_datetime ?? event.event_datetimes?.[0] ?? null;
 }
 

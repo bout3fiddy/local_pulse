@@ -38,6 +38,7 @@ export const {
 export const MAX_DESCRIPTION_PARAGRAPH_LENGTH = 4000;
 export const MAX_DESCRIPTION_PARAGRAPH_COUNT = 10;
 export const MAX_DATETIME_RANGES = 50;
+export const MAX_RUN_EXCEPTIONS = 100;
 export const MAX_EMBED_URLS = 3;
 export const MAX_EMBED_URL_LENGTH = 2000;
 export const MAX_ENTITIES_COUNT = 30;
@@ -60,10 +61,26 @@ export const DateRangeSchema = z
   .object({
     start: DateTimeAmsterdam,
     stop: DateTimeAmsterdam.nullable().optional(),
+    // With `weekdays` the range is a run; see `shared/date-runs.ts`.
+    weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7).nullable().optional(),
+    except: z
+      .array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
+      .max(MAX_RUN_EXCEPTIONS)
+      .nullable()
+      .optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
-    if (value.stop == null) return;
+    if (value.stop == null) {
+      if (value.weekdays != null || value.except != null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["stop"],
+          message: "a range with weekdays or except needs a stop",
+        });
+      }
+      return;
+    }
     const start = parseAmsterdamDateTime(value.start);
     const stop = parseAmsterdamDateTime(value.stop);
     if (start != null && stop != null && stop < start) {

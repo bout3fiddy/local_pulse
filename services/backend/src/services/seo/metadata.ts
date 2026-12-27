@@ -9,7 +9,7 @@
  * before embedding it in a `<script>` tag.
  */
 
-import { SCHEMA_ORG_PERSON, type EventDetail } from "@localpulse/api-contracts";
+import { isRun, SCHEMA_ORG_PERSON, type EventDetail } from "@localpulse/api-contracts";
 
 import { getSettings } from "../../config/env";
 import { isDateOnly, parseIsoToDate } from "../../shared/time-utils";
@@ -294,9 +294,11 @@ function buildEventJsonLd(
   if (resolved.description) payload.description = resolved.description;
   if (resolved.image_url) payload.image = [resolved.image_url];
 
-  const endCandidates = (detail.event.event_datetimes ?? [])
+  const runEnds = (detail.event.event_datetime_ranges ?? []).filter(isRun).map((run) => run.stop);
+  const endCandidates = [...(detail.event.event_datetimes ?? []), ...runEnds]
     .map(parseIsoToDate)
-    .filter((d): d is Date => d !== null);
+    .filter((d): d is Date => d !== null)
+    .sort((a, b) => a.getTime() - b.getTime());
   if (endCandidates.length > 0) {
     payload.endDate = toSchemaDate(endCandidates[endCandidates.length - 1]!);
   }

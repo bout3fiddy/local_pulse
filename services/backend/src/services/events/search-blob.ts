@@ -6,7 +6,7 @@
  * Changing the precedence flips which field appears in summary payloads.
  */
 
-import type { EmbedUrlSummary } from "@localpulse/api-contracts";
+import { isRun, nextRunStart, runDayKey, type EmbedUrlSummary, type EventDateRange } from "@localpulse/api-contracts";
 
 import { getSettings } from "../../config/env";
 import { htmlUnescape } from "./html-unescape";
@@ -157,6 +157,36 @@ export function parseEventDatetimes(blob: SearchBlob): Date[] | null {
     (a, b) => a.getTime() - b.getTime(),
   );
   return out.length > 0 ? out : null;
+}
+
+/** The ranges that are runs: long, with known opening days. */
+export function parseRuns(blob: SearchBlob): EventDateRange[] {
+  const ranges = blob.event_datetime_ranges;
+  return Array.isArray(ranges) ? (ranges as EventDateRange[]).filter((range) => range && isRun(range)) : [];
+}
+
+/** The next start of an event that has runs, single dates included. */
+export function nextRunDate(blob: SearchBlob, now: Date = new Date()): Date | null {
+  const runs = parseRuns(blob);
+  if (runs.length === 0) return null;
+  const today = runDayKey(now);
+  const runStarts = new Set(runs.map((run) => Date.parse(run.start)));
+  const single = (parseEventDatetimes(blob) ?? []).filter(
+    (date) => !runStarts.has(date.getTime()) && runDayKey(date) >= today,
+  );
+  const next = parseIsoDatetime(nextRunStart(runs, today));
+  return [...single, ...(next ? [next] : [])].sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+}
+
+/** Keep only the days of a range whose start time is unknown. */
+export function dropRangeTimes(range: EventDateRange): EventDateRange {
+  const day = (value: string | null | undefined): string | null => {
+    const date = parseIsoDatetime(value);
+    return date ? toEventDateString(date, true) : null;
+  };
+  const start = day(range.start) as string;
+  const stop = day(range.stop);
+  return { ...range, start, stop: stop === start ? null : stop };
 }
 
 /** ISO instant, or the local `YYYY-MM-DD` when the start time is unknown. */

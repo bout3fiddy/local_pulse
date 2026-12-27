@@ -7,6 +7,8 @@
  * Pure text comparison, no venue or language lists (see root AGENTS.md).
  */
 
+import { isRun, type RunRange } from "@localpulse/api-contracts";
+
 import type { DedupeSql } from "./dedupe";
 
 export interface SameStartEvent {
@@ -22,6 +24,7 @@ export type SameStartVerdict = "duplicate" | "review" | "distinct";
 
 interface SameStartRow extends SameStartEvent {
   readonly starts: readonly (Date | string)[];
+  readonly ranges: readonly RunRange[] | null;
 }
 
 export interface SameStartResult {
@@ -31,6 +34,7 @@ export interface SameStartResult {
   readonly review: readonly SameStartEvent[];
 }
 
+const DAY_MS = 86_400_000;
 const REVIEW_TITLE_SIMILARITY = 0.35;
 const REVIEW_SHARED_LEADING_WORDS = 3;
 const TRACKING_PARAM = /^(utm_.*|_ga.*|_gl|fbclid|gclid|mc_[ce]id|igshid)$/i;
@@ -156,12 +160,24 @@ export const SAME_START_QUERY_SQL = `
         p.search_blob->>'venue_name' AS venue_name,
         p.search_blob->>'venue_city' AS venue_city,
         p.ticketing_url,
-        e.event_datetimes || e.event_datetime AS starts
+        e.event_datetimes || e.event_datetime AS starts,
+        e.event_datetime_ranges AS ranges
     FROM posters p
     JOIN events e ON e.poster_id = p.poster_id
     WHERE p.published = TRUE
       AND p.status <> 'failed'
-      AND (e.event_datetimes && $1::timestamptz[] OR e.event_datetime = ANY($1::timestamptz[]))
+      AND (e.event_datetimes && $1::timestamptz[] OR e.event_datetime = ANY($1::timestamptz[])
+        -- A run holds its dates as one range, so compare runs by period.
+        OR (LOWER(e.title) = LOWER($2) AND EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(
+                CASE WHEN jsonb_typeof(e.event_datetime_ranges) = 'array'
+                    THEN e.event_datetime_ranges ELSE '[]'::jsonb END
+            ) AS run
+            WHERE jsonb_typeof(run -> 'weekdays') = 'array'
+              AND (run ->> 'start')::timestamptz <= $4::timestamptz
+              AND (run ->> 'stop')::timestamptz >= $3::timestamptz
+        )))
     ORDER BY e.updated_at DESC
 `;
 
@@ -180,22 +196,37 @@ export async function lockPublishes(conn: DedupeSql): Promise<void> {
 
 export async function findSameStart(
   conn: DedupeSql,
-  event: Omit<SameStartEvent, "poster_id"> & { readonly starts: readonly string[] },
+  event: Omit<SameStartEvent, "poster_id"> & {
+    readonly starts: readonly string[];
+    readonly stops?: readonly string[];
+  },
 ): Promise<SameStartResult> {
   const starts = event.starts.filter((start) => Number.isFinite(Date.parse(start)));
   if (starts.length === 0) return { duplicate: null, liveStarts: [], review: [] };
+  const times = [...starts, ...(event.stops ?? [])].map((at) => Date.parse(at)).filter(Number.isFinite);
   const rows = (await conn.unsafe(SAME_START_QUERY_SQL, [
     starts.map((start) => new Date(start).toISOString()),
+    event.title,
+    new Date(Math.min(...times)).toISOString(),
+    new Date(Math.max(...times)).toISOString(),
   ] as unknown as never[])) as unknown as SameStartRow[];
 
   let duplicate: SameStartEvent | null = null;
   const live = new Set<number>();
   const review: SameStartEvent[] = [];
-  for (const { starts: rowStarts, ...row } of rows) {
+  for (const { starts: rowStarts, ranges, ...row } of rows) {
     const verdict = compareSameStart(event, row);
     if (verdict === "duplicate") {
       duplicate ??= row;
       for (const start of rowStarts ?? []) live.add(new Date(start).getTime());
+      // Every start inside a run that is already live is part of it.
+      for (const run of (ranges ?? []).filter(isRun)) {
+        const end = Date.parse(run.stop ?? run.start);
+        for (const start of starts) {
+          const at = Date.parse(start);
+          if (at >= Date.parse(run.start) && at <= end + DAY_MS) live.add(at);
+        }
+      }
     }
     if (verdict === "review") review.push(row);
   }

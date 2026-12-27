@@ -2,6 +2,7 @@
  * Event & catalog read SQL (read-only, no search/embeddings).
  */
 
+import { RUN_HORIZON_DAYS, RUN_TIMEZONE } from "@localpulse/api-contracts";
 import type { Sql } from "postgres";
 
 export const EVENT_RESULT_SELECT_COLUMNS = `
@@ -34,6 +35,39 @@ export const POSTER_DETAIL_SELECT_TEMPLATE = `
     ev.event_datetime_ranges
 `;
 
+/**
+ * The days a run takes place, from yesterday on. Mirrors `runOccurrences` in
+ * `@localpulse/api-contracts`: ranges without `weekdays` yield nothing here.
+ */
+export const POSTER_RUN_DATETIMES_SQL = `
+SELECT (day::date + (run.first_at)::time) AT TIME ZONE '${RUN_TIMEZONE}'
+FROM (
+    SELECT
+        elem -> 'weekdays' AS weekdays,
+        elem -> 'except' AS except_days,
+        NULLIF(elem ->> 'start', '')::timestamptz AT TIME ZONE '${RUN_TIMEZONE}' AS first_at,
+        NULLIF(elem ->> 'stop', '')::timestamptz AT TIME ZONE '${RUN_TIMEZONE}' AS last_at
+    FROM jsonb_array_elements(
+        CASE
+            WHEN jsonb_typeof(p.search_blob->'event_datetime_ranges') = 'array'
+            THEN p.search_blob->'event_datetime_ranges'
+            ELSE '[]'::jsonb
+        END
+    ) AS elem
+    WHERE jsonb_typeof(elem -> 'weekdays') = 'array'
+) AS run
+CROSS JOIN LATERAL generate_series(
+    GREATEST(run.first_at::date, (NOW() AT TIME ZONE '${RUN_TIMEZONE}')::date - 1)::timestamp,
+    LEAST(run.last_at::date, (NOW() AT TIME ZONE '${RUN_TIMEZONE}')::date + ${RUN_HORIZON_DAYS})::timestamp,
+    INTERVAL '1 day'
+) AS day
+WHERE run.weekdays @> to_jsonb(EXTRACT(ISODOW FROM day)::int)
+    AND NOT (
+        jsonb_typeof(run.except_days) IS NOT DISTINCT FROM 'array'
+        AND run.except_days ? to_char(day, 'YYYY-MM-DD')
+    )
+`;
+
 const POSTER_EVENT_DATETIMES_UNION_SQL = `
 SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
 UNION ALL
@@ -54,6 +88,8 @@ FROM jsonb_array_elements(
         ELSE '[]'::jsonb
     END
 ) AS elem
+UNION ALL
+${POSTER_RUN_DATETIMES_SQL}
 `;
 
 function buildEventDatesLateralSql(args: {

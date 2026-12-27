@@ -61,7 +61,7 @@ export const AUDIT_RULES: readonly AuditRule[] = [
   block(
     "core.datetime_in_past",
     "integrity",
-    "At least one `event_datetime_ranges[].start` must be the current day or later.",
+    "At least one `event_datetime_ranges[]` entry must start on the current day or later, or be a run that has not ended.",
   ),
 
   // venue ---------------------------------------------------------------

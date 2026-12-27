@@ -7,11 +7,11 @@
  * search path share the same shape.
  */
 
-import type { EventSummary } from "@localpulse/api-contracts";
+import type { EventDateRange, EventSummary } from "@localpulse/api-contracts";
 
 import { htmlUnescape } from "./html-unescape";
 import type { PosterMediaOut } from "./poster-url";
-import { toEventDateString, type SearchBlobFields } from "./search-blob";
+import { dropRangeTimes, toEventDateString, type SearchBlobFields } from "./search-blob";
 
 export interface BuildSummaryInput {
   poster_id: string;
@@ -20,6 +20,7 @@ export interface BuildSummaryInput {
   fields: SearchBlobFields;
   event_datetime: Date | null;
   event_datetimes: Date[] | null;
+  runs: readonly EventDateRange[];
   pricing: Record<string, unknown> | null;
   is_rejected: boolean;
   rejection_reason: string | null;
@@ -50,6 +51,10 @@ export function buildEventSummary(input: BuildSummaryInput): EventSummary {
     schedule: null,
     event_datetime: dateOrNull(input.event_datetime, startTimeUnknown),
     event_datetimes: dateListOrNull(input.event_datetimes, startTimeUnknown),
+    runs:
+      input.runs.length > 0
+        ? input.runs.map((run) => (startTimeUnknown ? dropRangeTimes(run) : run))
+        : null,
     start_time_unknown: startTimeUnknown,
     venue_name: input.fields.venue_name,
     venue_city: input.fields.venue_city,
