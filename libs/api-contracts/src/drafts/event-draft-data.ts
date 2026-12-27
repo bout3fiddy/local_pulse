@@ -16,7 +16,7 @@ import {
   embedUrlShapeRemedyFor,
   validateAsEventEmbed,
 } from "../embeds/registry";
-import { EVENT_FIELD_LIMITS } from "../events/field-registry";
+import { CountryCodeSchema, EVENT_FIELD_LIMITS } from "../events/field-registry";
 import { DateTimeAmsterdam, parseAmsterdamDateTime } from "../shared/datetime";
 import { PricingSchema, PricingSummarySchema } from "../shared/pricing";
 
@@ -190,6 +190,8 @@ export const EventDraftDataObjectSchema = z
     event_datetime_ranges: z.array(DateRangeSchema).max(MAX_DATETIME_RANGES).default([]),
     venue_name: z.string().min(1).max(MAX_VENUE_NAME_LENGTH),
     venue_city: z.string().max(MAX_VENUE_CITY_LENGTH).nullable().optional(),
+    /** Looked up from the venue at publish time when left out. */
+    venue_country: CountryCodeSchema.nullable().optional(),
     event_type: z.string().max(MAX_EVENT_TYPE_LENGTH).nullable().optional(),
     tags: z.array(z.string()).max(MAX_TAGS).default([]),
     description: z.string().max(MAX_DESCRIPTION_LENGTH).nullable().optional(),
@@ -368,6 +370,7 @@ export function emptyEventDraftData(): EventDraftData {
     event_datetime_ranges: [],
     venue_name: "",
     venue_city: null,
+    venue_country: null,
     event_type: null,
     tags: [],
     description: null,

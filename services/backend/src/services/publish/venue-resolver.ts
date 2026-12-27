@@ -9,10 +9,11 @@
  *
  * Flow:
  *   1. `fetchGooglePlacesAutocomplete` with a biased query
- *      "`<venue_name> <city_hint> <country_hint>`" → top prediction.
+ *      "`<venue_name> <city_hint> <country, if given>`" → top prediction.
  *   2. `fetchGooglePlaceDetails(placeId)` → address components.
  *   3. Pull the component whose `types` contains `locality` (or
- *      `postal_town` as fallback) → that's the city.
+ *      `postal_town` as fallback) → that's the city; `country` gives
+ *      the country.
  *
  * Failure modes:
  *   - no API key (dev env): returns `{ confidence: "none" }`; caller
@@ -23,6 +24,8 @@
  * Caching is intra-request (not across requests) — the resolver is
  * called once per publish before dedupe.
  */
+
+import { countryNameFromCode, getCountryCode } from "@localpulse/api-contracts";
 
 import {
   fetchGooglePlaceDetails as defaultFetchDetails,
@@ -36,6 +39,7 @@ import { getSettings } from "../../config/env";
 
 export interface VenueCityResolution {
   readonly resolvedCity: string | null;
+  readonly resolvedCountry: string | null;
   readonly placeId: string | null;
   readonly confidence: "high" | "low" | "none";
 }
@@ -43,7 +47,8 @@ export interface VenueCityResolution {
 export interface ResolveVenueCityArgs {
   readonly venueName: string;
   readonly cityHint?: string | null;
-  readonly countryHint?: string;
+  /** ISO code the draft gives. A match in another country is ignored. */
+  readonly countryCode?: string | null;
 }
 
 /** Dependency-inject the Google Places calls so tests can stub them
@@ -55,15 +60,13 @@ export interface VenueResolverDeps {
   readonly fetchDetails?: typeof defaultFetchDetails;
 }
 
-const DEFAULT_COUNTRY_HINT = "Netherlands";
-
 export async function resolveVenueCity(
   args: ResolveVenueCityArgs,
   deps: VenueResolverDeps = {},
 ): Promise<VenueCityResolution> {
   const venueName = args.venueName?.trim();
   if (!venueName) {
-    return { resolvedCity: null, placeId: null, confidence: "none" };
+    return { resolvedCity: null, resolvedCountry: null, placeId: null, confidence: "none" };
   }
 
   const settings = getSettings();
@@ -71,10 +74,10 @@ export async function resolveVenueCity(
   if (!apiKey) {
     // Dev env or deliberate disablement — no venue resolution, keep the
     // agent-submitted city verbatim.
-    return { resolvedCity: null, placeId: null, confidence: "none" };
+    return { resolvedCity: null, resolvedCountry: null, placeId: null, confidence: "none" };
   }
 
-  const country = args.countryHint ?? DEFAULT_COUNTRY_HINT;
+  const country = args.countryCode ? countryNameFromCode(args.countryCode) : null;
   const query = [venueName, args.cityHint?.trim() ?? "", country]
     .filter(Boolean)
     .join(" ");
@@ -91,15 +94,19 @@ export async function resolveVenueCity(
       ?? autocomplete.suggestions?.[0]?.place_prediction;
     const placeId = prediction?.placeId ?? prediction?.place_id;
     if (!placeId) {
-      return { resolvedCity: null, placeId: null, confidence: "none" };
+      return { resolvedCity: null, resolvedCountry: null, placeId: null, confidence: "none" };
     }
 
     const details: PlaceDetailsResponse = await fetchDetails({ apiKey }, placeId);
+    const resolvedCountry = extractCountryCode(details.addressComponents);
+    if (args.countryCode && resolvedCountry && resolvedCountry !== args.countryCode) {
+      return { resolvedCity: null, resolvedCountry: null, placeId: null, confidence: "none" };
+    }
     const city = extractLocality(details.addressComponents);
     if (!city) {
-      return { resolvedCity: null, placeId, confidence: "low" };
+      return { resolvedCity: null, resolvedCountry, placeId, confidence: "low" };
     }
-    return { resolvedCity: city, placeId, confidence: "high" };
+    return { resolvedCity: city, resolvedCountry, placeId, confidence: "high" };
   } catch (err) {
     // Swallow errors — better to publish with the agent's city than to
     // wedge on a transient Google outage or upstream network failure.
@@ -110,7 +117,7 @@ export async function resolveVenueCity(
       err instanceof GooglePlacesAPIError
       || isTransientFetchError(err)
     ) {
-      return { resolvedCity: null, placeId: null, confidence: "none" };
+      return { resolvedCity: null, resolvedCountry: null, placeId: null, confidence: "none" };
     }
     throw err;
   }
@@ -153,4 +160,11 @@ function extractLocality(
     }
   }
   return null;
+}
+
+function extractCountryCode(components: readonly PlaceAddressComponent[]): string | null {
+  const country = components.find((component) => component.types?.includes("country"));
+  if (!country) return null;
+  const code = (country.shortText ?? "").toUpperCase();
+  return countryNameFromCode(code) ? code : getCountryCode(country.longText ?? "");
 }

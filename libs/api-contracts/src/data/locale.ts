@@ -50,6 +50,14 @@ export function getCountryCode(nameOrCode: string): string | null {
   return COUNTRY_NAME_TO_CODE.get(nameOrCode.trim().toLowerCase()) ?? null;
 }
 
+const COUNTRY_NAMES = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+
+/** English name of an ISO 3166-1 alpha-2 country code, or null when it is not one. */
+export function countryNameFromCode(code: string): string | null {
+  if (!/^[A-Z]{2}$/.test(code) || code === "ZZ") return null;
+  return COUNTRY_NAMES.of(code) ?? null;
+}
+
 export function getCurrencyForCountry(countryCode: string): string | null {
   const entry = LOCALE_DATA.country_data[countryCode.toUpperCase()];
   return entry ? entry.currency : null;

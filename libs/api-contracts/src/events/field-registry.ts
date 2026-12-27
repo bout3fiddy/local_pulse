@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 
+import { countryNameFromCode } from "../data/locale";
 import { nullableOptional } from "../shared/nullable";
 import { PricingSchema } from "../shared/pricing";
 import type { AuditRequiredField } from "../docs/audit-required-fields";
@@ -31,6 +32,13 @@ export const EVENT_FIELD_LIMITS = {
   MAX_PERFORMER_LENGTH: 200,
   MAX_PERFORMERS_COUNT: 50,
 } as const;
+
+/** ISO 3166-1 alpha-2 code, e.g. `NL`, `ES`, `GB`. */
+export const CountryCodeSchema = z
+  .string()
+  .refine((code) => countryNameFromCode(code) !== null, {
+    message: "Use a two-letter ISO country code in capitals, e.g. NL, ES or GB.",
+  });
 
 // ---------------------------------------------------------------------------
 // Entry shape
@@ -179,6 +187,19 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
       editable: { type: "string", constraint: `max ${MAX_VENUE_CITY_LENGTH} chars` },
     },
     audit: { required: true, auditSection: "Discovery" },
+  },
+  {
+    key: "venue_country",
+    schema: CountryCodeSchema,
+    patchMode: "nullableOptional",
+    storage: { table: "posters", kind: "search-blob-only" },
+    display: {
+      section: "Discovery",
+      schemaBlurb:
+        "venue_country — two-letter ISO country code of the venue, e.g. NL, ES, GB (looked up from the venue when left out)",
+      editable: { type: "string", constraint: "ISO 3166-1 alpha-2, e.g. NL" },
+    },
+    audit: { required: false },
   },
   {
     key: "event_type",

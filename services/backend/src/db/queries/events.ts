@@ -320,6 +320,7 @@ export const FETCH_CATALOG_CITIES_QUERY = `
 SELECT
     LOWER(TRIM(p.search_blob->>'venue_city'))                                           AS slug_key,
     MIN(TRIM(p.search_blob->>'venue_city'))                                             AS display_city,
+    MODE() WITHIN GROUP (ORDER BY NULLIF(p.search_blob->>'venue_country', ''))          AS country_code,
     COUNT(DISTINCT LOWER(TRIM(NULLIF(p.search_blob->>'venue_name', ''))))::bigint       AS venue_count,
     COUNT(*) FILTER (WHERE COALESCE(event_dates.has_today, FALSE))::bigint              AS today_count,
     COUNT(*) FILTER (WHERE COALESCE(event_dates.has_tomorrow, FALSE))::bigint           AS tomorrow_count,

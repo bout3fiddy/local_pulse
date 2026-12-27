@@ -48,6 +48,7 @@ describe("resolveVenueCity", () => {
     );
     expect(result).toEqual({
       resolvedCity: "Utrecht",
+      resolvedCountry: "NL",
       placeId: "abc-ekko",
       confidence: "high",
     });
@@ -73,6 +74,45 @@ describe("resolveVenueCity", () => {
     expect(result.confidence).toBe("high");
   });
 
+  const madridVenue = {
+    fetchDetails: async () => ({
+      id: "p-madrid",
+      addressComponents: [
+        { types: ["locality"], longText: "Madrid" },
+        { types: ["country"], longText: "Spain", shortText: "ES" },
+      ],
+    }),
+  };
+
+  test("looks the country up and never assumes one in the query", async () => {
+    let asked = "";
+    const result = await resolveVenueCity(
+      { venueName: "Teatro Victoria", cityHint: "Madrid" },
+      {
+        ...madridVenue,
+        fetchAutocomplete: async (_settings, { query }) => {
+          asked = query;
+          return { suggestions: [{ placePrediction: { placeId: "p-madrid" } }] };
+        },
+      },
+    );
+    expect(asked).toBe("Teatro Victoria Madrid");
+    expect(result).toMatchObject({ resolvedCity: "Madrid", resolvedCountry: "ES" });
+  });
+
+  test("ignores a match in another country than the draft gives", async () => {
+    const result = await resolveVenueCity(
+      { venueName: "Teatro Victoria", countryCode: "NL" },
+      {
+        ...madridVenue,
+        fetchAutocomplete: async () => ({
+          suggestions: [{ placePrediction: { placeId: "p-madrid" } }],
+        }),
+      },
+    );
+    expect(result.confidence).toBe("none");
+  });
+
   test("returns `none` when autocomplete has no suggestions", async () => {
     const result = await resolveVenueCity(
       { venueName: "Nonexistent Venue" },
@@ -83,7 +123,7 @@ describe("resolveVenueCity", () => {
         },
       },
     );
-    expect(result).toEqual({ resolvedCity: null, placeId: null, confidence: "none" });
+    expect(result).toEqual({ resolvedCity: null, resolvedCountry: null, placeId: null, confidence: "none" });
   });
 
   test("swallows GooglePlacesAPIError and returns `none`", async () => {
@@ -127,7 +167,7 @@ describe("resolveVenueCity", () => {
         },
       },
     );
-    expect(result).toEqual({ resolvedCity: null, placeId: null, confidence: "none" });
+    expect(result).toEqual({ resolvedCity: null, resolvedCountry: null, placeId: null, confidence: "none" });
     expect(called).toBe(false);
   });
 });
@@ -146,7 +186,7 @@ describe("resolveVenueCity / no API key", () => {
         },
       },
     );
-    expect(result).toEqual({ resolvedCity: null, placeId: null, confidence: "none" });
+    expect(result).toEqual({ resolvedCity: null, resolvedCountry: null, placeId: null, confidence: "none" });
     expect(called).toBe(false);
     process.env.GOOGLE_PLACES_API_KEY = "test-key";
     resetSettingsForTesting();
@@ -165,7 +205,7 @@ describe("resolveVenueCity / transient fetch failures", () => {
         },
       },
     );
-    expect(result).toEqual({ resolvedCity: null, placeId: null, confidence: "none" });
+    expect(result).toEqual({ resolvedCity: null, resolvedCountry: null, placeId: null, confidence: "none" });
   });
 
   test("swallows ECONNREFUSED / fetch-failed style errors", async () => {
@@ -177,7 +217,7 @@ describe("resolveVenueCity / transient fetch failures", () => {
         },
       },
     );
-    expect(result).toEqual({ resolvedCity: null, placeId: null, confidence: "none" });
+    expect(result).toEqual({ resolvedCity: null, resolvedCountry: null, placeId: null, confidence: "none" });
   });
 
   test("rethrows programmer errors (non-transport)", async () => {

@@ -42,6 +42,7 @@ export function buildPublishSearchBlob(
     description_paragraphs: data.description_paragraphs ?? [],
     venue_name: data.venue_name,
     venue_city: data.venue_city ?? null,
+    venue_country: data.venue_country ?? null,
     event_type: data.event_type ?? null,
     performers: data.performers ?? [],
     tags: Array.from(args.tags),
