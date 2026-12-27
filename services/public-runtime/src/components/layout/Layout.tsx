@@ -1,8 +1,33 @@
-import { ErrorBoundary, Suspense, type ParentProps } from 'solid-js';
+import { createEffect, ErrorBoundary, Suspense, type ParentProps } from 'solid-js';
+import { useLocation } from '@solidjs/router';
 import AppToaster from '@/components/ui/AppToaster';
 import { Spinner } from '@/design-system';
 
+function syncRouteCanonical(pathname: string): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  const url = new URL(pathname || '/', window.location.origin).toString();
+
+  let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (!canonical) {
+    canonical = document.createElement('link');
+    canonical.rel = 'canonical';
+    document.head.appendChild(canonical);
+  }
+  canonical.href = url;
+
+  const ogUrl = document.head.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+  if (ogUrl) ogUrl.content = url;
+}
+
 function Layout(props: ParentProps) {
+  const location = useLocation();
+
+  // Keep <link rel="canonical"> and og:url aligned with the current SPA route so
+  // browser share sheets (notably iOS Safari) share the active page instead of "/".
+  createEffect(() => {
+    syncRouteCanonical(location.pathname);
+  });
+
   return (
     <div class="paper-ground min-h-screen">
       <AppToaster />

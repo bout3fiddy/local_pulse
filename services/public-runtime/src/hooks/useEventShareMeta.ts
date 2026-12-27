@@ -53,6 +53,7 @@ export const HOME_BASELINE_META: Readonly<Record<MetaKey, string>> = {
 // content polluted by a disposed-instance stale effect run that
 // SolidJS Router can fire once more after `onCleanup`.
 let cachedElements: Map<MetaKey, HTMLMetaElement> | null = null;
+let cachedCanonical: HTMLLinkElement | null = null;
 
 function getMetaElements(): Map<MetaKey, HTMLMetaElement> {
   if (cachedElements) return cachedElements;
@@ -67,8 +68,23 @@ function getMetaElements(): Map<MetaKey, HTMLMetaElement> {
   return cachedElements;
 }
 
+function setCanonicalHref(href: string): void {
+  if (!cachedCanonical || !cachedCanonical.isConnected) {
+    cachedCanonical = document.head.querySelector<HTMLLinkElement>(
+      'link[rel="canonical"]',
+    );
+  }
+  if (!cachedCanonical) {
+    cachedCanonical = document.createElement('link');
+    cachedCanonical.rel = 'canonical';
+    document.head.appendChild(cachedCanonical);
+  }
+  cachedCanonical.href = href;
+}
+
 export function resetMetaCacheForTesting(): void {
   cachedElements = null;
+  cachedCanonical = null;
 }
 
 function absolutizeUrl(raw: string): string {
@@ -124,6 +140,7 @@ export function useEventShareMeta(
     for (const key of Object.keys(HOME_BASELINE_META) as MetaKey[]) {
       set(key, HOME_BASELINE_META[key]);
     }
+    setCanonicalHref(HOME_BASELINE_META.ogUrl);
   };
 
   createEffect(() => {
@@ -173,6 +190,7 @@ export function useEventShareMeta(
     set('ogTitle', title);
     set('ogDescription', description);
     set('ogUrl', url);
+    setCanonicalHref(url);
     set('twitterTitle', title);
     set('twitterDescription', description);
     if (imageUrl) {
