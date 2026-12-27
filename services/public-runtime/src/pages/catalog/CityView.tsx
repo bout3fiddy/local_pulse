@@ -7,12 +7,17 @@ import {
   createSignal,
   on,
   onCleanup,
+  onMount,
 } from 'solid-js';
 import { A, useNavigate, useParams, useSearchParams } from '@solidjs/router';
 import { Header, Footer } from '@/components/layout';
 import ModalShell from '@/design-system/primitives/ModalShell';
 import { useMobile } from '@/design-system';
-import { fetchCatalog, fetchCityCatalog } from '@/lib/api/catalog';
+import {
+  fetchCatalog,
+  fetchCityCatalog,
+  type CityCatalogResponse,
+} from '@/lib/api/catalog';
 import { ApiError } from '@/lib/api/client';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import InkVignette from '@/components/ui/InkVignette';
@@ -43,6 +48,46 @@ import {
 
 const TOP_KINDS_LIMIT = 6;
 const CONTINUATION_PAGE_DAYS = 7;
+
+interface CityViewSnapshot {
+  citySlug: string;
+  selection: CalendarSelection;
+  preAutoRefocusSelection: CalendarSelection | null;
+  activeKind: string | null;
+  familyOnly: boolean;
+  freeOnly: boolean;
+  before18Open: boolean;
+  tomorrowExpanded: boolean;
+  expandedWeekDays: Record<string, boolean>;
+  visibleWeekCount: number;
+  continuationDayLimit: number;
+  scrollY: number;
+}
+
+// Remember the last fetched city payload so pressing Back from an event page
+// renders at full height immediately while fresh data loads in the background.
+const lastCityBySlug = new Map<string, CityCatalogResponse>();
+
+function readCitySnapshot(citySlug: string): CityViewSnapshot | null {
+  if (typeof window === 'undefined') return null;
+  const state = window.history.state as { __lpCityView?: CityViewSnapshot } | null;
+  const snap = state?.__lpCityView;
+  if (!snap || snap.citySlug !== citySlug) return null;
+  return snap;
+}
+
+function writeCitySnapshot(snapshot: CityViewSnapshot): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const prev =
+      window.history.state && typeof window.history.state === 'object'
+        ? (window.history.state as Record<string, unknown>)
+        : {};
+    window.history.replaceState({ ...prev, __lpCityView: snapshot }, '');
+  } catch {
+    // Ignore history API restrictions in sandboxed environments
+  }
+}
 
 function parseDateParam(
   raw: string | undefined,
@@ -85,38 +130,58 @@ export default function CityView() {
 
   const [cityData, { refetch: refetchCity }] = createResource(
     () => params.citySlug,
-    fetchCityCatalog,
+    async (slug) => {
+      const data = await fetchCityCatalog(slug);
+      lastCityBySlug.set(slug, data);
+      return data;
+    },
   );
   const [catalog] = createResource(fetchCatalog);
 
   // Reading a failed resource throws and would replace the page with the app-level
   // error screen, so every read goes through this guard.
-  const cityFeed = () => (cityData.error ? undefined : cityData());
+  const cityFeed = () =>
+    cityData.error ? undefined : (cityData() ?? lastCityBySlug.get(params.citySlug));
   const cityName = () => cityFeed()?.city ?? formatSlugAsName(params.citySlug);
   const isUnknownCity = () =>
     cityData.error instanceof ApiError && cityData.error.status === 404;
 
   usePageTitle(() => cityName());
 
-  // Filters & interactive state
-  const [activeKind, setActiveKind] = createSignal<string | null>(null);
+  const restored = readCitySnapshot(params.citySlug);
+
+  // Filters & interactive state (restored from history.state when pressing Back)
+  const [activeKind, setActiveKind] = createSignal<string | null>(
+    restored?.activeKind ?? null,
+  );
   const [familyOnly, setFamilyOnly] = createSignal(
-    searchParams.family === '1' || searchParams.family === 'true',
+    restored?.familyOnly ??
+      (searchParams.family === '1' || searchParams.family === 'true'),
   );
   const [freeOnly, setFreeOnly] = createSignal(
-    searchParams.free === '1' || searchParams.free === 'true',
+    restored?.freeOnly ??
+      (searchParams.free === '1' || searchParams.free === 'true'),
   );
   const [selection, setSelection] = createSignal<CalendarSelection>(
-    parseDateParam(searchParams.date, todayKey()),
+    restored?.selection ?? parseDateParam(searchParams.date, todayKey()),
   );
-  const [before18Open, setBefore18Open] = createSignal(false);
-  const [tomorrowExpanded, setTomorrowExpanded] = createSignal(false);
-  const [expandedWeekDays, setExpandedWeekDays] = createSignal<Record<string, boolean>>({});
-  const [visibleWeekCount, setVisibleWeekCount] = createSignal(1);
-  const [continuationDayLimit, setContinuationDayLimit] = createSignal(CONTINUATION_PAGE_DAYS);
+  const [before18Open, setBefore18Open] = createSignal(restored?.before18Open ?? false);
+  const [tomorrowExpanded, setTomorrowExpanded] = createSignal(
+    restored?.tomorrowExpanded ?? false,
+  );
+  const [expandedWeekDays, setExpandedWeekDays] = createSignal<Record<string, boolean>>(
+    restored?.expandedWeekDays ?? {},
+  );
+  const [visibleWeekCount, setVisibleWeekCount] = createSignal(
+    restored?.visibleWeekCount ?? 1,
+  );
+  const [continuationDayLimit, setContinuationDayLimit] = createSignal(
+    restored?.continuationDayLimit ?? CONTINUATION_PAGE_DAYS,
+  );
   const [preAutoRefocusSelection, setPreAutoRefocusSelection] =
-    createSignal<CalendarSelection | null>(null);
+    createSignal<CalendarSelection | null>(restored?.preAutoRefocusSelection ?? null);
   const [scrollDayKey, setScrollDayKey] = createSignal<string | null>(null);
+  let lastKnownScrollY = restored?.scrollY ?? 0;
 
   // Popovers & mobile calendar sheet
   const [citySwitcherOpen, setCitySwitcherOpen] = createSignal(false);
@@ -128,13 +193,45 @@ export default function CityView() {
   let moreKindsRef: HTMLDivElement | undefined;
   let streamRef: HTMLDivElement | undefined;
 
+  const buildSnapshot = (scrollY: number): CityViewSnapshot => ({
+    citySlug: params.citySlug,
+    selection: selection(),
+    preAutoRefocusSelection: preAutoRefocusSelection(),
+    activeKind: activeKind(),
+    familyOnly: familyOnly(),
+    freeOnly: freeOnly(),
+    before18Open: before18Open(),
+    tomorrowExpanded: tomorrowExpanded(),
+    expandedWeekDays: expandedWeekDays(),
+    visibleWeekCount: visibleWeekCount(),
+    continuationDayLimit: continuationDayLimit(),
+    scrollY,
+  });
+
+  // Restore scroll position after returning via Back once the cached stream has laid out
+  onMount(() => {
+    const targetY = restored?.scrollY ?? 0;
+    if (targetY <= 0) return;
+    const rafId = window.requestAnimationFrame(() => {
+      window.scrollTo(0, targetY);
+    });
+    onCleanup(() => window.cancelAnimationFrame(rafId));
+  });
+
+  // Persist current filters, date anchor, and expanded state into history.state
+  createEffect(() => {
+    writeCitySnapshot(buildSnapshot(lastKnownScrollY));
+  });
+
   // Reset per-city state when navigating to a different city
   createEffect(
     on(
       () => params.citySlug,
       () => {
+        lastKnownScrollY = 0;
         setActiveKind(null);
-        setFreeOnly(false);
+        setFamilyOnly(searchParams.family === '1' || searchParams.family === 'true');
+        setFreeOnly(searchParams.free === '1' || searchParams.free === 'true');
         setBefore18Open(false);
         setTomorrowExpanded(false);
         setExpandedWeekDays({});
@@ -169,6 +266,8 @@ export default function CityView() {
 
     const updateVisibleDay = () => {
       rafId = null;
+      lastKnownScrollY = window.scrollY;
+      writeCitySnapshot(buildSnapshot(lastKnownScrollY));
       if (!streamRef || window.scrollY < 40) {
         setScrollDayKey(null);
         return;
@@ -933,7 +1032,7 @@ export default function CityView() {
                         </div>
                       </Show>
 
-                      <Show when={!cityData.loading && todayEvents().length === 0}>
+                      <Show when={Boolean(cityFeed()) && todayEvents().length === 0}>
                         <InkVignette name="stage" class="city-empty-art" />
                         <p class="city-empty-note">Quiet day here. Try loosening a filter.</p>
                       </Show>
@@ -1132,7 +1231,7 @@ export default function CityView() {
                     <Show
                       when={stream().days.length > 0}
                       fallback={
-                        <Show when={!cityData.loading}>
+                        <Show when={Boolean(cityFeed())}>
                           <InkVignette name="stage" class="city-empty-art" />
                           <p class="city-empty-note">
                             Nothing upcoming with these filters.

@@ -225,4 +225,42 @@ describe('CityView', () => {
     expect(container.querySelectorAll('img.city-event-thumb')).toHaveLength(before - 1);
     expect(container.querySelectorAll('.catalog-poster-placeholder')).toHaveLength(1);
   });
+
+  it('restores filters, date selection, and scroll position from history state on Back', async () => {
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const first = renderCityView();
+    await screen.findByText('Cocktails & Comedy');
+
+    fireEvent.click(screen.getByRole('button', { name: /^family friendly/i }));
+    expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
+
+    // Simulate user scrolling down before navigating away
+    window.history.replaceState(
+      {
+        ...(window.history.state as Record<string, unknown>),
+        __lpCityView: {
+          ...(window.history.state as { __lpCityView: Record<string, unknown> }).__lpCityView,
+          scrollY: 640,
+        },
+      },
+      '',
+    );
+    first.unmount();
+
+    // Re-mounting on the same history entry (browser Back) restores filters & scroll
+    render(() => (
+      <Router root={(props) => props.children}>
+        <Route path="/cities/:citySlug" component={CityView} />
+      </Router>
+    ));
+
+    expect(screen.getByRole('button', { name: /^family friendly/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
+    await new Promise((r) => window.requestAnimationFrame(r));
+    expect(scrollToSpy).toHaveBeenCalledWith(0, 640);
+    scrollToSpy.mockRestore();
+  });
 });

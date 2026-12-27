@@ -78,6 +78,7 @@ function clearMeta(): void {
     'meta[property^="og:"]',
     'meta[name^="twitter:"]',
     'meta[name="description"]',
+    'link[rel="canonical"]',
   ];
   for (const selector of selectors) {
     for (const el of document.head.querySelectorAll(selector)) el.remove();
@@ -605,6 +606,30 @@ describe('useEventShareMeta', () => {
           );
           expect(baseline.ogTitle.content).toBe('Server Event Title');
           dispose();
+          resolve();
+        });
+      });
+    });
+  });
+
+  it('keeps link[rel="canonical"] in sync with the event URL and restores on cleanup', async () => {
+    const canonical = document.createElement('link');
+    canonical.rel = 'canonical';
+    canonical.href = BASELINE_URL;
+    document.head.appendChild(canonical);
+
+    await new Promise<void>((resolve) => {
+      createRoot((dispose) => {
+        const [detail] = createSignal<EventDetail | null | undefined>(
+          makeEventDetail(),
+        );
+        useEventShareMeta(detail);
+
+        queueMicrotask(() => {
+          expect(canonical.href).toBe(baseline.ogUrl.content);
+          expect(canonical.href).toContain('/events/');
+          dispose();
+          expect(canonical.href).toBe(BASELINE_URL);
           resolve();
         });
       });
