@@ -197,7 +197,7 @@ function resolveForLockedDraft(
   resolution: Awaited<ReturnType<typeof resolveVenueCity>> | null,
   lockedVenueName: string,
 ): Awaited<ReturnType<typeof resolveVenueCity>> {
-  const NONE = { resolvedCity: null, placeId: null, confidence: "none" as const };
+  const NONE = { resolvedCity: null, resolvedCountry: null, placeId: null, confidence: "none" as const };
   if (!snapshot || !resolution) return NONE;
   const snapshotName = normalizeString(snapshot.venueName).toLowerCase();
   const lockedName = normalizeString(lockedVenueName).toLowerCase();
@@ -245,6 +245,7 @@ export async function publishDraft(
     ? await resolveVenueCity({
         venueName: snapshot.venueName,
         cityHint: snapshot.venueCity,
+        countryCode: snapshot.venueCountry,
       })
     : null;
 
@@ -274,9 +275,11 @@ export async function publishDraft(
           resolution.confidence === "high" &&
           resolution.resolvedCity !== null &&
           resolvedCityLower !== submittedCityLower;
-        const data = shouldOverride
-          ? { ...normalized, venue_city: resolution.resolvedCity }
-          : normalized;
+        const data = {
+          ...normalized,
+          venue_city: shouldOverride ? resolution.resolvedCity : normalized.venue_city,
+          venue_country: normalized.venue_country ?? resolution.resolvedCountry,
+        };
         const tags = normalizeTags(data.tags ?? []);
 
         // 2. Fetch primary media bytes (best-effort — tolerate backends

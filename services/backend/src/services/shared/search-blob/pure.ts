@@ -81,6 +81,7 @@ export interface BuildSearchBlobInput {
   readonly description_paragraphs?: readonly string[] | null;
   readonly venue_name: string;
   readonly venue_city?: string | null;
+  readonly venue_country?: string | null;
   readonly venue_maps_url?: string | null;
   readonly event_type?: string | null;
   readonly performers?: readonly string[] | null;
@@ -172,6 +173,7 @@ export function build(input: BuildSearchBlobInput): SearchBlob {
     description_paragraphs: coerceStringList(input.description_paragraphs),
     venue_name: input.venue_name,
     venue_city: coerceString(input.venue_city ?? null),
+    venue_country: coerceString(input.venue_country ?? null),
     venue_maps_url: coerceString(input.venue_maps_url ?? null),
     event_type: coerceString(input.event_type ?? null),
     lineup_text: coerceString(input.lineup_text ?? null),
@@ -243,7 +245,7 @@ export function applyPatches(
 /**
  * Default string→blob key mapping mirroring the edit-routes.py list:
  *     title, description, event_datetime, venue_name, ticketing_url,
- *     venue_city, event_type
+ *     venue_city, venue_country, event_type
  * Callers can pass a different mapping when they need to restrict the
  * set of blob keys the patch can reach.
  */
@@ -255,6 +257,7 @@ export const DEFAULT_BLOB_STR_MAPPING: Readonly<Record<string, string>> =
     venue_name: "venue_name",
     ticketing_url: "ticketing_url",
     venue_city: "venue_city",
+    venue_country: "venue_country",
     event_type: "event_type",
   });
 

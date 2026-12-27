@@ -3,6 +3,7 @@
  */
 
 import {
+  countryNameFromCode,
   BATCH_MAX_POSTER_IDS,
   createSlug,
   type CatalogCity,
@@ -346,6 +347,7 @@ export async function getCityCounts(args: {
 export interface CatalogCityRow {
   slug_key: string | null;
   display_city: string | null;
+  country_code: string | null;
   venue_count: bigint | number | string;
   today_count: bigint | number | string;
   tomorrow_count: bigint | number | string;
@@ -353,25 +355,8 @@ export interface CatalogCityRow {
   upcoming_count: bigint | number | string;
 }
 
-const KNOWN_NON_NL_CITY_COUNTRIES: Readonly<Record<string, string>> = {
-  antwerp: "Belgium",
-  antwerpen: "Belgium",
-  brussels: "Belgium",
-  brussel: "Belgium",
-  ghent: "Belgium",
-  gent: "Belgium",
-  berlin: "Germany",
-  cologne: "Germany",
-  koln: "Germany",
-  hamburg: "Germany",
-  munich: "Germany",
-  london: "United Kingdom",
-  paris: "France",
-};
-
-export function inferCityCountry(citySlug: string): string {
-  return KNOWN_NON_NL_CITY_COUNTRIES[citySlug] ?? "Netherlands";
-}
+/** Shown for a city none of whose events say which country it is in. */
+const UNKNOWN_COUNTRY = "Other";
 
 interface MergedCatalogCity extends CatalogCity {
   readonly rawKeys: string[];
@@ -384,6 +369,7 @@ export function mapCatalogCityRows(
     string,
     {
       city: string;
+      countryCode: string | null;
       topCount: number;
       venue_count: number;
       today_count: number;
@@ -412,6 +398,7 @@ export function mapCatalogCityRows(
     if (!existing) {
       bySlug.set(slug, {
         city: display,
+        countryCode: row.country_code,
         topCount: upcoming,
         venue_count: venues,
         today_count: today,
@@ -421,6 +408,9 @@ export function mapCatalogCityRows(
         rawKeys: [rawKey],
       });
       continue;
+    }
+    if (row.country_code && (!existing.countryCode || upcoming > existing.topCount)) {
+      existing.countryCode = row.country_code;
     }
     if (upcoming > existing.topCount) {
       existing.city = display;
@@ -438,7 +428,7 @@ export function mapCatalogCityRows(
     .map(([slug, v]) => ({
       city: v.city,
       slug,
-      country: inferCityCountry(slug),
+      country: (v.countryCode && countryNameFromCode(v.countryCode)) || UNKNOWN_COUNTRY,
       venue_count: v.venue_count,
       today_count: v.today_count,
       tomorrow_count: v.tomorrow_count,

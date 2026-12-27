@@ -52,6 +52,13 @@ describe("EventDraftDataSchema — status flag refinements", () => {
     expect(() => EventDraftDataSchema.parse(VALID_PAYLOAD)).not.toThrow();
   });
 
+  it("takes a real ISO country code and nothing else", () => {
+    const ok = (venue_country: string) =>
+      EventDraftDataSchema.safeParse({ ...VALID_PAYLOAD, venue_country }).success;
+    expect(["ES", "NL", "LU"].every(ok)).toBe(true);
+    expect(["Spain", "es", "XX", "ZZ"].some(ok)).toBe(false);
+  });
+
   // R-STATUS-01
   it("rejects is_cancelled && is_sold_out at the schema boundary", () => {
     const result = EventDraftDataSchema.safeParse({

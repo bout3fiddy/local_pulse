@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { resetSettingsForTesting } from "../../../src/config/env";
 import {
+  mapCatalogCityRows,
   mapCityCountRows,
   type CityCountRow,
 } from "../../../src/services/events/read-service";
@@ -124,5 +125,32 @@ describe("mapCityCountRows", () => {
     expect(out).toEqual([
       { city: "Amsterdam-Noord", slug: "amsterdam-noord", count: 10 },
     ]);
+  });
+});
+
+describe("mapCatalogCityRows country", () => {
+  const row = (display_city: string, country_code: string | null, upcoming_count = 1) => ({
+    slug_key: display_city.toLowerCase(),
+    display_city,
+    country_code,
+    venue_count: 1,
+    today_count: 0,
+    tomorrow_count: 0,
+    next_week_count: 0,
+    upcoming_count,
+  });
+
+  test("names the country stored with the events, and never assumes one", () => {
+    const cities = mapCatalogCityRows([row("Madrid", "ES", 3), row("Lisbon", "PT", 2), row("Atlantis", null)]);
+    expect(cities.map((c) => [c.city, c.country])).toEqual([
+      ["Madrid", "Spain"],
+      ["Lisbon", "Portugal"],
+      ["Atlantis", "Other"],
+    ]);
+  });
+
+  test("keeps a known country when spellings of a city merge", () => {
+    const cities = mapCatalogCityRows([row("Den Haag", null, 5), row("Den-Haag", "NL", 1)]);
+    expect(cities.map((c) => c.country)).toEqual(["Netherlands"]);
   });
 });

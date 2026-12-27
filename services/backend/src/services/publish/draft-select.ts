@@ -76,6 +76,7 @@ function parseEventData(raw: unknown): Record<string, unknown> {
 export interface DraftVenueSnapshot {
   readonly venueName: string;
   readonly venueCity: string | null;
+  readonly venueCountry: string | null;
 }
 
 /**
@@ -115,7 +116,8 @@ export async function readDraftVenueSnapshot(
   const venueCity = typeof rawCity === "string" && rawCity.trim().length > 0
     ? rawCity.trim()
     : null;
-  return { venueName, venueCity };
+  const venueCountry = typeof data.venue_country === "string" ? data.venue_country : null;
+  return { venueName, venueCity, venueCountry };
 }
 
 /**

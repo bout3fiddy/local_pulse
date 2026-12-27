@@ -16,7 +16,7 @@ import { z } from "zod";
 import { nullableOptional } from "../shared/nullable";
 import { PricingSchema } from "../shared/pricing";
 import { EventDateRangeReadSchema } from "./detail";
-import { EVENT_FIELD_REGISTRY, buildPatchSchema } from "./field-registry";
+import { CountryCodeSchema, EVENT_FIELD_REGISTRY, buildPatchSchema } from "./field-registry";
 
 type NullableOpt<T extends z.ZodTypeAny> = ReturnType<typeof nullableOptional<T>>;
 
@@ -25,6 +25,7 @@ export type EventPatchShape = {
   venue_name: NullableOpt<z.ZodString>;
   event_datetime_ranges: NullableOpt<z.ZodArray<typeof EventDateRangeReadSchema>>;
   venue_city: NullableOpt<z.ZodString>;
+  venue_country: NullableOpt<typeof CountryCodeSchema>;
   event_type: NullableOpt<z.ZodString>;
   tags: NullableOpt<z.ZodArray<z.ZodString>>;
   description: NullableOpt<z.ZodString>;
