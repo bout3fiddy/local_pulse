@@ -6,7 +6,8 @@ import {
   CALENDAR_OPTIONS,
   type CalendarOptionId,
 } from '@/content/calendar/calendarModalContent';
-import type { EventSummary, EventDetail } from '@localpulse/api-contracts';
+import { createCitySlug, type EventSummary, type EventDetail } from '@localpulse/api-contracts';
+import { count } from '@/lib/counter';
 import {
   buildCalendarEventData,
   openCalendar,
@@ -64,6 +65,7 @@ function CalendarModal(props: CalendarModalProps) {
   const handleSelect = (id: CalendarOptionId) => {
     const data = buildCalendarEventData(props.event, props.detail);
     openCalendar(id, data);
+    count('calendar_save', createCitySlug(props.event.venue_city));
     props.onOpenChange(false);
   };
 

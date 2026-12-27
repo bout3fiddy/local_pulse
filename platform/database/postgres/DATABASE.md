@@ -354,6 +354,22 @@ user_profiles (id)
 
 ---
 
+### `daily_counts`
+
+Anonymous totals written by `POST /api/count` and the `.ics` feeds. One row per
+day (Europe/Amsterdam), action, city and source; nothing about individual visitors.
+Read it with `cd services/backend && bun run counts --days 28`.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `day` | DATE | Day in Europe/Amsterdam |
+| `action` | TEXT | `visit`, `event_view`, `ticket_click`, `calendar_save` or `feed_fetch` |
+| `city` | TEXT | City slug, or empty when the page has no city |
+| `source` | TEXT | `?via=` or `utm_source` tag, else the referring host, else `direct` |
+| `total` | INTEGER | How often it happened |
+
+---
+
 ### Retired analytics and cost tables
 
 The following historical tables are no longer part of the supported schema:

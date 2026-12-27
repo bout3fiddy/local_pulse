@@ -1,6 +1,7 @@
 /* @refresh reload */
 import { render } from 'solid-js/web';
 import App from './App';
+import { countVisit } from './lib/counter';
 import { installDeployRecoveryHandlers } from './lib/deployRecovery';
 import { initFrontendSentry, reportRecoveryEvent } from './lib/sentry';
 import { buildServiceWorkerPath } from './lib/serviceWorkerPath';
@@ -47,6 +48,8 @@ const cleanupDeployRecovery = installDeployRecoveryHandlers(__LP_BUILD_ID__, {
   onRecoveryEvent: reportRecoveryEvent,
   resetServiceWorker: () => hardResetPwaShell(),
 });
+
+countVisit();
 
 render(() => <App />, root);
 

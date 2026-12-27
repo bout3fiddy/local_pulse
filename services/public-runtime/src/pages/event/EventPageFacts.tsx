@@ -19,6 +19,7 @@ interface EventPageFactsProps {
   ticketingHost: Accessor<string | null>;
   isTicketUnavailable: Accessor<boolean>;
   copied: Accessor<boolean>;
+  onTicketClick: () => void;
   onOpenCalendar: () => void;
   onShare: () => void;
 }
@@ -116,6 +117,8 @@ export default function EventPageFacts(props: EventPageFactsProps) {
                     {' '}
                     <a
                       href={url()}
+                      onClick={props.onTicketClick}
+                      onAuxClick={(e) => e.button === 1 && props.onTicketClick()}
                       target="_blank"
                       rel="noopener noreferrer"
                       class="event-page-fact-link"
@@ -186,6 +189,8 @@ export default function EventPageFacts(props: EventPageFactsProps) {
             <div class="event-page-ticket-block">
               <a
                 href={url()}
+                onClick={props.onTicketClick}
+                onAuxClick={(e) => e.button === 1 && props.onTicketClick()}
                 target="_blank"
                 rel="noopener noreferrer"
                 class="event-page-ticket-btn"

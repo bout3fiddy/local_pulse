@@ -37,6 +37,9 @@ export * from "./events/field-registry";
 export * from "./events/status-flags";
 export * from "./events/entity-to-schema-org";
 
+// Anonymous daily counts
+export * from "./counts/count";
+
 // Embeds
 export * from "./embeds";
 
