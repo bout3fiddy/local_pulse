@@ -45,7 +45,9 @@ it here via `validateBody(SchemaName)`.
 ## Dedupe
 
 - `services/publish/same-start.ts` runs first: same title + venue + start is a
-  duplicate even when ticket links differ. Reworded titles only produce
+  duplicate even when ticket links differ, also when one title only adds words. It compares every date of both
+  events, so one night of a run matches the run. The 409 lists the submitted
+  starts already live (`live_starts`); others can be published alone. Reworded titles only produce
   `possible_duplicates` on the publish result; they never block.
 - `services/publish/dedupe.ts` then scores looser matches within the date window.
 - `scripts/dedupe-report.ts <city-feed.json>...` lists likely duplicates already
@@ -143,7 +145,7 @@ const, so allowlist ↔ taxonomy stays in sync by construction):
 | `entity_not_found` | 404 | `routes/edit/entities.ts` | Entity row 404. |
 | `draft_not_found` | 404 | drafts CRUD / media / publish / lifecycle | Draft UUID not found. Carries `details: { draft_id }`. |
 | `draft_media_not_found` | 404 | drafts media | Draft media id not found. Carries `details: { draft_id, media_id? }`. |
-| `duplicate_event` | 409 | publish / lifecycle | Strong dedupe match. Carries `details: { poster_id, event_url? }`. |
+| `duplicate_event` | 409 | publish / lifecycle | Strong dedupe match. Carries `details: { poster_id, event_url?, live_starts? }`. |
 | `invalid_event_data` | 422 | publish service | Draft `event_data` failed schema, was not JSON, or was missing. Carries `details.errors[]`. |
 | `missing_draft_media` | 422 | publish service | Draft has no media or primary media has no `storage_path`. |
 | `publish_error` | 500 | publish service | Generic publish-pipeline failure (race, search-blob, etc.). |

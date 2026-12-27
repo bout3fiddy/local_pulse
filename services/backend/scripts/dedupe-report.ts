@@ -14,6 +14,7 @@ interface FeedEvent {
   poster_id: string;
   title: string;
   event_datetime: string | null;
+  event_datetimes?: string[] | null;
   venue_name: string | null;
   venue_city: string | null;
   ticketing_url: string | null;
@@ -31,15 +32,20 @@ for (const file of files) {
 
 const byStart = new Map<string, FeedEvent[]>();
 for (const event of events) {
-  if (!event.event_datetime) continue;
-  const key = new Date(event.event_datetime).toISOString();
-  byStart.set(key, [...(byStart.get(key) ?? []), event]);
+  const starts = event.event_datetimes?.length ? event.event_datetimes : [event.event_datetime];
+  for (const key of new Set(starts.flatMap((start) => (start ? [new Date(start).toISOString()] : [])))) {
+    byStart.set(key, [...(byStart.get(key) ?? []), event]);
+  }
 }
 
+const seen = new Set<string>();
 const pairs: { verdict: string; start: string; a: FeedEvent; b: FeedEvent }[] = [];
 for (const [start, group] of [...byStart].sort(([x], [y]) => x.localeCompare(y))) {
   group.forEach((a, i) => {
     for (const b of group.slice(i + 1)) {
+      const pair = [a.poster_id, b.poster_id].sort().join();
+      if (seen.has(pair)) continue;
+      seen.add(pair);
       const verdict = compareSameStart(a, b);
       if (verdict !== "distinct") pairs.push({ verdict, start, a, b });
     }

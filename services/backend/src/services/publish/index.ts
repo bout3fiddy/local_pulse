@@ -304,7 +304,7 @@ export async function publishDraft(
           venue_name: candidate.venue_name,
           venue_city: candidate.venue_city,
           ticketing_url: candidate.ticketing_url,
-          start: candidate.event_datetime,
+          starts: (data.event_datetime_ranges ?? []).map((range) => range.start),
         });
         const duplicate = sameStart.duplicate
           ? { poster_id: sameStart.duplicate.poster_id, similarity: 1 }
@@ -322,6 +322,7 @@ export async function publishDraft(
             posterId: duplicate.poster_id,
             similarity: duplicate.similarity,
             eventUrl,
+            liveStarts: sameStart.liveStarts,
           });
         }
 

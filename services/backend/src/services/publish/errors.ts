@@ -81,13 +81,18 @@ export class PublishDuplicateError extends PublishError {
   readonly posterId: string;
   readonly similarity: number;
   readonly eventUrl: string | null;
+  /** Submitted starts that are already live. Fewer than were submitted
+   * means the rest can be published on their own. */
+  readonly liveStarts: readonly string[];
 
   constructor(args: {
     posterId: string;
     similarity: number;
     eventUrl?: string | null;
+    liveStarts?: readonly string[];
   }) {
     const eventUrl = args.eventUrl ?? null;
+    const liveStarts = args.liveStarts ?? [];
     const message = eventUrl
       ? `This event matches existing event ${eventUrl} on venue + start_date + title (similarity ${args.similarity.toFixed(2)}).`
       : `This event matches existing poster ${args.posterId} on venue + start_date + title (similarity ${args.similarity.toFixed(2)}).`;
@@ -98,11 +103,13 @@ export class PublishDuplicateError extends PublishError {
         poster_id: args.posterId,
         similarity: args.similarity,
         ...(eventUrl ? { event_url: eventUrl } : {}),
+        ...(liveStarts.length > 0 ? { live_starts: liveStarts } : {}),
       },
     });
     this.name = "PublishDuplicateError";
     this.posterId = args.posterId;
     this.similarity = args.similarity;
     this.eventUrl = eventUrl;
+    this.liveStarts = liveStarts;
   }
 }

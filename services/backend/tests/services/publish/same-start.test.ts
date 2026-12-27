@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { canonicalUrl, compareSameStart, foldText } from "../../../src/services/publish/same-start";
+import { canonicalUrl, compareSameStart, findSameStart, foldText } from "../../../src/services/publish/same-start";
 
 const event = (title: string, venue: string, url: string | null = null, city = "Amsterdam") => ({
   title,
@@ -26,6 +26,16 @@ describe("compareSameStart", () => {
         event("Clubnacht: askmelater", "Comedy Cafe Amsterdam"),
       ),
     ).toBe("duplicate");
+  });
+
+  test("a title that only gains words is a duplicate without a shared link", () => {
+    expect(
+      compareSameStart(event("Hedda Gabber (Studio Deddens)", "Kikker"), event("Hedda Gabber", "Theater Kikker")),
+    ).toBe("duplicate");
+    expect(
+      compareSameStart(event("Hedda Gabber (Studio Deddens)", "Kikker"), event("Hedda Gabber", "Carré")),
+    ).toBe("distinct");
+    expect(compareSameStart(event("Dog Man: The Musical", "K"), event("Shrek: The Musical", "K"))).not.toBe("duplicate");
   });
 
   test("same link and a title that only gains words is a duplicate", () => {
@@ -62,6 +72,44 @@ describe("compareSameStart", () => {
 
   test("titles without letters or digits never match", () => {
     expect(compareSameStart(event("!!!", "K"), event("???", "K"))).toBe("distinct");
+  });
+});
+
+describe("findSameStart", () => {
+  const run = {
+    poster_id: "run",
+    ...event("Masters of Comedy", "Comedy Café"),
+    starts: [new Date("2026-12-26T20:00:00Z"), new Date("2026-12-27T20:00:00Z")],
+  };
+  const find = (starts: string[], rows: unknown[] = [run], title = "Masters of Comedy") => {
+    const conn = { unsafe: async () => rows } as unknown as Parameters<typeof findSameStart>[0];
+    return findSameStart(conn, { ...event(title, "Comedy Café"), starts });
+  };
+
+  test("one night of a live run is a duplicate", async () => {
+    const found = await find(["2026-12-27T21:00:00+01:00"]);
+    expect(found.duplicate?.poster_id).toBe("run");
+    expect(found.liveStarts).toEqual(["2026-12-27T21:00:00+01:00"]);
+  });
+
+  test("a longer run reports only the nights already live", async () => {
+    const found = await find(["2026-12-27T21:00:00+01:00", "2026-12-28T21:00:00+01:00"]);
+    expect(found.liveStarts).toEqual(["2026-12-27T21:00:00+01:00"]);
+  });
+
+  test("nights spread over several live listings are all found", async () => {
+    const second = { ...run, poster_id: "b", starts: ["2026-12-28T20:00:00Z"] };
+    const found = await find(["2026-12-27T20:00:00Z", "2026-12-28T20:00:00Z"], [run, second]);
+    expect(found.liveStarts).toHaveLength(2);
+  });
+
+  test("another title is not a duplicate and blocks no dates", async () => {
+    const found = await find(["2026-12-27T20:00:00Z"], [run], "Wild Horse Nine");
+    expect(found).toEqual({ duplicate: null, liveStarts: [], review: [] });
+  });
+
+  test("an event without a readable start is not looked up", async () => {
+    expect((await find(["soon"])).duplicate).toBeNull();
   });
 });
 
