@@ -34,6 +34,7 @@ at the email address above.
 
 - **Service and Security Logs:** Our hosting and infrastructure providers process standard request metadata such as IP address, user agent, timestamps, and error logs to keep the Service available, secure, and abuse-resistant.
 - **Device Information:** Browser type, operating system, and related technical identifiers needed to render the Service correctly.
+- **Anonymous Daily Totals:** We count how often pages are visited, ticket links are followed and events are saved to a calendar, per day, city and referring site or link tag. We store only the totals, with no IP address, cookie or identifier, so they cannot be traced to you.
 - **Essential Cookies:** We use only essential cookies required for authentication, security, and basic site preferences.
 
 ## 4. How We Use Your Information (Legal Basis)
@@ -120,7 +121,7 @@ We use cookies and similar technologies only where needed to provide the
 Service securely and keep authenticated sessions working.
 
 - **Strictly Necessary Cookies:** Required for core site functionality, authentication, security, and basic preferences. These are placed without consent because they are necessary to provide the Service.
-- **No Analytics Cookies:** We do not currently deploy optional analytics or advertising cookies on the public site.
+- **No Analytics Cookies:** We do not currently deploy optional analytics or advertising cookies on the public site. Our anonymous daily totals (section 3) do not use cookies.
 
 You can control cookies through your browser settings. Note that disabling essential cookies may affect site functionality.
 

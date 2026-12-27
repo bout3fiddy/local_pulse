@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal, onCleanup } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from 'solid-js';
 import { A, useNavigate, useParams } from '@solidjs/router';
 
 import { Header, Footer } from '@/components/layout';
@@ -6,6 +6,7 @@ import Spinner from '@/design-system/primitives/Spinner';
 import { useLightbox } from '@/hooks/useLightbox';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useEventShareMeta } from '@/hooks/useEventShareMeta';
+import { count } from '@/lib/counter';
 import { shareEventLink } from '@/utils/share';
 
 import { useEventPageDetail } from './useEventPageDetail';
@@ -46,6 +47,15 @@ function EventPage() {
 
   const detailValue = () => detail() ?? null;
   const views = useEventDraftViews(detail, params);
+
+  createEffect(
+    on(
+      () => detail()?.poster?.poster_id,
+      (posterId) => {
+        if (posterId) count('event_view', views.citySlug());
+      },
+    ),
+  );
 
   const schedule = createMemo(() => formatEventSchedule(views.effectiveRanges()));
 
@@ -130,6 +140,7 @@ function EventPage() {
                 ticketingHost={views.ticketingHost}
                 isTicketUnavailable={views.isTicketUnavailable}
                 copied={copied}
+                onTicketClick={() => count('ticket_click', views.citySlug())}
                 onOpenCalendar={() => setShowCalendarModal(true)}
                 onShare={() => void handleShare()}
               />

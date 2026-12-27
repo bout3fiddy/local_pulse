@@ -10,6 +10,7 @@
     "start": "bun src/server.ts",
     "test": "bun test",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "counts": "bun run scripts/counts.ts",
     "migrate": "bun run scripts/migrate.ts",
     "lp:write": "bun run scripts/lp-write.ts"
   },

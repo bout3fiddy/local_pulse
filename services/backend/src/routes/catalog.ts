@@ -27,6 +27,7 @@ import {
   EVENTS_CACHE_SWR_SECONDS,
 } from "../db/queries/events-constants";
 import { getCatalog, getCityCatalogFeed } from "../services/events/read-service";
+import { isBot, recordCount } from "../services/counts/record";
 import { buildEventPathFromSearchBlob, toAbsoluteUrl } from "../services/seo/url";
 import { codedError } from "../shared/error-responses";
 import { parseIsoToDate } from "../shared/time-utils";
@@ -220,6 +221,13 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
 
     const siteUrl = getSettings().services.siteUrl;
     const ics = buildCityIcsFeed(feed, siteUrl);
+    if (!isBot(c.req.header("user-agent"))) {
+      void recordCount(sql, {
+        action: "feed_fetch",
+        city: citySlug,
+        source: "calendar-feed",
+      });
+    }
     return new Response(ics, {
       status: 200,
       headers: {

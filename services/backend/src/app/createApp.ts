@@ -1,5 +1,6 @@
 /**
- * Hono app factory — strictly read-only public HTTP server.
+ * Hono app factory — public HTTP server. Read-only, except for the anonymous
+ * daily totals behind `POST /api/count`.
  *
  * Middleware order:
  *   GZip → CORS → canonical-host → security-headers → trailing-slash
@@ -24,6 +25,7 @@ import {
 import { trailingSlashRedirect } from "../middleware/trailing-slash";
 import { getObservabilityProvider } from "../observability/provider";
 
+import { registerCountRoutes } from "../routes/counts";
 import { registerHealthRoutes } from "../routes/health";
 import { registerStaticRoutes } from "../routes/static";
 import { registerEventRoutes } from "../routes/events";
@@ -73,6 +75,9 @@ export function createApp(options: CreateAppOptions = {}): Hono<AppEnv> {
 
   // Public read-only events API.
   registerEventRoutes(app);
+
+  // Anonymous daily totals (the only public write).
+  registerCountRoutes(app);
 
   // Read-only MCP (CORS-restricted to the canonical host).
   registerMcpRoutes(app);
