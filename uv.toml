@@ -1,0 +1,2 @@
+# Used by platform/infra/deploy/dockerfiles/Dockerfile.pgbackup (the nightly backup). Do not delete.
+exclude-newer = "2026-04-02T00:00:00Z"
