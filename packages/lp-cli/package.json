@@ -1,6 +1,6 @@
 {
   "name": "@localpulse/cli",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "description": "Local Pulse CLI — read-only local-events data catalog client",
   "type": "module",
   "license": "MIT",

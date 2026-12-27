@@ -143,8 +143,14 @@ export function buildCityIcsFeed(
       lines.push("BEGIN:VEVENT");
       lines.push(`UID:${uid}`);
       lines.push(`DTSTAMP:${dtstamp}`);
-      lines.push(`DTSTART:${formatIcsUtc(start)}`);
-      lines.push(`DTEND:${formatIcsUtc(end)}`);
+      if (event.start_time_unknown) {
+        const nextDay = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+        lines.push(`DTSTART;VALUE=DATE:${formatIcsUtc(start).slice(0, 8)}`);
+        lines.push(`DTEND;VALUE=DATE:${formatIcsUtc(nextDay).slice(0, 8)}`);
+      } else {
+        lines.push(`DTSTART:${formatIcsUtc(start)}`);
+        lines.push(`DTEND:${formatIcsUtc(end)}`);
+      }
       lines.push(`SUMMARY:${escapeIcsText(event.title)}`);
       if (location) {
         lines.push(`LOCATION:${escapeIcsText(location)}`);

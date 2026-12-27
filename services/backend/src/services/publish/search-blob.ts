@@ -62,6 +62,7 @@ export function buildPublishSearchBlob(
     is_cancelled: Boolean(data.is_cancelled),
     is_sold_out: Boolean(data.is_sold_out),
     is_postponed: Boolean(data.is_postponed),
+    start_time_unknown: Boolean(data.start_time_unknown),
   };
   const entities = (data.entities ?? []).map((e) => ({
     name: e.name,

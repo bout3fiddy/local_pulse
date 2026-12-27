@@ -210,6 +210,11 @@ export const EventDraftDataObjectSchema = z
     is_sold_out: z.boolean().default(false),
     is_postponed: z.boolean().default(false),
     /**
+     * The source gives a date but no start time. `start` then carries 12:00
+     * only to hold the day; readers get the date alone, never that hour.
+     */
+    start_time_unknown: z.boolean().default(false),
+    /**
      * Declares whether this event has musicians on the bill. Drives the
      * severity of audit checks that are music-specific (`embed_urls`,
      * `entities` lineup, performer/embed coverage).
@@ -252,6 +257,14 @@ export const EventDraftDataSchema = EventDraftDataObjectSchema
         path: ["is_postponed"],
         message:
           "An event cannot be both cancelled and postponed — postponed means rescheduled to a future date; cancelled means not happening at all. If the venue cancelled the original date and announced a new one, set `is_postponed: true` and update `event_datetime_ranges[].start` to the new date.",
+      });
+    }
+    if (value.start_time_unknown && !value.ticketing_url?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["ticketing_url"],
+        message:
+          "`start_time_unknown: true` needs a `ticketing_url` (the event or ticket page), so readers can look up the time themselves.",
       });
     }
   });
@@ -368,6 +381,7 @@ export function emptyEventDraftData(): EventDraftData {
     is_cancelled: false,
     is_sold_out: false,
     is_postponed: false,
+    start_time_unknown: false,
     is_music_event: false,
   };
 }

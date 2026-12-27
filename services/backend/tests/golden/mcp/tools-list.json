@@ -182,6 +182,10 @@
                     "null"
                   ]
                 },
+                "start_time_unknown": {
+                  "type": "boolean",
+                  "default": false
+                },
                 "venue_name": {
                   "type": [
                     "string",
@@ -380,6 +384,10 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "start_time_unknown": {
+                    "type": "boolean",
+                    "default": false
                   },
                   "end_datetime": {
                     "type": [

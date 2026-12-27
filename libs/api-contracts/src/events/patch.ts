@@ -45,6 +45,7 @@ export type EventPatchShape = {
   is_cancelled: z.ZodOptional<z.ZodBoolean>;
   is_sold_out: z.ZodOptional<z.ZodBoolean>;
   is_postponed: z.ZodOptional<z.ZodBoolean>;
+  start_time_unknown: z.ZodOptional<z.ZodBoolean>;
   event_datetime: NullableOpt<z.ZodString>;
   event_datetimes: NullableOpt<z.ZodArray<z.ZodString>>;
 };

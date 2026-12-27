@@ -323,4 +323,26 @@ describe('EventPage', () => {
     expect(await screen.findByText('Something went wrong')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
+
+  it('says the start time was not found and links to the event page', async () => {
+    const base = makeEventDetail();
+    fetchEventDetailBySlugMock.mockResolvedValue({
+      ...base,
+      event: {
+        ...base.event,
+        event_datetime: '2027-01-02',
+        event_datetimes: ['2027-01-02'],
+        event_datetime_ranges: [{ start: '2027-01-02', stop: null }],
+        start_time_unknown: true,
+      },
+    });
+    renderEventPage();
+
+    expect(await screen.findByText(/couldn't find the start time/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Check the event page' })).toHaveAttribute(
+      'href',
+      'https://www.paradiso.nl/tickets/midnight',
+    );
+    expect(screen.queryByText(/\d{2}:\d{2}/)).not.toBeInTheDocument();
+  });
 });

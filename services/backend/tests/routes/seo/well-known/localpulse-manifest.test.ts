@@ -41,11 +41,11 @@ describe("buildCapabilityManifest", () => {
     const manifest = buildCapabilityManifest("https://localpulse.nl");
     expect(manifest.name).toBe("Local Pulse");
     expect(manifest.site_url).toBe("https://localpulse.nl");
-    expect(manifest.version.cli).toBe("0.20.0");
+    expect(manifest.version.cli).toBe("0.20.1");
     expect(manifest.version.mcp_protocol).toBe("2025-03-26");
     expect(manifest.human_doc.href).toBe("https://localpulse.nl/dev");
     expect(manifest.cli.package).toBe("@localpulse/cli");
-    expect(manifest.cli.version).toBe("0.20.0");
+    expect(manifest.cli.version).toBe("0.20.1");
     expect(manifest.cli.read_only).toBe(true);
   });
 

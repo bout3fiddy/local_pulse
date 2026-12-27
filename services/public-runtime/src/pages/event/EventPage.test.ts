@@ -20,6 +20,7 @@ function makeDetail(
       schedule: null,
       event_datetime: null,
       event_datetimes: null,
+      start_time_unknown: false,
       performers: null,
       pricing: null,
       event_page_url: null,

@@ -41,6 +41,7 @@ function sampleDraft(): EventDraftData {
     is_cancelled: false,
     is_sold_out: false,
     is_postponed: false,
+    start_time_unknown: false,
     is_music_event: true,
   };
 }
@@ -77,6 +78,7 @@ describe("buildPublishSearchBlob", () => {
       is_cancelled: data.is_cancelled,
       is_sold_out: data.is_sold_out,
       is_postponed: data.is_postponed,
+      start_time_unknown: false,
       entities: data.entities.map((e) => ({
         name: e.name,
         entity_type: e.entity_type,

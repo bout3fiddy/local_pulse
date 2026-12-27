@@ -24,6 +24,8 @@ export const EventSummarySchema = z.object({
   schedule: z.array(z.string()).nullable(),
   event_datetime: z.string().nullable(),
   event_datetimes: z.array(z.string()).nullable(),
+  /** No start time was found; the date fields then hold `YYYY-MM-DD` only. */
+  start_time_unknown: z.boolean().default(false),
   venue_name: z.string().nullable(),
   venue_city: z.string().nullable(),
   venue_maps_url: z.string().nullable(),

@@ -73,6 +73,7 @@ const getCityCatalogFeedMock = mock(async (args: { citySlug: string }) => {
         title: "Jazz, Live; Night",
         schedule: null,
         event_datetime: "2026-06-12T20:00:00+02:00",
+        start_time_unknown: false,
         event_datetimes: null,
         venue_name: "Paradiso",
         venue_city: "Amsterdam",
@@ -165,6 +166,7 @@ describe("Catalog feed routes", () => {
       "poster_id",
       "poster_url",
       "pricing",
+      "start_time_unknown",
       "tags",
       "title",
       "venue_city",
@@ -250,5 +252,23 @@ describe("Catalog feed routes", () => {
     );
     expect(ics).toContain("BEGIN:VCALENDAR");
     expect(ics).not.toContain("BEGIN:VEVENT");
+  });
+
+  test("an event without a known start time is an all-day calendar entry", async () => {
+    const feed = (await getCityCatalogFeedMock({ citySlug: "amsterdam" }))!;
+    const event = {
+      ...feed.events[0]!,
+      event_datetime: "2027-07-03",
+      event_datetimes: ["2027-07-03"],
+      start_time_unknown: true,
+    };
+    const ics = buildCityIcsFeed(
+      { ...feed, events: [event] } as unknown as Parameters<typeof buildCityIcsFeed>[0],
+      "https://localpulse.nl",
+      new Date("2027-07-01T00:00:00Z"),
+    );
+    expect(ics).toContain("DTSTART;VALUE=DATE:20270703\r\n");
+    expect(ics).toContain("DTEND;VALUE=DATE:20270704\r\n");
+    expect(ics).not.toContain("DTSTART:");
   });
 });

@@ -17,6 +17,7 @@ import {
   buildEventDetail,
   type EventDetailRow,
 } from "../../../src/services/events/detail";
+import { buildEventPageMetadata } from "../../../src/services/seo/metadata";
 
 const ORIGINAL_ENV = { ...process.env };
 
@@ -153,5 +154,36 @@ describe("buildEventDetail", () => {
     expect(
       (detail!.poster as Record<string, unknown>).uploaded_by,
     ).toBe("owner@example.com");
+  });
+
+  test("unknown start time → every date is a bare local day", () => {
+    const detail = buildEventDetail({
+      row: baseRow({
+        search_blob: {
+          title: "Puppet show",
+          start_time_unknown: true,
+          event_datetime: "2027-07-03T12:00:00+02:00",
+          event_datetimes: ["2027-07-03T12:00:00+02:00", "2027-07-04T12:00:00+02:00"],
+        },
+        event_datetime_ranges: [
+          { start: "2027-07-03T12:00:00+02:00", stop: null },
+          { start: "2027-07-04T12:00:00+02:00", stop: "2027-07-06T12:00:00+02:00" },
+        ],
+      }),
+      posterUrl: "/p.jpg",
+      posterMedia: [],
+      entityRows: [],
+    })!;
+    expect(detail.event.start_time_unknown).toBe(true);
+    expect(detail.event.event_datetime).toBe("2027-07-03");
+    expect(detail.event.event_datetimes).toEqual(["2027-07-03", "2027-07-04"]);
+    expect(detail.event.event_datetime_ranges).toEqual([
+      { start: "2027-07-03", stop: null },
+      { start: "2027-07-04", stop: "2027-07-06" },
+    ]);
+
+    const metadata = buildEventPageMetadata(detail);
+    expect(metadata.event_datetime_display).toBe("Saturday, 03 July 2027");
+    expect(metadata.event_datetime_iso).toBe("2027-07-03");
   });
 });

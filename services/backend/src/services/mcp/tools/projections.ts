@@ -80,6 +80,7 @@ export function toCard(
     poster_id: summary.poster_id,
     title: summary.title,
     event_datetime: summary.event_datetime,
+    start_time_unknown: summary.start_time_unknown,
     venue_name: summary.venue_name,
     venue_city: summary.venue_city,
     tags: Array.isArray(summary.tags) ? summary.tags : [],
@@ -114,6 +115,7 @@ export function toEventSection(detail: EventDetail): McpEventSection {
     title: detail.event.title,
     description: detail.event.description,
     event_datetime: detail.event.event_datetime,
+    start_time_unknown: detail.event.start_time_unknown,
     end_datetime: extractEndDatetime(detail),
     tags: Array.isArray(detail.event.tags) ? detail.event.tags : [],
     venue:

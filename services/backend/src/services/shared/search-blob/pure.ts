@@ -95,6 +95,7 @@ export interface BuildSearchBlobInput {
   readonly is_cancelled?: boolean | null;
   readonly is_sold_out?: boolean | null;
   readonly is_postponed?: boolean | null;
+  readonly start_time_unknown?: boolean | null;
   readonly entities?: readonly EntityLike[] | null;
 }
 
@@ -187,6 +188,7 @@ export function build(input: BuildSearchBlobInput): SearchBlob {
     is_cancelled: Boolean(input.is_cancelled),
     is_sold_out: Boolean(input.is_sold_out),
     is_postponed: Boolean(input.is_postponed),
+    start_time_unknown: Boolean(input.start_time_unknown),
   };
   blob.full_text = rebuildFullText(blob);
   return blob;
@@ -302,7 +304,12 @@ export function buildPatches(
     out.set("event_datetime", JSON.stringify(value));
   }
 
-  for (const flag of ["is_cancelled", "is_sold_out", "is_postponed"] as const) {
+  for (const flag of [
+    "is_cancelled",
+    "is_sold_out",
+    "is_postponed",
+    "start_time_unknown",
+  ] as const) {
     if (Object.prototype.hasOwnProperty.call(partial, flag)) {
       out.set(flag, partial[flag] ? "true" : "false");
     }

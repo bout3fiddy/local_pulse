@@ -40,6 +40,7 @@ const VALID_PAYLOAD: EventDraftData = {
   is_cancelled: false,
   is_sold_out: false,
   is_postponed: false,
+  start_time_unknown: false,
   is_music_event: true,
   event_datetime_ranges: [
     { start: "2027-05-21T20:00:00+02:00", stop: "2027-05-21T23:00:00+02:00" },
@@ -177,5 +178,15 @@ describe("EventDraftDataReadSchema — tolerant read path for legacy drafts", ()
     };
     const result = DraftSchema.safeParse(draftRow);
     expect(result.success).toBe(true);
+  });
+});
+
+describe("start_time_unknown", () => {
+  it("needs a ticketing_url so readers can look the time up", () => {
+    const draft = { ...VALID_PAYLOAD, start_time_unknown: true };
+    expect(EventDraftDataSchema.safeParse({ ...draft, ticketing_url: null }).success).toBe(false);
+    expect(
+      EventDraftDataSchema.safeParse({ ...draft, ticketing_url: "https://venue.example/show" }).success,
+    ).toBe(true);
   });
 });
