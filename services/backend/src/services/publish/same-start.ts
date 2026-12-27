@@ -1,6 +1,6 @@
 /**
- * Same-start dedupe: compares an event with others that begin at the same
- * moment. Runs before the weighted blend in `dedupe.ts`, whose
+ * Same-start dedupe: compares an event with others that share a start, on
+ * any of their dates, so one night of a run matches the run. Runs before the weighted blend in `dedupe.ts`, whose
  * `ticketing_url_differs` veto would otherwise split one event listed via
  * its venue page and again via its ticket shop.
  *
@@ -20,8 +20,14 @@ export interface SameStartEvent {
 /** `duplicate` blocks a publish; `review` only warns. */
 export type SameStartVerdict = "duplicate" | "review" | "distinct";
 
+interface SameStartRow extends SameStartEvent {
+  readonly starts: readonly (Date | string)[];
+}
+
 export interface SameStartResult {
   readonly duplicate: SameStartEvent | null;
+  /** The event's own starts, as given, that a duplicate already lists. */
+  readonly liveStarts: readonly string[];
   readonly review: readonly SameStartEvent[];
 }
 
@@ -127,13 +133,14 @@ export function compareSameStart(
   if (sameTitle) return "duplicate";
   if (numbersConflict(titleA, titleB)) return "distinct";
 
+  // Same place and moment, and one title only adds words, such as the
+  // company or a series name: "Hedda Gabber (Studio Deddens)".
+  if (contains(titleA, titleB)) return "duplicate";
+
   const linkA = canonicalUrl(a.ticketing_url);
   const sameLink = linkA !== null && linkA === canonicalUrl(b.ticketing_url);
-  const titleContained = contains(titleA, titleB);
-  if (sameLink && titleContained) return "duplicate";
   if (
     sameLink ||
-    titleContained ||
     sharedLeadingWords(titleA, titleB) >= REVIEW_SHARED_LEADING_WORDS ||
     similarity(titleA, titleB) >= REVIEW_TITLE_SIMILARITY
   ) {
@@ -148,13 +155,13 @@ export const SAME_START_QUERY_SQL = `
         e.title,
         p.search_blob->>'venue_name' AS venue_name,
         p.search_blob->>'venue_city' AS venue_city,
-        p.ticketing_url
+        p.ticketing_url,
+        e.event_datetimes || e.event_datetime AS starts
     FROM posters p
     JOIN events e ON e.poster_id = p.poster_id
     WHERE p.published = TRUE
       AND p.status <> 'failed'
-      AND e.event_datetime >= $1::timestamptz - interval '1 minute'
-      AND e.event_datetime <= $1::timestamptz + interval '1 minute'
+      AND (e.event_datetimes && $1::timestamptz[] OR e.event_datetime = ANY($1::timestamptz[]))
     ORDER BY e.updated_at DESC
 `;
 
@@ -173,19 +180,28 @@ export async function lockPublishes(conn: DedupeSql): Promise<void> {
 
 export async function findSameStart(
   conn: DedupeSql,
-  event: Omit<SameStartEvent, "poster_id"> & { readonly start: string | null },
+  event: Omit<SameStartEvent, "poster_id"> & { readonly starts: readonly string[] },
 ): Promise<SameStartResult> {
-  const start = event.start ? new Date(event.start) : null;
-  if (!start || !Number.isFinite(start.getTime())) return { duplicate: null, review: [] };
+  const starts = event.starts.filter((start) => Number.isFinite(Date.parse(start)));
+  if (starts.length === 0) return { duplicate: null, liveStarts: [], review: [] };
   const rows = (await conn.unsafe(SAME_START_QUERY_SQL, [
-    start,
-  ] as unknown as never[])) as unknown as SameStartEvent[];
+    starts.map((start) => new Date(start).toISOString()),
+  ] as unknown as never[])) as unknown as SameStartRow[];
 
+  let duplicate: SameStartEvent | null = null;
+  const live = new Set<number>();
   const review: SameStartEvent[] = [];
-  for (const row of rows) {
+  for (const { starts: rowStarts, ...row } of rows) {
     const verdict = compareSameStart(event, row);
-    if (verdict === "duplicate") return { duplicate: row, review: [] };
+    if (verdict === "duplicate") {
+      duplicate ??= row;
+      for (const start of rowStarts ?? []) live.add(new Date(start).getTime());
+    }
     if (verdict === "review") review.push(row);
   }
-  return { duplicate: null, review };
+  return {
+    duplicate,
+    liveStarts: duplicate ? starts.filter((start) => live.has(Date.parse(start))) : [],
+    review: duplicate ? [] : review,
+  };
 }

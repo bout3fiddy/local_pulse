@@ -29,6 +29,8 @@ export const PublishDuplicateErrorSchema = z.object({
     details: z.object({
       poster_id: z.string(),
       event_url: z.string().optional(),
+      /** Submitted starts already live; any others can be published alone. */
+      live_starts: z.array(z.string()).optional(),
     }),
   }),
 });
