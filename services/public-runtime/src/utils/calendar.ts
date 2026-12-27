@@ -1,4 +1,4 @@
-import type { EventSummary, EventDetail } from '@localpulse/api-contracts';
+import { isRun, type EventSummary, type EventDetail } from '@localpulse/api-contracts';
 import { createEventPath } from '@/utils/event';
 import { getZonedDate, getZonedOffsetMinutes, VENUE_TIMEZONE } from '@/utils/date';
 
@@ -173,7 +173,9 @@ export function buildCalendarEventData(
   const url = `${EVENT_BASE_URL}${eventPath}`;
 
   const { date: startDate, isAllDay } = parseCalendarStartDate(event.event_datetime);
-  const firstRangeStop = detail?.event.event_datetime_ranges?.[0]?.stop ?? null;
+  // A run's stop is its last day, not the end of one visit.
+  const firstRange = detail?.event.event_datetime_ranges?.[0];
+  const firstRangeStop = firstRange && !isRun(firstRange) ? (firstRange.stop ?? null) : null;
   const endDate = buildCalendarEndDate(
     startDate,
     isAllDay,

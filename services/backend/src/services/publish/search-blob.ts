@@ -11,13 +11,23 @@
 
 import type { TransactionSql } from "postgres";
 
-import type { EventDraftData } from "@localpulse/api-contracts";
+import type { DateRange, EventDraftData } from "@localpulse/api-contracts";
 
 import type { SearchBlob } from "../shared/search-blob/pure";
 import {
   projectEventToBlob,
   type ProjectEventInput,
 } from "../shared/search-blob/project";
+
+/** One range as stored; `weekdays` and `except` only when it is a run. */
+export function toStoredRange(range: DateRange): Record<string, unknown> {
+  return {
+    start: range.start,
+    stop: range.stop ?? null,
+    ...(range.weekdays ? { weekdays: range.weekdays } : {}),
+    ...(range.except && range.except.length > 0 ? { except: range.except } : {}),
+  };
+}
 
 export interface BuildPublishSearchBlobArgs {
   readonly data: EventDraftData;
@@ -54,9 +64,7 @@ export function buildPublishSearchBlob(
         : null,
     event_datetime: starts[0] ?? null,
     event_datetimes: starts,
-    event_datetime_ranges: (data.event_datetime_ranges ?? []).map(
-      (r) => ({ start: r.start, stop: r.stop ?? null }) as Record<string, unknown>,
-    ),
+    event_datetime_ranges: (data.event_datetime_ranges ?? []).map(toStoredRange),
     embed_urls: (data.embed_urls ?? []).map(
       (e) => ({ url: e.url, platform: e.platform }) as Record<string, unknown>,
     ),

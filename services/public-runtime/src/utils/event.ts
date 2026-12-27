@@ -1,4 +1,4 @@
-import type { EventDetail, EventSummary } from '@localpulse/api-contracts';
+import { isRun, type EventDetail, type EventSummary } from '@localpulse/api-contracts';
 import { getZonedDate, VENUE_TIMEZONE } from './date';
 
 const UNTITLED_EVENT_TITLE = 'Untitled';
@@ -11,6 +11,7 @@ const DEFAULT_EVENT_SUMMARY_FIELDS = {
   schedule: null,
   event_datetime: null,
   event_datetimes: null,
+  runs: null,
   start_time_unknown: false,
   venue_name: null,
   venue_city: null,
@@ -46,6 +47,7 @@ export function createEventSummaryFromDetail(
     schedule: detail.event.schedule ?? null,
     event_datetime: detail.event.event_datetime ?? null,
     event_datetimes: detail.event.event_datetimes ?? null,
+    runs: (detail.event.event_datetime_ranges ?? []).filter(isRun),
     start_time_unknown: detail.event.start_time_unknown,
     venue_name: detail.venue_name ?? null,
     venue_city: detail.venue_city ?? null,

@@ -18,6 +18,7 @@ const BASE_EVENT: EventSummary = {
   schedule: null,
   event_datetime: null,
   event_datetimes: null,
+  runs: null,
   start_time_unknown: false,
   venue_name: null,
   venue_city: null,

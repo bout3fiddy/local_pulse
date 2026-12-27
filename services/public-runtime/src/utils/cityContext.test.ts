@@ -19,6 +19,7 @@ function buildEvent(
     schedule: null,
     event_datetime: eventDatetime,
     event_datetimes: null,
+    runs: null,
     start_time_unknown: false,
     venue_name: null,
     venue_city: venueCity,

@@ -13,6 +13,9 @@ import type { Hono } from "hono";
 
 import {
   CatalogListEventSchema,
+  runOccurrences,
+  runToIcal,
+  runDayKey,
   type CatalogListEvent,
   type CityCatalogFeed,
   type CityCatalogList,
@@ -91,12 +94,34 @@ function buildEventUrl(event: EventSummary, siteUrl: string): string {
 function icsOccurrences(
   event: EventSummary,
   now: Date,
-): { uid: string; start: Date }[] {
+): { uid: string; start: Date; recurrence?: string[] }[] {
+  // A run is one repeating entry. Its other dates follow below.
+  const runs = event.runs ?? [];
+  const runEntries = runs.flatMap((run, index) => {
+    const first = runOccurrences(run, runDayKey(now))[0];
+    const start = parseIsoToDate(first?.start);
+    const ical = first ? runToIcal(run, first) : null;
+    if (!start || !ical) return [];
+    const type = event.start_time_unknown ? ";VALUE=DATE" : "";
+    return [
+      {
+        uid: `${event.poster_id}${index === 0 ? "" : `-run-${index + 1}`}@localpulse.nl`,
+        start,
+        recurrence: [
+          `RRULE:${ical.rrule}`,
+          ...ical.exdates.map((exdate) => `EXDATE${type}:${exdate}`),
+        ],
+      },
+    ];
+  });
+  const runDays = new Set(
+    runs.flatMap((run) => runOccurrences(run).map(({ start }) => parseIsoToDate(start)?.getTime())),
+  );
   const main = parseIsoToDate(event.event_datetime ?? event.event_datetimes?.[0]);
   const byTime = new Map<number, Date>();
   for (const raw of [event.event_datetime, ...(event.event_datetimes ?? [])]) {
     const start = parseIsoToDate(raw);
-    if (start) byTime.set(start.getTime(), start);
+    if (start && !runDays.has(start.getTime())) byTime.set(start.getTime(), start);
   }
   const startOfToday = Date.UTC(
     now.getUTCFullYear(),
@@ -106,14 +131,15 @@ function icsOccurrences(
   const upcoming = [...byTime.values()]
     .filter((start) => start.getTime() >= startOfToday)
     .sort((a, b) => a.getTime() - b.getTime());
-  const starts = upcoming.length > 0 ? upcoming : main ? [main] : [];
-  return starts.map((start) => ({
+  const starts = upcoming.length > 0 ? upcoming : main && runs.length === 0 ? [main] : [];
+  const dateEntries = starts.map((start) => ({
     uid:
-      start.getTime() === main?.getTime()
+      start.getTime() === main?.getTime() && runEntries.length === 0
         ? `${event.poster_id}@localpulse.nl`
         : `${event.poster_id}-${formatIcsUtc(start)}@localpulse.nl`,
     start,
   }));
+  return [...runEntries, ...dateEntries];
 }
 
 /** Render an RFC 5545 iCalendar feed for a city's upcoming events. */
@@ -139,7 +165,7 @@ export function buildCityIcsFeed(
       .join(", ");
     const url = buildEventUrl(event, siteUrl);
 
-    for (const { uid, start } of icsOccurrences(event, now)) {
+    for (const { uid, start, recurrence = [] } of icsOccurrences(event, now)) {
       const end = new Date(start.getTime() + DEFAULT_EVENT_DURATION_MS);
       lines.push("BEGIN:VEVENT");
       lines.push(`UID:${uid}`);
@@ -152,6 +178,7 @@ export function buildCityIcsFeed(
         lines.push(`DTSTART:${formatIcsUtc(start)}`);
         lines.push(`DTEND:${formatIcsUtc(end)}`);
       }
+      lines.push(...recurrence);
       lines.push(`SUMMARY:${escapeIcsText(event.title)}`);
       if (location) {
         lines.push(`LOCATION:${escapeIcsText(location)}`);

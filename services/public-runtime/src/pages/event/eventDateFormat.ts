@@ -1,8 +1,9 @@
-import type { EventDateRange } from '@localpulse/api-contracts';
+import { isRun, runOccurrences, type EventDateRange } from '@localpulse/api-contracts';
 import { formatTime24h, getZonedDate, VENUE_TIMEZONE } from '@/utils/date';
 import { hasSourceMidnightTime } from '@/utils/eventTime';
 import {
   addDaysToKey,
+  formatDayMonth,
   formatLongDayHeading,
   formatShortDayHeading,
   getMonthName,
@@ -182,6 +183,71 @@ function areConsecutiveDays(ranges: NormalizedRange[]): boolean {
   return true;
 }
 
+const WEEKDAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const MAX_CLOSED_DAYS_SHOWN = 6;
+
+/** "Every day", "Tue to Sun" or "Fri, Sat" for ISO weekdays (Monday = 1). */
+function formatWeekdays(weekdays: number[]): string {
+  if (weekdays.length === 7) return 'Every day';
+  const names = weekdays.map((day) => WEEKDAY_NAMES[day - 1]!);
+  const first = weekdays[0]!;
+  const inARow = weekdays.every((day, i) => day === first + i);
+  return inARow && names.length > 2 ? `${names[0]} to ${names[names.length - 1]}` : names.join(', ');
+}
+
+/** One line per opening pattern: "Tue to Sat, 10:00", "Sun, 10:30". */
+function formatRunPatterns(runs: EventDateRange[]): string[] {
+  const daysByTimes = new Map<string, number[]>();
+  for (let day = 1; day <= 7; day += 1) {
+    const onDay = runs.filter((run) => run.weekdays?.includes(day));
+    if (onDay.length === 0) continue;
+    const times = onDay.filter((run) => hasExplicitStartTime(run.start)).map((run) => formatTime24h(run.start));
+    const key = [...new Set(times)].sort().join(', ');
+    daysByTimes.set(key, [...(daysByTimes.get(key) ?? []), day]);
+  }
+  return [...daysByTimes].map(([times, days]) =>
+    [formatWeekdays(days), times].filter(Boolean).join(', '),
+  );
+}
+
+/** A long-running event: its period, its opening pattern, then what falls outside it. */
+function formatRunSchedule(
+  runs: EventDateRange[],
+  otherDates: NormalizedRange[],
+  todayKey: string,
+  currentYear: number,
+): EventScheduleDisplay {
+  const occurrences = runs.flatMap((run) => runOccurrences(run, todayKey).map(({ day }) => day));
+  const days = [...new Set([...occurrences, ...otherDates.map((r) => r.startKey)])].sort();
+  const firstKey = runs.map((run) => getZonedDayKey(run.start, VENUE_TIMEZONE)!).sort()[0]!;
+  const lastKey = runs.map((run) => getZonedDayKey(run.stop!, VENUE_TIMEZONE)!).sort().at(-1)!;
+  const closed = [...new Set(runs.flatMap((run) => run.except ?? []))]
+    .filter((day) => day >= todayKey && !days.includes(day))
+    .sort();
+  const primaryDayKey = days.find((day) => day >= todayKey) ?? lastKey;
+
+  const dateLines = [formatDateRangeText(firstKey, lastKey, currentYear), ...formatRunPatterns(runs)];
+  if (closed.length > MAX_CLOSED_DAYS_SHOWN) {
+    dateLines.push('Not on some days');
+  } else if (closed.length > 0) {
+    dateLines.push(`Not on ${closed.map((day) => formatDayMonth(day)).join(', ')}`);
+  }
+  for (const other of otherDates) {
+    if (other.startKey < todayKey) continue;
+    const label = formatLongDateWithYear(other.startKey, currentYear);
+    dateLines.push(other.timeText ? `Also ${label}, ${other.timeText}` : `Also ${label}`);
+  }
+
+  return {
+    hasDate: true,
+    todayLineIndex: days.includes(todayKey) ? 0 : null,
+    dateLines,
+    timeText: null,
+    primaryDayKey,
+    breadcrumbDateLabel: formatShortDateWithYear(primaryDayKey, currentYear),
+  };
+}
+
 export function formatEventSchedule(
   ranges: EventDateRange[] | null | undefined,
   now: Date = new Date(),
@@ -200,6 +266,11 @@ export function formatEventSchedule(
 
   const todayKey = getZonedDayKey(now, VENUE_TIMEZONE) ?? normalized[0]!.startKey;
   const currentYear = parseDayKey(todayKey)?.year ?? new Date().getUTCFullYear();
+  const runs = (ranges ?? []).filter(isRun);
+  if (runs.length > 0) {
+    const otherDates = normalizeRanges((ranges ?? []).filter((range) => !isRun(range)));
+    return formatRunSchedule(runs, otherDates, todayKey, currentYear);
+  }
   const todayRange = normalized.find((r) => isRangeActiveToday(r, todayKey));
   const onlyLineIndex = todayRange ? 0 : null;
   const primaryDayKey = pickPrimaryDayKey(normalized, todayKey);

@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { PricingSummarySchema } from "../shared/pricing";
 import { PosterMediaSchema } from "../media/poster-media";
+import { EventDateRangeReadSchema } from "./detail";
 
 export const EmbedUrlSummarySchema = z.object({
   url: z.string(),
@@ -24,6 +25,11 @@ export const EventSummarySchema = z.object({
   schedule: z.array(z.string()).nullable(),
   event_datetime: z.string().nullable(),
   event_datetimes: z.array(z.string()).nullable(),
+  /**
+   * Long-running events: one range per opening pattern, instead of every date.
+   * `event_datetime` is then the next day it is on; see `shared/date-runs.ts`.
+   */
+  runs: z.array(EventDateRangeReadSchema).nullable().default(null),
   /** No start time was found; the date fields then hold `YYYY-MM-DD` only. */
   start_time_unknown: z.boolean().default(false),
   venue_name: z.string().nullable(),

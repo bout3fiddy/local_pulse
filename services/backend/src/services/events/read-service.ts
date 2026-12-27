@@ -55,7 +55,9 @@ import {
   extractSearchBlobFields,
   parseEventDatetime,
   parseEventDatetimes,
+  nextRunDate,
   parseJsonField,
+  parseRuns,
   type SearchBlob,
 } from "./search-blob";
 import {
@@ -519,7 +521,7 @@ function buildSummaryFromRow(
   if (!fields.title) return null;
 
   const posterUrl = buildPosterUrl(row.file_path);
-  const eventDatetime = parseEventDatetime(blob);
+  const eventDatetime = nextRunDate(blob) ?? parseEventDatetime(blob);
   const eventDatetimes = parseEventDatetimes(blob);
   const pricingSummary = buildPricingSummary(blob.pricing);
 
@@ -534,6 +536,7 @@ function buildSummaryFromRow(
     fields,
     event_datetime: eventDatetime,
     event_datetimes: eventDatetimes,
+    runs: parseRuns(blob),
     pricing: pricingSummary,
     is_rejected: isRejected,
     rejection_reason: row.rejection_reason ?? null,

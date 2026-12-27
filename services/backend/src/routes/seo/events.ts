@@ -16,7 +16,7 @@ import { existsSync } from "node:fs";
 
 import type { Context, Hono } from "hono";
 
-import type { EventDetail } from "@localpulse/api-contracts";
+import { isRun, type EventDetail } from "@localpulse/api-contracts";
 
 import type { AppEnv } from "../../app/createApp";
 import { SEO_CACHE_CONTROL } from "../../config/constants";
@@ -250,7 +250,8 @@ function isEventExpired(detail: EventDetail): boolean {
   const candidates: Date[] = [];
   const primary = parseIsoToDate(detail.event.event_datetime);
   if (primary !== null) candidates.push(primary);
-  for (const raw of detail.event.event_datetimes ?? []) {
+  const runEnds = (detail.event.event_datetime_ranges ?? []).filter(isRun).map((run) => run.stop);
+  for (const raw of [...(detail.event.event_datetimes ?? []), ...runEnds]) {
     const d = parseIsoToDate(raw);
     if (d !== null) candidates.push(d);
   }

@@ -22,6 +22,7 @@ import type { EventDraftData } from "@localpulse/api-contracts";
 import { POSTER_STATUS_COMPILED } from "../../shared/status-constants";
 
 import { PublishError } from "./errors";
+import { toStoredRange } from "./search-blob";
 import type { LockedDraft } from "./draft-select";
 
 export interface UpsertPosterArgs {
@@ -121,10 +122,7 @@ export async function insertEvent(
   const { data } = args;
   // See `services/publish/search-blob.ts` for the postgres.js jsonb footgun —
   // the payloads below stay as JS values, not JSON.stringify'd.
-  const rangesPayload = (data.event_datetime_ranges ?? []).map((r) => ({
-    start: r.start,
-    stop: r.stop ?? null,
-  }));
+  const rangesPayload = (data.event_datetime_ranges ?? []).map(toStoredRange);
   const pricingPayload =
     data.pricing !== null && data.pricing !== undefined
       ? Object.fromEntries(
