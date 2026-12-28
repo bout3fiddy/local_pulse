@@ -143,6 +143,7 @@ batch_results.json
 !greptile.json
 !package.json
 !package-lock.json
+!server.json
 !.eslintrc.json
 !**/oxlintrc.json
 !**/tsconfig.json

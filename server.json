@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.bout3fiddy/local-pulse",
+  "title": "Local Pulse",
+  "description": "Read-only structured local events catalog for cities across the Netherlands (no auth required).",
+  "websiteUrl": "https://localpulse.nl",
+  "repository": {
+    "url": "https://github.com/bout3fiddy/local_pulse",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://localpulse.nl/mcp"
+    }
+  ]
+}
