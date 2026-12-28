@@ -5,7 +5,8 @@
 
 import type { CountAction } from "@localpulse/api-contracts";
 
-import type { PostgresClient } from "../../db/pool";
+import { getSettings } from "../../config/env";
+import { getPool, type PostgresClient } from "../../db/pool";
 
 /**
  * Anyone can post, so a day holds a limited number of rows. Past the limit,
@@ -50,5 +51,23 @@ export async function recordCount(
     ]);
   } catch (err) {
     console.error(`[counts] Lost one ${entry.action}:`, err);
+  }
+}
+
+/**
+ * Count a hit on a machine-readable / agent discovery surface.
+ * No-ops silently when no database URL is configured (e.g. unit tests).
+ */
+export function recordAgentSurface(source: string, city?: string | null): void {
+  const settings = getSettings();
+  if (settings.runtime.isTestEnv || !settings.db.url) return;
+  try {
+    void recordCount(getPool(), {
+      action: "agent_surface",
+      city: city ?? null,
+      source,
+    });
+  } catch {
+    // Pool unavailable — never break a discovery endpoint.
   }
 }

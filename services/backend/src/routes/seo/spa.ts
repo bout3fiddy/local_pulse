@@ -24,6 +24,7 @@ import {
 import { getSettings } from "../../config/env";
 import { getPool } from "../../db/pool";
 import { fetchFirstPosterUrl } from "../../db/queries/sitemap";
+import { recordAgentSurface } from "../../services/counts/record";
 import { pickRepresentation } from "../../shared/http/accept";
 import {
   MEDIA_TYPE_HTML,
@@ -68,6 +69,7 @@ const PWA_ROOT_ASSETS = new Set([
 // CLI install/auth metadata.
 export const HOMEPAGE_LINK_HEADER = [
   '</.well-known/localpulse/index.json>; rel="agent-manifest"; type="application/json"',
+  '</llms.txt>; rel="alternate"; type="text/plain"',
   '</mcp>; rel="mcp"',
   '</.well-known/mcp/server-card.json>; rel="mcp-server-card"; type="application/json"',
   '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"',
@@ -167,6 +169,7 @@ export function registerSpaRoutes(app: Hono<AppEnv>): void {
     );
 
     if (chosen === MEDIA_TYPE_MARKDOWN_GFM) {
+      recordAgentSurface("home_md");
       return serveHomepageMarkdown(
         buildHomepageMarkdown(settings.services.siteUrl),
         HOMEPAGE_LINK_HEADER,

@@ -65,8 +65,10 @@ export interface HomepageHeadSnippetOptions {
  * Returns the tags joined by newlines (no trailing newline).
  */
 export function buildHomepageHeadSnippet(options: HomepageHeadSnippetOptions): string {
-  const homepageUrl = options.siteUrl.replace(/\/+$/, "") + "/";
+  const baseUrl = options.siteUrl.replace(/\/+$/, "");
+  const homepageUrl = baseUrl + "/";
   const escapedHomepage = escapeHtmlAttribute(homepageUrl);
+  const escapedBase = escapeHtmlAttribute(baseUrl);
   const websiteJsonLd = JSON.stringify({
     "@context": "https://schema.org",
     "@type": "WebSite",
@@ -83,6 +85,13 @@ export function buildHomepageHeadSnippet(options: HomepageHeadSnippetOptions): s
 
   const tags: string[] = [
     `<link rel="canonical" href="${escapedHomepage}" />`,
+    `<link rel="alternate" type="text/plain" href="${escapedBase}/llms.txt" title="LLM and agent guide" />`,
+    `<link rel="alternate" type="text/markdown" href="${escapedHomepage}" title="Markdown homepage" />`,
+    `<link rel="agent-manifest" type="application/json" href="${escapedBase}/.well-known/localpulse/index.json" />`,
+    `<link rel="mcp-server-card" type="application/json" href="${escapedBase}/.well-known/mcp/server-card.json" />`,
+    `<link rel="api-catalog" type="application/linkset+json" href="${escapedBase}/.well-known/api-catalog" />`,
+    `<link rel="agent-skills" type="application/json" href="${escapedBase}/.well-known/agent-skills/index.json" />`,
+    `<link rel="mcp" href="${escapedBase}/mcp" />`,
     '<meta property="og:type" content="website" />',
     '<meta property="og:site_name" content="Local Pulse" />',
     '<meta property="og:title" content="Local Pulse — Discover Local Events" />',

@@ -13,6 +13,7 @@
 import type { Hono, MiddlewareHandler } from "hono";
 
 import type { AppEnv } from "../app/createApp";
+import { recordAgentSurface } from "../services/counts/record";
 import {
   PROTOCOL_VERSION,
   SERVER_NAME,
@@ -83,6 +84,7 @@ export function registerMcpRoutes(app: Hono<AppEnv>): void {
   app.use("/mcp/*", mcpOriginGate());
 
   app.post("/mcp", async (c) => {
+    recordAgentSurface("mcp");
     const rawBody = await c.req.text();
     const outcome = await dispatchJsonRpc(rawBody);
     if (outcome.kind === "notification") {

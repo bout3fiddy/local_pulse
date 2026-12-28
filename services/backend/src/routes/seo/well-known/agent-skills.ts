@@ -10,6 +10,7 @@ import type { Hono } from "hono";
 
 import type { AppEnv } from "../../../app/createApp";
 import { getSettings } from "../../../config/env";
+import { recordAgentSurface } from "../../../services/counts/record";
 import { sha256Hex } from "../../../services/publish/hash";
 import { toAbsoluteUrl } from "../../../services/seo/url";
 import { simpleError } from "../../../shared/error-responses";
@@ -114,6 +115,7 @@ export function buildAgentSkillsIndex(siteUrl: string): AgentSkillsIndex {
 
 export function registerAgentSkillsRoutes(app: Hono<AppEnv>): void {
   app.get("/.well-known/agent-skills/index.json", (c) => {
+    recordAgentSurface("agent_skills");
     c.header("Cache-Control", AGENT_SKILLS_CACHE_CONTROL);
     return c.json(buildAgentSkillsIndex(getSettings().services.siteUrl));
   });

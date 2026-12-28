@@ -9,6 +9,7 @@ import { registerCatalogRoutes } from "../catalog";
 import { registerServiceWorkerRoute } from "../static/sw";
 import { registerEventSeoRoutes } from "./events";
 import { registerIndexNowRoute } from "./indexnow";
+import { registerLlmsTxtRoute } from "./llms-txt";
 import { registerRobotsRoute } from "./robots";
 import { registerSitemapRoute } from "./sitemap";
 import { registerSpaRoutes } from "./spa";
@@ -24,6 +25,7 @@ import { registerMcpServerCardRoute } from "./well-known/mcp-server-card";
 
 export function registerSeoRoutes(app: Hono<AppEnv>): void {
   registerRobotsRoute(app);
+  registerLlmsTxtRoute(app);
   registerSitemapRoute(app);
   registerIndexNowRoute(app);
   registerServiceWorkerRoute(app);

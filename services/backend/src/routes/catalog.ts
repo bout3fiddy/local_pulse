@@ -30,7 +30,7 @@ import {
   EVENTS_CACHE_SWR_SECONDS,
 } from "../db/queries/events-constants";
 import { getCatalog, getCityCatalogFeed } from "../services/events/read-service";
-import { isBot, recordCount } from "../services/counts/record";
+import { isBot, recordAgentSurface, recordCount } from "../services/counts/record";
 import { buildEventPathFromSearchBlob, toAbsoluteUrl } from "../services/seo/url";
 import { codedError } from "../shared/error-responses";
 import { parseIsoToDate } from "../shared/time-utils";
@@ -197,6 +197,7 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
     const sql = getPool();
     const siteUrl = getSettings().services.siteUrl;
     const catalog = await getCatalog({ sql, siteUrl });
+    recordAgentSurface("catalog_json");
     return new Response(JSON.stringify(catalog), {
       status: 200,
       headers: {
@@ -237,6 +238,7 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
     }
 
     if (isJson) {
+      recordAgentSurface("city_json", citySlug);
       return new Response(JSON.stringify(isList ? toCityList(feed) : feed), {
         status: 200,
         headers: {
