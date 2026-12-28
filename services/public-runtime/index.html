@@ -30,6 +30,20 @@
   </head>
   <body class="bg-bg-primary text-fg-primary font-sans antialiased">
     <div id="root"></div>
+    <noscript>
+      <main>
+        <h1>Local Pulse</h1>
+        <p>Read-only structured local-events catalog for the Netherlands (no auth required).</p>
+        <ul>
+          <li><a href="/llms.txt">LLM &amp; agent guide (/llms.txt)</a></li>
+          <li><a href="/catalog.json">City catalog JSON (/catalog.json)</a> — per-city feeds at <code>/{city}.json</code> and <code>/{city}.ics</code></li>
+          <li><a href="/api/events">Events REST API (/api/events)</a></li>
+          <li><a href="/.well-known/localpulse/index.json">Agent capability manifest</a></li>
+          <li><a href="/.well-known/mcp/server-card.json">MCP server card</a> — Streamable HTTP endpoint at <code>/mcp</code></li>
+          <li><a href="/dev">CLI &amp; MCP documentation (/dev)</a></li>
+        </ul>
+      </main>
+    </noscript>
     <script type="module" src="/src/index.tsx"></script>
   </body>
 </html>

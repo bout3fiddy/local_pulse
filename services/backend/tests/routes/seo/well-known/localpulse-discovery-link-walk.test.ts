@@ -3,6 +3,7 @@ import { Hono } from "hono";
 
 import type { AppEnv } from "../../../../src/app/createApp";
 import { resetSettingsForTesting } from "../../../../src/config/env";
+import { registerLlmsTxtRoute } from "../../../../src/routes/seo/llms-txt";
 import { registerAgentSkillsRoutes } from "../../../../src/routes/seo/well-known/agent-skills";
 import { registerApiCatalogRoute } from "../../../../src/routes/seo/well-known/api-catalog";
 import { registerLocalpulseManifestRoute } from "../../../../src/routes/seo/well-known/localpulse/manifest";
@@ -32,6 +33,7 @@ function setEnv(overrides: Record<string, string | undefined>): void {
 
 function buildApp(): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  registerLlmsTxtRoute(app);
   registerMcpServerCardRoute(app);
   registerApiCatalogRoute(app);
   registerAgentSkillsRoutes(app);

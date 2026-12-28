@@ -126,6 +126,14 @@ function Footer(props: FooterProps = {}) {
             <A href="/dev" class="site-footer-link">
               CLI &amp; MCP
             </A>
+            <a
+              href="/llms.txt"
+              rel="external noopener noreferrer"
+              target="_blank"
+              class="site-footer-link"
+            >
+              llms.txt
+            </a>
             <A href="/privacy" class="site-footer-link">
               Privacy
             </A>

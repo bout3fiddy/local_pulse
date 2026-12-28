@@ -18,6 +18,7 @@ read-only \`localpulse\` CLI — no authentication required.
 
 ## Machine-readable surfaces
 
+- LLM / agent guide: ${abs("/llms.txt")}
 - Capability manifest (single-fetch entry point): ${abs("/.well-known/localpulse/index.json")}
 - City catalog directory: ${abs("/catalog.json")}
 - Per-city JSON feed: \`${absTemplate("/{city}.json")}\`

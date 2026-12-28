@@ -10,6 +10,7 @@ import { CLI_VERSION } from "@localpulse/cli/docs";
 import type { AppEnv } from "../../../../app/createApp";
 import { SEO_CACHE_CONTROL } from "../../../../config/constants";
 import { getSettings } from "../../../../config/env";
+import { recordAgentSurface } from "../../../../services/counts/record";
 import {
   PROTOCOL_VERSION,
   SERVER_VERSION,
@@ -70,6 +71,13 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
       note: "SolidJS SPA — client-rendered human documentation for the read-only CLI and MCP server. Agents should use the structured surfaces below.",
     },
     surfaces: [
+      {
+        rel: "llms-txt",
+        href: abs("/llms.txt"),
+        type: "text/plain; charset=utf-8",
+        description:
+          "Plain-text LLM and agent guide listing feeds, MCP, REST, and well-known surfaces.",
+      },
       {
         rel: "catalog",
         href: abs("/catalog.json"),
@@ -171,6 +179,7 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
 
 export function registerLocalpulseManifestRoute(app: Hono<AppEnv>): void {
   app.get("/.well-known/localpulse/index.json", () => {
+    recordAgentSurface("manifest");
     const body = JSON.stringify(
       buildCapabilityManifest(getSettings().services.siteUrl),
     );

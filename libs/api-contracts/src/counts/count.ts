@@ -17,8 +17,11 @@ export const BROWSER_COUNT_ACTIONS = [
 
 export type BrowserCountAction = (typeof BROWSER_COUNT_ACTIONS)[number];
 
-/** `feed_fetch` is counted by the server when a calendar feed is read. */
-export type CountAction = BrowserCountAction | "feed_fetch";
+/**
+ * `feed_fetch` is counted by the server when a calendar feed is read;
+ * `agent_surface` is counted when an agent/machine-readable endpoint is hit.
+ */
+export type CountAction = BrowserCountAction | "feed_fetch" | "agent_surface";
 
 export const COUNT_SOURCE_DIRECT = "direct";
 const COUNT_LABEL_MAX_LENGTH = 60;

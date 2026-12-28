@@ -13,6 +13,7 @@ import type { Hono } from "hono";
 
 import type { AppEnv } from "../../../app/createApp";
 import { getSettings } from "../../../config/env";
+import { recordAgentSurface } from "../../../services/counts/record";
 import {
   PROTOCOL_VERSION,
   SERVER_NAME,
@@ -56,6 +57,7 @@ export function buildMcpServerCard(siteUrl: string): McpServerCard {
 
 export function registerMcpServerCardRoute(app: Hono<AppEnv>): void {
   app.get("/.well-known/mcp/server-card.json", (c) => {
+    recordAgentSurface("mcp_card");
     c.header("Cache-Control", MCP_SERVER_CARD_CACHE_CONTROL);
     return c.json(buildMcpServerCard(getSettings().services.siteUrl));
   });
