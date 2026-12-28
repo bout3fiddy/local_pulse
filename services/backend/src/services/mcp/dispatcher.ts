@@ -30,6 +30,11 @@ import {
   unknownTool,
 } from "./errors";
 import { toJsonSchema } from "@localpulse/api-contracts";
+import {
+  type CachedToolPayload,
+  buildToolCacheKey,
+  mcpToolCache,
+} from "./cache";
 import { TOOLS, findTool } from "./tools/index";
 
 const PROTOCOL_VERSION = "2025-03-26";
@@ -135,13 +140,21 @@ async function dispatchToolCall(
     return toErrorResponse(id, invalidToolArguments(name, details));
   }
 
+  const cacheKey = buildToolCacheKey(name, argsParse.data);
+  const cached = mcpToolCache.get(cacheKey);
+  if (cached) {
+    return toSuccessResponse(id, cached);
+  }
+
   try {
     const result = await tool.handler(argsParse.data);
-    return toSuccessResponse(id, {
+    const payload: CachedToolPayload = {
       structuredContent: result,
       content: [{ type: "text", text: tool.renderText(result) }],
       isError: false,
-    });
+    };
+    mcpToolCache.set(cacheKey, payload);
+    return toSuccessResponse(id, payload);
   } catch (error) {
     if (isMcpError(error)) return toErrorResponse(id, error);
     return toErrorResponse(id, internalError());
