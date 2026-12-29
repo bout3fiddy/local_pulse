@@ -1,11 +1,12 @@
 /**
- * Emma and Ellie stroll in from the left while Nanda walks in from the right.
- * Ellie spots Nanda, bolts ahead and flops down for belly/head pets; Nanda bends
- * to pet her, Emma joins in, and all three walk off together.
+ * A walker and a Kooikerhondje stroll in from the left while their partner walks in
+ * from the right. The dog spots them, lets out two happy barks with a wagging tail,
+ * zooms over super fast and flops down for pets; both stop to pet her, then all three
+ * walk off together.
  */
 import { createFigures } from '@/lib/ink/figures';
 import { clamp, ease, lerp, pop, wrap } from '@/lib/ink/math';
-import { EYE, FEATHER, PUPIL, SKIN } from '@/lib/ink/palette';
+import { EYE, FEATHER, PUPIL } from '@/lib/ink/palette';
 import { oval, type Point } from '@/lib/ink/pen';
 import { phase } from '../timeline';
 import type { Act } from './types';
@@ -20,7 +21,7 @@ const OFFSET = 2.0;
 interface WalkerPose {
   /** Walk phase in radians; null when standing still. */
   walkPhase: number | null;
-  /** Forward bend 0..1 (reaching down to pet Ellie). */
+  /** Forward bend 0..1 (reaching down to pet the dog). */
   bend: number;
   /** Petting stroke oscillation 0..1. */
   petStroke: number;
@@ -36,18 +37,22 @@ interface WalkerPose {
   hop?: number;
 }
 
-interface ElliePose {
+interface DogPose {
   /** Trot/run phase in radians; null when still. */
   runPhase: number | null;
-  /** 0 = calm trot, 1 = excited full bound. */
+  /** 0 = calm trot, 1 = excited full zoomie bound. */
   excited: number;
+  /** 0..1 happy bark pulse (tilts snout up, opens mouth, emits sound rays). */
+  bark: number;
+  /** 0..1 zoomie speed-lines behind paws. */
+  zoom: number;
   /** 0 = standing on all fours, 1 = lying down happily for pets. */
   lie: number;
   /** 0 = neutral, 1 = blissful squinty eyes while being petted. */
   bliss: number;
   /** Tail wag speed multiplier. */
   wag: number;
-  /** Vertical hop while bounding. */
+  /** Vertical hop while barking or bounding. */
   hop: number;
 }
 
@@ -64,30 +69,41 @@ export const trioReunion: Act = (pen, stage) => {
   const slopeAt = (x: number) => (road(x + 12) - road(x - 12)) / 24;
 
   /**
-   * Ellie: Dutch Kooikerhondje — white fluffy coat, chestnut-ochre saddle and mask,
-   * black-tipped floppy ears, plumed tail, tan harness. Origin at paws, facing right.
+   * White-and-ochre Kooikerhondje with black-tipped floppy ears, plumed tail, and tan harness.
+   * Origin at paws, facing right.
    */
-  function drawEllie(t: number, x: number, face: 1 | -1, p: ElliePose) {
+  function drawDog(t: number, x: number, face: 1 | -1, p: DogPose) {
     const y = road(x) - p.hop;
     const drop = p.lie * 12;
-    const wag = sin(t * (7 + p.wag * 11)) * (4 + p.wag * 7);
+    const wag = sin(t * (8 + p.wag * 15)) * (5 + p.wag * 9);
     const gallop = p.runPhase !== null ? sin(p.runPhase) : 0;
-    const boundTilt = p.runPhase !== null ? -gallop * 0.14 * (0.4 + p.excited * 0.6) : 0;
+    const boundTilt = p.runPhase !== null ? -gallop * 0.16 * (0.4 + p.excited * 0.6) : 0;
 
     pen.seed = 41100;
     at(
       x,
       y,
       () => {
-        // Plumed white & ochre tail (wags fast when excited, thumps when lying down)
+        // Cartoon speed lines trailing behind during the super-fast dash
+        if (p.zoom > 0.1) {
+          ink([[-26, -18], [-44 - p.zoom * 14, -18]], 1.5, { c: C.yel, a: p.zoom * 0.75 });
+          ink([[-22, -10], [-38 - p.zoom * 18, -10]], 1.4, { a: p.zoom * 0.65 });
+          ink([[-24, -4], [-36 - p.zoom * 10, -4]], 1.2, { a: p.zoom * 0.5 });
+        }
+
+        // Plumed white & ochre tail (wags like a blur when barking/excited, thumps when lying down)
         const tailBase: Point = [-16, -18 + drop];
-        const tailMid: Point = [-25 - p.lie * 3, -24 + drop - wag * 0.4];
+        const tailMid: Point = [-25 - p.lie * 3, -24 + drop - wag * 0.45];
         const tailTip: Point = [-32 - p.lie * 5, -31 + drop * 0.8 - wag];
+        if (p.wag > 0.85) {
+          ink([[-28, -28 + drop], [-35, -36 + drop]], 1.1, { a: 0.45 });
+          ink([[-28, -20 + drop], [-36, -22 + drop]], 1.1, { a: 0.45 });
+        }
         ink([tailBase, tailMid, tailTip], 5.6, { blunt: true, c: FEATHER, j: 0.45 });
         ink([tailBase, tailMid, tailTip], 1.6, { j: 0.4 });
         dot(tailBase[0] - 3, tailBase[1] - 2, 3.2, C.ochre);
 
-        // Back legs (tucked neatly forward when lying down, bounding when running)
+        // Back & front legs (tucked/stretched when lying down, full gallop when zooming)
         if (p.lie > 0.55) {
           shape(
             [[-18, -6], [-10, -8], [-5, -1], [-16, 0]],
@@ -95,7 +111,6 @@ export const trioReunion: Act = (pen, stage) => {
             FEATHER,
             { a: 1, dx: 0.4, dy: 0.4, k: 1 },
           );
-          // Front paws stretched out contentedly in front
           shape(
             [[10, -5], [24, -4], [25, 0], [10, 0]],
             1.6,
@@ -103,15 +118,13 @@ export const trioReunion: Act = (pen, stage) => {
             { a: 1, dx: 0.4, dy: 0.4, k: 1 },
           );
         } else {
-          const stride = p.runPhase !== null ? gallop * (8 + p.excited * 7) : 0;
-          const liftB = p.runPhase !== null ? max(0, -gallop) * (5 + p.excited * 5) : 0;
-          const liftF = p.runPhase !== null ? max(0, gallop) * (5 + p.excited * 5) : 0;
-          // Far legs
+          const stride = p.runPhase !== null ? gallop * (8 + p.excited * 9) : 0;
+          const liftB = p.runPhase !== null ? max(0, -gallop) * (5 + p.excited * 6) : 0;
+          const liftF = p.runPhase !== null ? max(0, gallop) * (5 + p.excited * 6) : 0;
           ink([[-10, -14 + drop], [-12 - stride * 0.6, -liftB]], 3.6, { blunt: true, c: FEATHER });
           ink([[-10, -14 + drop], [-12 - stride * 0.6, -liftB]], 1.4);
           ink([[10, -14 + drop], [12 + stride * 0.6, -liftF]], 3.6, { blunt: true, c: FEATHER });
           ink([[10, -14 + drop], [12 + stride * 0.6, -liftF]], 1.4);
-          // Near legs
           ink([[-13, -14 + drop], [-15 + stride, -liftF * 0.7]], 4, { blunt: true, c: FEATHER });
           ink([[-13, -14 + drop], [-15 + stride, -liftF * 0.7]], 1.5);
           ink([[13, -14 + drop], [15 - stride, -liftB * 0.7]], 4, { blunt: true, c: FEATHER });
@@ -134,7 +147,7 @@ export const trioReunion: Act = (pen, stage) => {
           { a: 1, dx: 0.8, dy: 0.6, k: 1 },
         );
 
-        // Chestnut-ochre saddle patch on back
+        // Chestnut-ochre saddle patch
         blot(
           [[-12, -23 + drop], [2, -24 + drop], [5, -16 + drop], [-8, -15 + drop]],
           C.ochre,
@@ -145,24 +158,23 @@ export const trioReunion: Act = (pen, stage) => {
         ink([[5, -24 + drop], [9, -15 + drop], [6, -9 + drop * 0.7]], 2.8, { c: C.ochre });
         ink([[10, -21 + drop], [17, -15 + drop]], 2.4, { c: C.ochre });
 
-        // Head (tilts up happily toward Nanda & Emma when lying down)
-        const headLift = p.lie * 2;
-        const headTilt = p.lie * -0.18 + (p.excited > 0.3 ? -0.1 : 0);
+        // Head (tilts up happily when barking or lying down for pets)
+        const headLift = p.lie * 2 + p.bark * 3;
+        const headTilt = p.lie * -0.18 - p.bark * 0.34 + (p.excited > 0.3 ? -0.1 : 0);
         at(
           18,
           -25 + drop - headLift,
           () => {
-            // White muzzle & skull
             shape(
               [[-7, 4], [-9, -6], [-3, -13], [6, -12], [13, -6], [14, -1], [7, 4]],
               1.8,
               FEATHER,
               { a: 1, dx: 0.5, dy: 0.4, k: 1 },
             );
-            // Chestnut face mask around eye
             blot([[-5, -11], [5, -11], [7, -4], [-3, -3]], C.ochre, 0.92);
-            // Signature floppy Kooiker ear with black feathering tip
-            const earBounce = p.runPhase !== null ? abs(gallop) * 5 * (0.4 + p.excited * 0.6) : 0;
+            const earBounce =
+              (p.runPhase !== null ? abs(gallop) * 6 * (0.4 + p.excited * 0.6) : 0) +
+              p.bark * 4;
             shape(
               [[-3, -9], [-10, -4 - earBounce], [-11, 5 - earBounce], [-4, 6 - earBounce], [-1, -2]],
               1.6,
@@ -174,16 +186,29 @@ export const trioReunion: Act = (pen, stage) => {
               PUPIL,
               0.92,
             );
-            // Eye: blissful happy squint when petted, alert dot otherwise
-            if (p.bliss > 0.35) {
+            if (p.bliss > 0.35 || p.bark > 0.4) {
               ink([[1, -6], [4, -8], [7, -6]], 1.6, { c: PUPIL, j: 0.2 });
-              dot(3, -3, 2, C.coral, p.bliss * 0.7);
+              dot(3, -3, 2, C.coral, max(p.bliss, p.bark) * 0.7);
             } else {
               dot(4.5, -6.5, 1.9, PUPIL);
             }
-            // Little dark nose + happy pant/smile
             dot(13.2, -4.5, 2.2, PUPIL);
-            if (p.excited > 0.4 || p.bliss > 0.4) {
+            if (p.bark > 0.25) {
+              // Happy open barking muzzle + wordless sound-burst rays
+              shape([[7, -1], [14, -1], [13, 4], [8, 3]], 1.2, C.coral, {
+                a: 1,
+                dx: 0,
+                dy: 0,
+                k: 1,
+                fill: PUPIL,
+                c: PUPIL,
+              });
+              const r0 = 17;
+              const r1 = 23 + p.bark * 6;
+              ink([[r0, -7], [r1, -12]], 1.8, { c: C.yel, a: p.bark });
+              ink([[r0 + 1, -2], [r1 + 2, -3]], 1.8, { c: C.yel, a: p.bark });
+              ink([[r0, 3], [r1, 7]], 1.8, { c: C.yel, a: p.bark });
+            } else if (p.excited > 0.4 || p.bliss > 0.4) {
               ink([[8, -1], [11, 1.5], [13, 0]], 1.2, { c: PUPIL });
               blot(oval(10.5, 2.4, 2.1, 2.6, 6), C.coral, 0.9);
             }
@@ -198,17 +223,16 @@ export const trioReunion: Act = (pen, stage) => {
   }
 
   /**
-   * Emma: shoulder-length copper-ochre hair with bangs, round sunglasses perched
-   * on top of her head, dark popped-collar coat over white tee with two big ochre buttons.
+   * Red-haired walker with bangs, round sunglasses perched on her head,
+   * dark popped-collar coat over a white tee with two ochre buttons.
    */
-  function drawEmma(t: number, x: number, face: 1 | -1, p: WalkerPose): Point {
+  function drawPartner(t: number, x: number, face: 1 | -1, p: WalkerPose): Point {
     const y = road(x) - (p.hop ?? 0);
     const lean = p.bend * 0.46;
     const bounce = p.walkPhase !== null ? -abs(sin(p.walkPhase)) * 3 : sin(t * 2.6) * 0.7;
     const sway = p.walkPhase !== null ? sin(p.walkPhase) * 9 : 0;
 
-    // Approximate leash-hand world position so the leash attaches cleanly
-    const handLocalX = p.bend > 0.2 ? lerp(18, 34, p.bend) : 18 + sway * 0.6;
+    const handLocalX = p.bend > 0.2 ? lerp(18, 38, p.bend) : 18 + sway * 0.6;
     const handLocalY = p.bend > 0.2 ? lerp(-48, -22, p.bend) + sin(p.petStroke * PI) * 4 : -48;
     const leashHand: Point = [x + handLocalX * face, y + handLocalY];
 
@@ -230,14 +254,13 @@ export const trioReunion: Act = (pen, stage) => {
           0,
           -42,
           () => {
-            // Back arm
             if (p.bend > 0.15) {
               hose(-5, -31, lerp(-14, 18, p.bend), lerp(-10, 14, p.bend), -6, 3.3);
             } else {
               hose(-5, -31, -16 - sway * 0.7, -8, -5, 3.3);
             }
 
-            // Boxy dark popped-collar coat (`C.storm` so it reads clearly on both themes)
+            // Boxy dark popped-collar coat
             shape(
               [[-14, 6], [-13, -34], [-9, -43], [9, -42], [13, -32], [15, 6], [0, 8]],
               2,
@@ -251,14 +274,12 @@ export const trioReunion: Act = (pen, stage) => {
               EYE,
               { a: 1, dx: 0, dy: 0, k: 1 },
             );
-            // Popped collar wings
             shape([[-11, -38], [-15, -47], [-4, -42]], 1.6, C.storm);
             shape([[8, -38], [13, -46], [4, -41]], 1.6, C.storm);
-            // Two signature warm ochre buttons on the coat
             dot(9, -24, 2.7, C.ochre);
             dot(9.5, -11, 2.7, C.ochre);
 
-            // Front arm (holds leash or reaches down to pet Ellie)
+            // Front arm (holds leash or reaches down to pet the dog)
             if (p.bend > 0.15) {
               const hx = lerp(16, 38 + sin(p.petStroke * PI) * 5, p.bend);
               const hy = lerp(-8, 25 - cos(p.petStroke * PI) * 4, p.bend);
@@ -269,13 +290,12 @@ export const trioReunion: Act = (pen, stage) => {
               dot(18 + sway * 0.6, -6, 3.1);
             }
 
-            // Head + golden-ochre shoulder-length hair + bangs + perched sunglasses
+            // Head + rich coppery-red shoulder-length hair + bangs + perched sunglasses
             at(3, -47, () => {
-              // Back shoulder-length hair flow
               shape(
                 [[-17, -26], [-21, -6], [-16, 10], [-6, 12], [-7, -20]],
                 1.8,
-                C.ochre,
+                C.coral,
                 { a: 1, dx: 0.6, dy: 0.5, k: 1 },
               );
               head(1.0, {
@@ -288,14 +308,13 @@ export const trioReunion: Act = (pen, stage) => {
                 open: p.open,
                 shut: p.shut,
               });
-              // Wispy bangs & front golden-ochre hair locks
               shape(
                 [[-13, -34], [-2, -43], [11, -39], [14, -30], [5, -31], [-5, -28], [-11, -10], [-16, -12]],
                 1.7,
-                C.ochre,
+                C.coral,
                 { a: 1, dx: 0.4, dy: 0.3, k: 1 },
               );
-              // Round tortoiseshell sunglasses perched on top of her head!
+              // Round tortoiseshell sunglasses perched on top of her head
               shape(oval(-2, -44, 5.2, 3.6, 8), 1.4, PUPIL, { a: 1, dx: 0, dy: 0, k: 1, c: C.ochre });
               shape(oval(8, -43, 4.8, 3.4, 8), 1.4, PUPIL, { a: 1, dx: 0, dy: 0, k: 1, c: C.ochre });
               ink([[3, -44], [4.5, -43.5]], 1.4, { c: C.ochre });
@@ -313,9 +332,9 @@ export const trioReunion: Act = (pen, stage) => {
   }
 
   /**
-   * Nanda: messy dark hair, beard & mustache, warm smile, dark teal-collared jacket.
+   * Cheerful clean-shaven walker with messy dark hair, big smile, and collared teal jacket.
    */
-  function drawNanda(t: number, x: number, face: 1 | -1, p: WalkerPose) {
+  function drawFriend(t: number, x: number, face: 1 | -1, p: WalkerPose) {
     const y = road(x) - (p.hop ?? 0);
     const lean = p.bend * 0.48;
     const bounce = p.walkPhase !== null ? -abs(sin(p.walkPhase)) * 3.2 : sin(t * 2.4 + 1) * 0.7;
@@ -339,7 +358,6 @@ export const trioReunion: Act = (pen, stage) => {
           0,
           -45,
           () => {
-            // Back arm
             if (p.welcome > 0.1) {
               hose(-5, -34, lerp(-14, -26, p.welcome), lerp(-10, -24, p.welcome), -6, 3.6);
             } else if (p.bend > 0.15) {
@@ -348,20 +366,17 @@ export const trioReunion: Act = (pen, stage) => {
               hose(-5, -34, -17 - sway * 0.7, -8, -5, 3.6);
             }
 
-            // Collared jacket (`C.teal` so it reads cleanly against both themes)
             shape(
               [[-15, 5], [-14, -36], [-8, -44], [9, -44], [14, -34], [15, 5], [0, 7]],
               2.1,
               C.teal,
               { dx: -1.5, dy: 1 },
             );
-            // Collar & front placket
             ink([[4, -41], [5, 5]], 1.4);
             shape([[-10, -40], [-14, -46], [-3, -43]], 1.5, C.teal);
             dot(8, -28, 1.8, C.yel);
             dot(8, -16, 1.8, C.yel);
 
-            // Front arm (opens in welcome, or reaches down to pet Ellie)
             if (p.bend > 0.15) {
               const hx = lerp(18, 40 + sin(p.petStroke * PI) * 6, p.bend);
               const hy = lerp(-8, 27 - cos(p.petStroke * PI) * 4, p.bend);
@@ -377,7 +392,7 @@ export const trioReunion: Act = (pen, stage) => {
               dot(18 + sway * 0.7, -7, 3.3);
             }
 
-            // Head + messy dark hair + beard & mustache
+            // Clean-shaven happy head + messy dark hair
             at(3, -50, () => {
               head(1.05, {
                 nose: 'bulb',
@@ -385,28 +400,19 @@ export const trioReunion: Act = (pen, stage) => {
                 tilt: (p.tilt ?? 0) + p.bend * 0.22,
                 ex: 1.5,
                 ey: p.bend > 0.2 ? 2.4 : 0,
-                brow: p.welcome > 0.2 || p.bend > 0.2 ? 4 : 1,
-                open: p.open,
+                brow: p.welcome > 0.2 || p.bend > 0.2 ? 5 : 3,
+                open: p.open ?? true,
                 shut: p.shut,
               });
-              // Messy dark hair on top & back
               shape(
                 [[-17, -24], [-15, -38], [-5, -45], [5, -44], [12, -37], [6, -34], [-4, -36], [-11, -26]],
                 1.7,
                 PUPIL,
                 { a: 1, dx: 0, dy: 0, k: 1 },
               );
-              // Messy hair tufts sticking out
               ink([[-8, -42], [-11, -48]], 2, { c: PUPIL });
               ink([[0, -43], [2, -49]], 2, { c: PUPIL });
               ink([[7, -40], [11, -45]], 1.8, { c: PUPIL });
-              // Beard & mustache framing his warm smile
-              blot(
-                [[-6, -12], [0, -2], [9, 2], [14, -4], [12, -10], [4, -7], [-3, -15]],
-                PUPIL,
-                0.85,
-              );
-              ink([[5, -12], [10, -11], [14, -12]], 2.2, { c: PUPIL });
             });
           },
           lean,
@@ -424,68 +430,105 @@ export const trioReunion: Act = (pen, stage) => {
       if (s > 25.5) return;
 
       // Timeline windows (seconds inside LOOP):
-      // 0.0 - 5.0  approach: Emma & Ellie walk from left; Nanda walks from right
-      // 5.0 - 6.8  dash: Ellie gets excited and bolts ahead to Nanda
-      // 6.8 - 7.8  flop: Ellie flops down at Nanda's feet; Nanda bends to pet
-      // 7.8 - 9.4  nandaPet: Nanda pets Ellie while Emma walks up to join
-      // 9.4 - 13.6 bothPet: Both Nanda and Emma pet blissful Ellie together (t=9 OPENING!)
-      // 13.6 - 14.8 standUp: Everyone straightens up, Ellie hops to her feet
-      // 14.8 - 25.5 walkTogether: All three stroll off happily to the right
+      // 0.0 - 4.9  approach: red-haired walker & dog stroll from left; partner walks from right
+      // 4.9 - 5.9  bark: dog spots him, wags furiously, lets out two happy barks!
+      // 5.9 - 6.8  zoom: dog rockets super fast across to him with speed lines!
+      // 6.8 - 7.8  flop: dog flops down at his feet; he bends down to pet her
+      // 7.8 - 9.4  firstPet: he pets her while partner walks over and bends down to join
+      // 9.4 - 13.6 bothPet: both pet blissful dog together (t=9 OPENING!)
+      // 13.6 - 14.8 standUp: everyone straightens up, dog hops onto her paws
+      // 14.8 - 25.5 walkTogether: all three stroll off happily to the right
 
-      const emmaApproachX = meetX - 126;
-      const emmaJoinX = meetX - 58;
-      const ellieMeetX = meetX + 5;
-      const nandaMeetX = meetX + 68;
+      const partnerApproachX = meetX - 126;
+      const partnerJoinX = meetX - 58;
+      const dogMeetX = meetX + 5;
+      const friendMeetX = meetX + 68;
 
-      let emmaX: number;
-      let emmaFace: 1 | -1 = 1;
-      let emmaPose: WalkerPose;
+      let partnerX: number;
+      let partnerFace: 1 | -1 = 1;
+      let partnerPose: WalkerPose;
 
-      let nandaX: number;
-      let nandaFace: 1 | -1 = -1;
-      let nandaPose: WalkerPose;
+      let friendX: number;
+      let friendFace: 1 | -1 = -1;
+      let friendPose: WalkerPose;
 
-      let ellieX: number;
-      let ellieFace: 1 | -1 = 1;
-      let elliePose: ElliePose;
+      let dogX: number;
+      let dogFace: 1 | -1 = 1;
+      let dogPose: DogPose;
 
-      if (s < 5.0) {
-        const u = s / 5.0;
-        const spot = phase(s, 0.8, 4.1);
-        emmaX = lerp(enterL, emmaApproachX, u);
-        ellieX = emmaX + 46 + spot * 10;
-        nandaX = lerp(enterR, nandaMeetX, u);
+      if (s < 4.9) {
+        const u = s / 4.9;
+        const spot = phase(s, 0.7, 4.1);
+        partnerX = lerp(enterL, partnerApproachX, u);
+        dogX = partnerX + 46 + spot * 10;
+        friendX = lerp(enterR, friendMeetX, u);
 
-        emmaPose = {
+        partnerPose = {
           walkPhase: u * 26,
           bend: 0,
           petStroke: 0,
           welcome: 0,
           open: spot > 0.3,
         };
-        nandaPose = {
+        friendPose = {
           walkPhase: u * 26,
           bend: 0,
           petStroke: 0,
-          welcome: spot * 0.5,
-          open: spot > 0.2,
+          welcome: spot * 0.6,
+          open: true,
         };
-        elliePose = {
+        dogPose = {
           runPhase: u * 34,
           excited: spot,
+          bark: 0,
+          zoom: 0,
           lie: 0,
           bliss: 0,
           wag: spot,
-          hop: spot > 0.2 ? abs(sin(s * 14)) * 5 * spot : 0,
+          hop: spot > 0.2 ? abs(sin(s * 14)) * 4 * spot : 0,
+        };
+      } else if (s < 5.9) {
+        // Happy barks & turbo tail wag!
+        const u = (s - 4.9) / 1.0;
+        const barkWave = max(0, sin(u * PI * 2));
+        partnerX = lerp(partnerApproachX, partnerApproachX + 12, ease(u));
+        dogX = partnerApproachX + 56;
+        friendX = friendMeetX;
+
+        partnerPose = {
+          walkPhase: null,
+          bend: 0,
+          petStroke: 0,
+          welcome: 0,
+          open: true,
+          tilt: -0.06,
+        };
+        friendPose = {
+          walkPhase: null,
+          bend: 0.12,
+          petStroke: 0,
+          welcome: 0.9,
+          open: true,
+          hop: barkWave * 4,
+        };
+        dogPose = {
+          runPhase: null,
+          excited: 1,
+          bark: barkWave,
+          zoom: 0,
+          lie: 0,
+          bliss: 0,
+          wag: 1.5,
+          hop: barkWave * 9,
         };
       } else if (s < 6.8) {
-        // Ellie dashes excitedly ahead to Nanda!
-        const u = (s - 5.0) / 1.8;
-        emmaX = lerp(emmaApproachX, emmaJoinX - 24, ease(u));
-        ellieX = lerp(emmaApproachX + 56, ellieMeetX, ease(u));
-        nandaX = nandaMeetX;
+        // Super-fast zoomie run straight to him!
+        const u = (s - 5.9) / 0.9;
+        partnerX = lerp(partnerApproachX + 12, partnerJoinX - 24, ease(u));
+        dogX = lerp(partnerApproachX + 56, dogMeetX, ease(u));
+        friendX = friendMeetX;
 
-        emmaPose = {
+        partnerPose = {
           walkPhase: 26 + u * 8,
           bend: 0,
           petStroke: 0,
@@ -493,211 +536,228 @@ export const trioReunion: Act = (pen, stage) => {
           open: true,
           tilt: -0.06,
         };
-        nandaPose = {
+        friendPose = {
           walkPhase: null,
-          bend: ease(phase(u, 0.45, 0.55)) * 0.4,
+          bend: ease(phase(u, 0.5, 0.5)) * 0.45,
           petStroke: 0,
-          welcome: 1 - phase(u, 0.4, 0.6),
+          welcome: 1 - phase(u, 0.45, 0.55),
           open: true,
         };
-        elliePose = {
-          runPhase: 34 + u * 20,
+        dogPose = {
+          runPhase: 34 + u * 26,
           excited: 1,
+          bark: 0,
+          zoom: sin(u * PI),
           lie: 0,
           bliss: 0,
-          wag: 1,
-          hop: abs(sin(u * PI * 3)) * 10,
+          wag: 1.4,
+          hop: abs(sin(u * PI * 3)) * 12,
         };
       } else if (s < 7.8) {
-        // Ellie flops down happily at Nanda's feet; Nanda bends down to pet her
+        // Flops down happily at his feet; he bends down to pet her
         const u = (s - 6.8) / 1.0;
-        emmaX = lerp(emmaJoinX - 24, emmaJoinX - 16, ease(u));
-        ellieX = ellieMeetX;
-        nandaX = nandaMeetX;
+        partnerX = lerp(partnerJoinX - 24, partnerJoinX - 16, ease(u));
+        dogX = dogMeetX;
+        friendX = friendMeetX;
 
-        emmaPose = {
+        partnerPose = {
           walkPhase: 34 + u * 2,
           bend: 0,
           petStroke: 0,
           welcome: 0,
           open: true,
         };
-        nandaPose = {
+        friendPose = {
           walkPhase: null,
-          bend: lerp(0.4, 1, ease(u)),
+          bend: lerp(0.45, 1, ease(u)),
           petStroke: ease(phase(u, 0.5, 0.5)),
           welcome: 0,
           open: true,
         };
-        elliePose = {
+        dogPose = {
           runPhase: null,
           excited: 1 - ease(u),
+          bark: 0,
+          zoom: 0,
           lie: ease(u),
           bliss: ease(phase(u, 0.6, 0.4)),
-          wag: 0.9,
+          wag: 1.1,
           hop: sin(phase(u, 0.35) * PI) * 5,
         };
       } else if (s < 9.4) {
-        // Nanda pets Ellie while Emma walks over and bends down to join
+        // He pets her while partner walks over and bends down to join
         const u = (s - 7.8) / 1.6;
         const walkU = ease(phase(u, 0.65));
         const bendU = ease(phase(u, 0.45, 0.55));
-        emmaX = lerp(emmaJoinX - 16, emmaJoinX, walkU);
-        ellieX = ellieMeetX;
-        nandaX = nandaMeetX;
+        partnerX = lerp(partnerJoinX - 16, partnerJoinX, walkU);
+        dogX = dogMeetX;
+        friendX = friendMeetX;
 
-        emmaPose = {
+        partnerPose = {
           walkPhase: u < 0.65 ? 36 + walkU * 4 : null,
           bend: bendU,
           petStroke: bendU * 0.5,
           welcome: 0,
           open: true,
         };
-        nandaPose = {
+        friendPose = {
           walkPhase: null,
           bend: 1,
           petStroke: (s - 7.8) * 1.6,
           welcome: 0,
+          open: true,
           shut: true,
         };
-        elliePose = {
+        dogPose = {
           runPhase: null,
           excited: 0,
+          bark: 0,
+          zoom: 0,
           lie: 1,
           bliss: 1,
-          wag: 0.85,
+          wag: 1.0,
           hop: 0,
         };
       } else if (s < 13.6) {
-        // Both Nanda and Emma pet blissful Ellie together!
+        // Both pet blissful dog together!
         const petT = s - 9.4;
-        emmaX = emmaJoinX;
-        ellieX = ellieMeetX;
-        nandaX = nandaMeetX;
+        partnerX = partnerJoinX;
+        dogX = dogMeetX;
+        friendX = friendMeetX;
 
-        emmaPose = {
+        partnerPose = {
           walkPhase: null,
           bend: 1,
           petStroke: petT * 1.5,
           welcome: 0,
+          open: true,
           shut: petT > 0.4 && petT < 3.8,
         };
-        nandaPose = {
+        friendPose = {
           walkPhase: null,
           bend: 1,
           petStroke: petT * 1.5 + 0.7,
           welcome: 0,
+          open: true,
           shut: petT > 0.2 && petT < 3.9,
         };
-        elliePose = {
+        dogPose = {
           runPhase: null,
           excited: 0,
+          bark: 0,
+          zoom: 0,
           lie: 1,
           bliss: 1,
-          wag: 0.95,
+          wag: 1.1,
           hop: 0,
         };
       } else if (s < 14.8) {
-        // Everyone stands up together, Ellie hops onto her paws ready to stroll
+        // Everyone stands up together, dog hops back onto her paws
         const u = (s - 13.6) / 1.2;
         const up = ease(u);
-        emmaX = emmaJoinX;
-        ellieX = lerp(ellieMeetX, ellieMeetX + 12, up);
-        nandaX = nandaMeetX;
-        nandaFace = u < 0.6 ? -1 : 1;
+        partnerX = partnerJoinX;
+        dogX = lerp(dogMeetX, dogMeetX + 12, up);
+        friendX = friendMeetX;
+        friendFace = u < 0.6 ? -1 : 1;
 
-        emmaPose = {
+        partnerPose = {
           walkPhase: null,
           bend: 1 - up,
           petStroke: 0,
           welcome: 0,
           open: true,
         };
-        nandaPose = {
+        friendPose = {
           walkPhase: null,
           bend: 1 - up,
           petStroke: 0,
           welcome: 0,
           open: true,
         };
-        elliePose = {
+        dogPose = {
           runPhase: null,
           excited: 0.4,
+          bark: 0,
+          zoom: 0,
           lie: 1 - up,
           bliss: 1 - up,
-          wag: 0.8,
+          wag: 0.9,
           hop: sin(phase(u, 0.5, 0.3) * PI) * 8,
         };
       } else {
-        // Walk off together to the right: Ellie trotting happily ahead, Emma & Nanda side by side
+        // Walk off together to the right: dog trotting happily ahead, couple side by side
         const u = (s - 14.8) / 10.7;
         const baseX = lerp(meetX, exitR, u);
-        emmaX = baseX - 28;
-        nandaX = baseX + 12;
-        ellieX = baseX + 66;
-        emmaFace = 1;
-        nandaFace = 1;
-        ellieFace = 1;
+        partnerX = baseX - 28;
+        friendX = baseX + 12;
+        dogX = baseX + 66;
+        partnerFace = 1;
+        friendFace = 1;
+        dogFace = 1;
 
-        emmaPose = {
+        partnerPose = {
           walkPhase: u * 48,
           bend: 0,
           petStroke: 0,
           welcome: 0,
+          open: true,
           tilt: -0.04,
         };
-        nandaPose = {
+        friendPose = {
           walkPhase: u * 48 + 0.5,
           bend: 0,
           petStroke: 0,
           welcome: 0,
+          open: true,
           tilt: -0.04,
         };
-        elliePose = {
+        dogPose = {
           runPhase: u * 64,
           excited: 0.35,
+          bark: 0,
+          zoom: 0,
           lie: 0,
           bliss: 0,
-          wag: 0.65,
+          wag: 0.75,
           hop: abs(sin(u * 48)) * 2.5,
         };
       }
 
-      // Draw back-to-front: Nanda, Emma, leash, Ellie, and floating hearts/sparkles!
-      drawNanda(t, nandaX, nandaFace, nandaPose);
-      const leashHand = drawEmma(t, emmaX, emmaFace, emmaPose);
+      // Draw back-to-front: partner on right, red-haired walker, leash, dog, sparkles & hearts
+      drawFriend(t, friendX, friendFace, friendPose);
+      const leashHand = drawPartner(t, partnerX, partnerFace, partnerPose);
 
-      // Curved leash from Emma's hand to Ellie's harness
+      // Curved leash from walker's hand to dog's harness
       pen.seed = 41400;
-      const harnessX = ellieX + 8 * ellieFace;
-      const harnessY = road(ellieX) - elliePose.hop - 18 + elliePose.lie * 10;
-      const slack = s >= 5.0 && s < 6.8 ? 4 : 18;
+      const harnessX = dogX + 8 * dogFace;
+      const harnessY = road(dogX) - dogPose.hop - 18 + dogPose.lie * 10;
+      const slack = s >= 5.9 && s < 6.8 ? 3 : 18;
       const midX = (leashHand[0] + harnessX) / 2;
       const midY = max(leashHand[1], harnessY) + slack;
       ink([leashHand, [midX, midY], [harnessX, harnessY]], 1.4, { a: 0.72, j: 0.4 });
 
-      drawEllie(t, ellieX, ellieFace, elliePose);
+      drawDog(t, dogX, dogFace, dogPose);
 
-      // Excited sparkle when Ellie spots Nanda and dashes
-      if (s >= 4.2 && s < 6.5) {
+      // Excited sparkle when dog spots him and barks
+      if (s >= 4.2 && s < 6.4) {
         const u = clamp((s - 4.2) / 0.5);
-        const fade = 1 - phase(s, 0.5, 6.0);
+        const fade = 1 - phase(s, 0.5, 5.9);
         const k = 0.75 * u * fade;
         if (k > 0.05) {
           pen.seed = 41420;
-          at(ellieX + 8, road(ellieX) - 54 - pop(u) * 8, () => glyph(2, C.yel), 0, k);
+          at(dogX + 8, road(dogX) - 56 - pop(u) * 8, () => glyph(2, C.yel), 0, k);
         }
       }
 
-      // Floating coral hearts while Nanda (and then both Nanda & Emma!) pet Ellie
+      // Floating coral hearts while petting
       if (s >= 8.0 && s < 13.8) {
         pen.seed = 41450;
         const h1 = wrap((s - 8.0) / 1.8, 1);
         const k1 = (0.7 + h1 * 0.25) * sin(h1 * PI);
         if (k1 > 0.05) {
           at(
-            ellieX + 4 + sin(h1 * 5) * 6,
-            road(ellieX) - 46 - h1 * 48,
+            dogX + 4 + sin(h1 * 5) * 6,
+            road(dogX) - 46 - h1 * 48,
             () => glyph(4, C.coral),
             0,
             k1,
@@ -708,8 +768,8 @@ export const trioReunion: Act = (pen, stage) => {
           const k2 = (0.75 + h2 * 0.25) * sin(h2 * PI);
           if (k2 > 0.05) {
             at(
-              ellieX - 10 + cos(h2 * 5) * 6,
-              road(ellieX) - 50 - h2 * 52,
+              dogX - 10 + cos(h2 * 5) * 6,
+              road(dogX) - 50 - h2 * 52,
               () => glyph(4, C.coral),
               0,
               k2,
