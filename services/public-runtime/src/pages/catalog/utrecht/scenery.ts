@@ -542,6 +542,185 @@ export function createScenery(pen: Pen, stage: Stage) {
           const a = PI + (i / 16) * PI;
           return [m + cos(a) * (hw + e), bot + sin(a) * (bot - top + e)];
         });
+
+      // Through the bridge arch: vaulted brickwork, hanging lantern, distant canal quay & moored punt
+      pen.seed = 590;
+      g.save();
+      trace(arch(0));
+      g.clip();
+
+      // Recessed inner tunnel vault wall (gives depth on the left/top curve)
+      const innerArch = Array.from({ length: 17 }, (_, i): Point => {
+        const a = PI + (i / 16) * PI;
+        return [m + 18 + cos(a) * (hw - 20), bot + sin(a) * (bot - top - 24)];
+      });
+      const vaultBand = arch(2).concat(innerArch.slice().reverse());
+      wash(vaultBand, C.storm, { a: C.light ? 0.16 : 0.24, dx: 0, dy: 0, k: 1, r: 0.4 });
+      ink(innerArch, 1.4, { a: 0.52 });
+      // Vault ribs connecting outer arch to inner tunnel opening
+      for (let i = 1; i < 16; i += 2) {
+        const a = PI + (i / 16) * PI;
+        ink(
+          [
+            [m + cos(a) * hw, bot + sin(a) * (bot - top)],
+            [m + 18 + cos(a) * (hw - 20), bot + sin(a) * (bot - top - 24)],
+          ],
+          1.0,
+          { a: 0.42 },
+        );
+      }
+
+      // Distant canal bank, gables, and glowing wharf cellar glimpsed through the tunnel
+      const farQuayY = bot - 34;
+      const farWaterY = bot - 18;
+      pen.alpha = C.far * 0.85;
+      // Distant stepped gable & twin canal house silhouettes
+      ink(
+        [
+          [m - 52, farQuayY - 12],
+          [m - 52, farQuayY - 62],
+          [m - 44, farQuayY - 62],
+          [m - 44, farQuayY - 72],
+          [m - 34, farQuayY - 72],
+          [m - 34, farQuayY - 82],
+          [m - 22, farQuayY - 82],
+          [m - 22, farQuayY - 72],
+          [m - 12, farQuayY - 72],
+          [m - 12, farQuayY - 62],
+          [m - 4, farQuayY - 62],
+          [m - 4, farQuayY - 12],
+        ],
+        1.1,
+        { poly: true },
+      );
+      ink(
+        [
+          [m - 2, farQuayY - 12],
+          [m - 2, farQuayY - 56],
+          [m + 22, farQuayY - 78],
+          [m + 46, farQuayY - 56],
+          [m + 46, farQuayY - 12],
+        ],
+        1.1,
+        { poly: true },
+      );
+      // Warm tiny upstairs window + distant wharf cellar arch
+      const farWin: Stroke = [
+        [m - 34, farQuayY - 54],
+        [m - 22, farQuayY - 54],
+        [m - 22, farQuayY - 40],
+        [m - 34, farQuayY - 40],
+      ];
+      pen.alpha = 0.72;
+      wash(farWin, C.yel, { r: 0.4, dx: 0.5, dy: 0, k: 1 });
+      pen.alpha = C.far * 0.85;
+      ink(farWin, 0.9, { poly: true, closed: true });
+      // Distant quay wall & tiny glowing cellar door
+      ink([[m - hw, farQuayY - 12], [m + hw, farQuayY - 12]], 1.2);
+      ink([[m - hw, farWaterY], [m + hw, farWaterY]], 1.3);
+      const miniDoor: Stroke = [
+        [m + 14, farWaterY],
+        [m + 14, farWaterY - 11],
+        [m + 22, farWaterY - 17],
+        [m + 30, farWaterY - 11],
+        [m + 30, farWaterY],
+      ];
+      pen.alpha = 0.65;
+      wash(miniDoor, C.yel, { r: 0.4, dx: 0.4, dy: 0, k: 1 });
+      pen.alpha = C.far * 0.9;
+      ink(miniDoor, 1.0);
+      pen.alpha = 1;
+
+      // Soft canal water continuing under the arch
+      wash(
+        [
+          [m - hw, farWaterY],
+          [m + hw, farWaterY],
+          [m + hw, bot + 4],
+          [m - hw, bot + 4],
+        ],
+        C.teal,
+        { a: C.light ? 0.24 : 0.16, dx: 0, dy: 0, k: 1, r: 0.4 },
+      );
+      for (let i = 0; i < 4; i++) {
+        const wy = lerp(farWaterY + 5, bot - 4, i / 3);
+        const spanW = lerp(52, 86, i / 3);
+        ink(
+          [
+            [m - spanW + i * 6, wy],
+            [m, wy + (i % 2 ? 1.5 : -1.2)],
+            [m + spanW - i * 4, wy + 0.8],
+          ],
+          1.0,
+          { c: C.teal, a: 0.55 },
+        );
+      }
+
+      // Little moored wooden punt tucked against the far-right pier wall
+      const boatX = m + 42;
+      const boatY = bot - 10;
+      shape(
+        [
+          [boatX - 24, boatY - 5],
+          [boatX + 22, boatY - 6],
+          [boatX + 16, boatY + 2],
+          [boatX - 18, boatY + 2],
+        ],
+        1.3,
+        C.ochre,
+        { a: 0.82, dx: 0.5, dy: 0.4, k: 1 },
+      );
+      ink([[boatX - 6, boatY - 5], [boatX - 6, boatY + 1]], 0.9, { a: 0.7 });
+      ink([[boatX + 6, boatY - 5], [boatX + 6, boatY + 1]], 0.9, { a: 0.7 });
+      // Mooring rope to an iron ring on the inner right wall
+      ink([[boatX + 21, boatY - 5], [boatX + 34, boatY - 2], [m + hw - 14, boatY - 12]], 0.9, { a: 0.65 });
+      ink(oval(m + hw - 14, boatY - 13, 3.2, 3.2, 7), 1.1, { closed: true, a: 0.75 });
+
+      // Small hanging bridge lantern tucked under the keystone with a soft golden glow
+      const lanX = m + 8;
+      const lanY = top + 36;
+      wash(oval(lanX, lanY + 6, 17, 15, 10), C.yel, {
+        a: C.light ? 0.24 : 0.18,
+        dx: 0,
+        dy: 0,
+        k: 1,
+        r: 0.6,
+      });
+      ink([[lanX, top + 14], [lanX, lanY - 4]], 1.2, { a: 0.8 });
+      shape(
+        [
+          [lanX - 5, lanY],
+          [lanX + 5, lanY],
+          [lanX + 3.5, lanY + 10],
+          [lanX - 3.5, lanY + 10],
+        ],
+        1.2,
+        C.yel,
+        { a: 0.92, dx: 0.3, dy: 0.3, k: 1 },
+      );
+      ink([[lanX - 7, lanY], [lanX, lanY - 5], [lanX + 7, lanY]], 1.3, { poly: true });
+      // Warm shimmer directly under the lantern on the tunnel water
+      for (let i = 0; i < 3; i++) {
+        const ry = farWaterY + 6 + i * 5;
+        const rw = 10 - i * 2;
+        ink([[lanX - rw, ry], [lanX + rw, ry + 0.6]], 1.5, { c: C.yel, a: 0.45 - i * 0.1 });
+      }
+
+      // Trailing ivy wisps along the left inner arch stone
+      for (let i = 0; i < 3; i++) {
+        const ix = m - hw + 22 + i * 16;
+        const iy = top + 46 - i * 11;
+        ink(
+          [[ix, iy], [ix - 3, iy + 11], [ix + 2, iy + 22], [ix - 2, iy + 30 - i * 4]],
+          1.1,
+          { c: C.teal, a: 0.72, j: 0.5 },
+        );
+        dot(ix - 3, iy + 12, 1.9, C.teal, 0.75);
+        dot(ix + 2, iy + 21, 1.8, C.teal, 0.75);
+      }
+
+      g.restore();
+
       const span = roadline(b0, b1).concat([[b1, bot]], arch(0).reverse(), [[b0, bot]]);
       g.fillStyle = C.paper;
       trace(span);
@@ -565,14 +744,6 @@ export function createScenery(pen: Pen, stage: Stage) {
         ink(
           [[m + cos(a) * hw, bot + sin(a) * (bot - top)], [m + cos(a) * (hw + e), bot + sin(a) * (bot - top + e)]],
           1.2,
-        );
-      }
-      for (let i = 0; i < 8; i++) {
-        const a = PI + 0.1 + i * 0.12;
-        ink(
-          [[m + cos(a) * hw, bot + sin(a) * (bot - top)], [m + cos(a) * hw + 13 + i, bot + sin(a) * (bot - top) + 11]],
-          1.1,
-          { a: 0.6 },
         );
       }
       bricks(b0 + 12, gy + 34, 5, 31);
