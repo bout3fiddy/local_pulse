@@ -115,26 +115,26 @@ export const trioReunion: Act = (pen, stage) => {
             [[-18, -6], [-10, -8], [-5, -1], [-16, 0]],
             1.6,
             FEATHER,
-            { a: 1, dx: 0.4, dy: 0.4, k: 1 },
+            { dx: 0.6, dy: -0.5 },
           );
           shape(
             [[10, -5], [24, -4], [25, 0], [10, 0]],
             1.6,
             FEATHER,
-            { a: 1, dx: 0.4, dy: 0.4, k: 1 },
+            { dx: -0.5, dy: 0.4 },
           );
         } else {
           const stride = p.runPhase !== null ? gallop * (8 + p.excited * 9) : 0;
           const liftB = p.runPhase !== null ? max(0, -gallop) * (5 + p.excited * 6) : 0;
           const liftF = p.runPhase !== null ? max(0, gallop) * (5 + p.excited * 6) : 0;
-          ink([[-10, -14 + drop], [-12 - stride * 0.6, -liftB]], 3.6, { blunt: true, c: FEATHER });
-          ink([[-10, -14 + drop], [-12 - stride * 0.6, -liftB]], 1.4);
-          ink([[10, -14 + drop], [12 + stride * 0.6, -liftF]], 3.6, { blunt: true, c: FEATHER });
-          ink([[10, -14 + drop], [12 + stride * 0.6, -liftF]], 1.4);
-          ink([[-13, -14 + drop], [-15 + stride, -liftF * 0.7]], 4, { blunt: true, c: FEATHER });
-          ink([[-13, -14 + drop], [-15 + stride, -liftF * 0.7]], 1.5);
-          ink([[13, -14 + drop], [15 - stride, -liftB * 0.7]], 4, { blunt: true, c: FEATHER });
-          ink([[13, -14 + drop], [15 - stride, -liftB * 0.7]], 1.5);
+          ink([[-10, -14 + drop], [-12 - stride * 0.6, -liftB]], 4, { blunt: true, c: FEATHER, j: 0.3 });
+          ink([[-10, -14 + drop], [-12 - stride * 0.6, -liftB]], 1.1, { j: 0.4 });
+          ink([[10, -14 + drop], [12 + stride * 0.6, -liftF]], 4, { blunt: true, c: FEATHER, j: 0.3 });
+          ink([[10, -14 + drop], [12 + stride * 0.6, -liftF]], 1.1, { j: 0.4 });
+          ink([[-13, -14 + drop], [-15 + stride, -liftF * 0.7]], 4.4, { blunt: true, c: FEATHER, j: 0.3 });
+          ink([[-13, -14 + drop], [-15 + stride, -liftF * 0.7]], 1.2, { j: 0.4 });
+          ink([[13, -14 + drop], [15 - stride, -liftB * 0.7]], 4.4, { blunt: true, c: FEATHER, j: 0.3 });
+          ink([[13, -14 + drop], [15 - stride, -liftB * 0.7]], 1.2, { j: 0.4 });
         }
 
         // Fluffy white body
@@ -150,7 +150,7 @@ export const trioReunion: Act = (pen, stage) => {
           ],
           1.9,
           FEATHER,
-          { a: 1, dx: 0.8, dy: 0.6, k: 1 },
+          { k: 0.7, dx: -1.5, dy: 1 },
         );
 
         // Chestnut-ochre saddle patch
@@ -161,8 +161,7 @@ export const trioReunion: Act = (pen, stage) => {
         );
 
         // Tan harness around chest
-        ink([[5, -24 + drop], [9, -15 + drop], [6, -9 + drop * 0.7]], 2.8, { c: C.ochre });
-        ink([[10, -21 + drop], [17, -15 + drop]], 2.4, { c: C.ochre });
+        ink([[5, -24 + drop], [10, -17 + drop], [17, -15 + drop], [8, -9 + drop * 0.7]], 2.6, { c: C.ochre, j: 0.4 });
 
         // Head (tilts up happily when barking or lying down for pets)
         const headLift = p.lie * 2 + p.bark * 3;
@@ -175,7 +174,7 @@ export const trioReunion: Act = (pen, stage) => {
               [[-7, 4], [-9, -6], [-3, -13], [6, -12], [13, -6], [14, -1], [7, 4]],
               1.8,
               FEATHER,
-              { a: 1, dx: 0.5, dy: 0.4, k: 1 },
+              { dx: 0.8, dy: -0.5 },
             );
             blot([[-5, -11], [5, -11], [7, -4], [-3, -3]], C.ochre, 0.92);
             const earBounce =
@@ -185,12 +184,12 @@ export const trioReunion: Act = (pen, stage) => {
               [[-3, -9], [-10, -4 - earBounce], [-11, 5 - earBounce], [-4, 6 - earBounce], [-1, -2]],
               1.6,
               C.ochre,
-              { a: 1, dx: 0.4, dy: 0.4, k: 1 },
+              { dx: 0.6, dy: -0.4 },
             );
             blot(
               [[-11, 1 - earBounce], [-11, 6 - earBounce], [-4, 7 - earBounce], [-4, 2 - earBounce]],
               PUPIL,
-              0.92,
+              0.9,
             );
             if (p.bliss > 0.35 || p.bark > 0.4) {
               ink([[1, -6], [4, -8], [7, -6]], 1.6, { c: PUPIL, j: 0.2 });
@@ -202,10 +201,8 @@ export const trioReunion: Act = (pen, stage) => {
             if (p.bark > 0.25) {
               // Happy open barking muzzle + wordless sound-burst rays
               shape([[7, -1], [14, -1], [13, 4], [8, 3]], 1.2, C.coral, {
-                a: 1,
-                dx: 0,
-                dy: 0,
-                k: 1,
+                dx: 0.3,
+                dy: 0.2,
                 fill: PUPIL,
                 c: PUPIL,
               });
@@ -269,19 +266,19 @@ export const trioReunion: Act = (pen, stage) => {
             // Boxy dark popped-collar coat
             shape(
               [[-14, 6], [-13, -34], [-9, -43], [9, -42], [13, -32], [15, 6], [0, 8]],
-              2,
+              2.1,
               C.storm,
-              { dx: -1.5, dy: 1 },
+              { dx: -2.2, dy: 1.4 },
             );
-            // Crisp white tee peeking down the front
+            // White tee peeking down the front
             shape(
               [[-3, -38], [5, -38], [6, 5], [-2, 5]],
               1.4,
               EYE,
-              { a: 1, dx: 0, dy: 0, k: 1 },
+              { dx: 0.5, dy: -0.4 },
             );
-            shape([[-11, -38], [-15, -47], [-4, -42]], 1.6, C.storm);
-            shape([[8, -38], [13, -46], [4, -41]], 1.6, C.storm);
+            shape([[-11, -38], [-15, -47], [-4, -42]], 1.6, C.storm, { dx: -0.4, dy: 0.3 });
+            shape([[8, -38], [13, -46], [4, -41]], 1.6, C.storm, { dx: 0.4, dy: -0.3 });
             dot(9, -24, 2.7, C.ochre);
             dot(9.5, -11, 2.7, C.ochre);
 
@@ -300,13 +297,13 @@ export const trioReunion: Act = (pen, stage) => {
               dot(18 + sway * 0.6, -6, 3.1);
             }
 
-            // Head + rich coppery-red shoulder-length hair + bangs + perched sunglasses
+            // Head + rich coppery-red shoulder-length hair with bangs
             at(3, -47, () => {
               shape(
                 [[-17, -26], [-21, -6], [-16, 10], [-6, 12], [-7, -20]],
                 1.8,
                 C.coral,
-                { a: 1, dx: 0.6, dy: 0.5, k: 1 },
+                { dx: 1.2, dy: -0.6 },
               );
               head(1.0, {
                 nose: 'ski',
@@ -322,7 +319,7 @@ export const trioReunion: Act = (pen, stage) => {
                 [[-13, -34], [-2, -43], [11, -39], [14, -30], [5, -31], [-5, -28], [-11, -10], [-16, -12]],
                 1.7,
                 C.coral,
-                { a: 1, dx: 0.4, dy: 0.3, k: 1 },
+                { dx: 0.7, dy: -0.4 },
               );
             });
           },
@@ -381,7 +378,7 @@ export const trioReunion: Act = (pen, stage) => {
               [[-15, 5], [-14, -36], [-8, -44], [9, -44], [14, -34], [15, 5], [0, 7]],
               2.1,
               C.teal,
-              { dx: -1.5, dy: 1 },
+              { dx: -2.2, dy: 1.4 },
             );
             ink([[4, -41], [5, 5]], 1.4);
             shape([[-10, -40], [-14, -46], [-3, -43]], 1.5, C.teal);
@@ -408,9 +405,9 @@ export const trioReunion: Act = (pen, stage) => {
               // Back volume of hair behind the head
               shape(
                 [[-20, -14], [-22, -32], [-14, -46], [2, -49], [14, -43], [16, -32], [-6, -24], [-14, -10]],
-                1.8,
+                1.9,
                 '#2e2824',
-                { a: 1, dx: 0, dy: 0, k: 1 },
+                { dx: 0.8, dy: 0.6 },
               );
               head(1.05, {
                 nose: 'bulb',
@@ -438,15 +435,16 @@ export const trioReunion: Act = (pen, stage) => {
                   [-9, -25],
                   [-13, -15],
                 ],
-                1.8,
+                1.9,
                 '#2e2824',
-                { a: 1, dx: 0, dy: 0, k: 1 },
+                { dx: 0.6, dy: 0.5 },
               );
               // Messy wavy tufts & texture on top
-              ink([[-12, -46], [-15, -53]], 2.0);
-              ink([[-2, -49], [0, -56]], 2.0);
-              ink([[7, -46], [11, -52]], 1.9);
-              ink([[-12, -36], [-3, -40], [6, -37]], 1.1, { a: 0.45 });
+              ink([[-12, -46], [-16, -54]], 2.2);
+              ink([[-2, -49], [1, -57]], 2.1);
+              ink([[7, -46], [12, -53]], 2.0);
+              ink([[-16, -38], [-7, -42], [4, -39]], 1.3, { a: 0.5 });
+              ink([[2, -44], [9, -40]], 1.1, { a: 0.4 });
             });
           },
           lean,

@@ -555,7 +555,7 @@ export function createScenery(pen: Pen, stage: Stage) {
         return [m + 18 + cos(a) * (hw - 20), bot + sin(a) * (bot - top - 24)];
       });
       const vaultBand = arch(2).concat(innerArch.slice().reverse());
-      wash(vaultBand, C.storm, { a: C.light ? 0.16 : 0.24, dx: 0, dy: 0, k: 1, r: 0.4 });
+      wash(vaultBand, C.storm, { a: C.light ? 0.18 : 0.26, dx: 1.2, dy: 0.8, k: 1, r: 0.5 });
       ink(innerArch, 1.4, { a: 0.52 });
       // Vault ribs connecting outer arch to inner tunnel opening
       for (let i = 1; i < 16; i += 2) {
@@ -579,30 +579,30 @@ export function createScenery(pen: Pen, stage: Stage) {
         [
           [m - 52, farQuayY - 12],
           [m - 52, farQuayY - 62],
-          [m - 44, farQuayY - 62],
+          [m - 44, farQuayY - 63],
           [m - 44, farQuayY - 72],
-          [m - 34, farQuayY - 72],
+          [m - 34, farQuayY - 71],
           [m - 34, farQuayY - 82],
-          [m - 22, farQuayY - 82],
+          [m - 22, farQuayY - 83],
           [m - 22, farQuayY - 72],
-          [m - 12, farQuayY - 72],
+          [m - 12, farQuayY - 73],
           [m - 12, farQuayY - 62],
-          [m - 4, farQuayY - 62],
+          [m - 4, farQuayY - 63],
           [m - 4, farQuayY - 12],
         ],
         1.1,
-        { poly: true },
+        { poly: true, j: 0.3 },
       );
       ink(
         [
           [m - 2, farQuayY - 12],
           [m - 2, farQuayY - 56],
-          [m + 22, farQuayY - 78],
-          [m + 46, farQuayY - 56],
+          [m + 22, farQuayY - 79],
+          [m + 46, farQuayY - 57],
           [m + 46, farQuayY - 12],
         ],
         1.1,
-        { poly: true },
+        { poly: true, j: 0.3 },
       );
       // Warm tiny upstairs window + distant wharf cellar arch
       const farWin: Stroke = [
@@ -668,7 +668,7 @@ export function createScenery(pen: Pen, stage: Stage) {
         ],
         1.3,
         C.ochre,
-        { a: 0.82, dx: 0.5, dy: 0.4, k: 1 },
+        { dx: 0.7, dy: -0.5 },
       );
       ink([[boatX - 6, boatY - 5], [boatX - 6, boatY + 1]], 0.9, { a: 0.7 });
       ink([[boatX + 6, boatY - 5], [boatX + 6, boatY + 1]], 0.9, { a: 0.7 });
@@ -696,7 +696,7 @@ export function createScenery(pen: Pen, stage: Stage) {
         ],
         1.2,
         C.yel,
-        { a: 0.92, dx: 0.3, dy: 0.3, k: 1 },
+        { dx: 0.5, dy: -0.3 },
       );
       ink([[lanX - 7, lanY], [lanX, lanY - 5], [lanX + 7, lanY]], 1.3, { poly: true });
       // Warm shimmer directly under the lantern on the tunnel water

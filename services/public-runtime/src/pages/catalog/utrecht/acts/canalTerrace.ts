@@ -67,10 +67,10 @@ export const canalTerrace: Act = (pen, stage) => {
       sx,
       WY,
       () => {
-        // Simple bentwood café chair behind the guest
-        ink([[-14, 0], [-11, -30], [-15, -56]], 1.8);
-        ink([[6, 0], [8, -28]], 1.7);
-        ink([[-12, -29], [10, -29]], 2.1);
+        // Bentwood café chair behind the guest
+        ink([[-14, 0], [-11, -30], [-15, -56]], 1.8, { j: 0.5 });
+        ink([[6, 0], [8, -28]], 1.7, { j: 0.4 });
+        ink([[-12, -29], [10, -29]], 2.1, { j: 0.3 });
 
         // Seated legs tucked under table
         hose(2, -28, 12, -16, -2, 3.3);
@@ -107,7 +107,7 @@ export const canalTerrace: Act = (pen, stage) => {
                   [[-3.5, -13], [3.5, -13], [2.5, -6], [-2.5, -6]],
                   1.1,
                   g.side === -1 ? C.yel : C.coral,
-                  { a: 0.9, dx: 0, dy: 0, k: 1 },
+                  { dx: 0.4, dy: -0.3 },
                 );
               },
               toast * 0.25,
@@ -130,7 +130,7 @@ export const canalTerrace: Act = (pen, stage) => {
                   [[-15, -30], [-10, -42], [4, -44], [14, -36], [10, -30]],
                   1.5,
                   g.hat,
-                  { a: 1, dx: 0.3, dy: 0.2, k: 1 },
+                  { dx: 0.6, dy: -0.4 },
                 );
                 dot(0, -45, 2.2, g.hat);
               } else {
@@ -138,7 +138,7 @@ export const canalTerrace: Act = (pen, stage) => {
                   [[-15, -20], [-16, -35], [-4, -42], [9, -37], [6, -32], [-7, -30], [-11, -16]],
                   1.5,
                   g.hair,
-                  { a: 1, dx: 0.2, dy: 0.2, k: 1 },
+                  { dx: 0.5, dy: -0.4 },
                 );
               }
             });
@@ -183,16 +183,14 @@ export const canalTerrace: Act = (pen, stage) => {
       [[tableX - 22, WY - 37], [tableX + 22, WY - 37], [tableX + 20, WY - 33], [tableX - 20, WY - 33]],
       1.7,
       C.ochre,
-      { a: 0.92, dx: 0.4, dy: 0.3, k: 1 },
+      { dx: 0.7, dy: -0.4 },
     );
 
     // Flickering table candle + tiny bottle
     const flicker = 0.8 + 0.2 * sin(t * 14 + seed);
     shape([[tableX - 2, WY - 37], [tableX + 2, WY - 37], [tableX + 2, WY - 43], [tableX - 2, WY - 43]], 1.0, EYE, {
-      a: 1,
-      dx: 0,
-      dy: 0,
-      k: 1,
+      dx: 0.3,
+      dy: -0.2,
     });
     wash(oval(tableX, WY - 46, 7 * flicker, 7 * flicker, 8), C.yel, {
       a: C.light ? 0.26 : 0.24,
@@ -204,10 +202,8 @@ export const canalTerrace: Act = (pen, stage) => {
     dot(tableX, WY - 46, 2.0 * flicker, C.yel);
     // Tiny green/teal bottle
     shape([[tableX + 8, WY - 37], [tableX + 12, WY - 37], [tableX + 11, WY - 48], [tableX + 9, WY - 48]], 1.0, C.teal, {
-      a: 0.9,
-      dx: 0,
-      dy: 0,
-      k: 1,
+      dx: 0.3,
+      dy: -0.2,
     });
 
     // Little yellow clink sparkle right where their glasses meet!
@@ -230,10 +226,8 @@ export const canalTerrace: Act = (pen, stage) => {
   function pottedPlant(x: number, seed: number) {
     pen.seed = seed;
     shape([[x - 7, WY - 14], [x + 7, WY - 14], [x + 5, WY], [x - 5, WY]], 1.4, C.coral, {
-      a: 0.85,
-      dx: 0.3,
-      dy: 0.3,
-      k: 1,
+      dx: 0.5,
+      dy: -0.4,
     });
     ink([[x, WY - 14], [x - 5, WY - 24]], 1.6, { c: C.teal });
     ink([[x, WY - 14], [x + 1, WY - 28]], 1.6, { c: C.teal });
