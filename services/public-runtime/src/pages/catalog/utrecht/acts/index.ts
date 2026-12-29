@@ -17,10 +17,12 @@ import { swifts } from './sky';
 import { swan } from './swan';
 import { trioReunion } from './trioReunion';
 import type { Act } from './types';
+import { underBridge } from './underBridge';
 import { wingedCouple } from './wingedCouple';
 
 const bill = (stage: Stage): Act[] => [
   swifts,
+  underBridge,
   cellarDoor,
   canalLight,
   music,
