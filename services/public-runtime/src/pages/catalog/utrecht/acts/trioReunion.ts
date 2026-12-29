@@ -27,6 +27,8 @@ interface WalkerPose {
   petStroke: number;
   /** Arms open wide in greeting 0..1. */
   welcome: number;
+  /** Holding hands while strolling together. */
+  holdHands?: boolean;
   /** Happy shut eyes. */
   shut?: boolean;
   /** Open smiling mouth. */
@@ -279,12 +281,16 @@ export const trioReunion: Act = (pen, stage) => {
             dot(9, -24, 2.7, C.ochre);
             dot(9.5, -11, 2.7, C.ochre);
 
-            // Front arm (holds leash or reaches down to pet the dog)
+            // Front arm (holds leash, holds partner's hand, or reaches down to pet the dog)
             if (p.bend > 0.15) {
               const hx = lerp(16, 38 + sin(p.petStroke * PI) * 5, p.bend);
               const hy = lerp(-8, 25 - cos(p.petStroke * PI) * 4, p.bend);
               hose(6, -30, hx, hy, 7, 3.4);
               dot(hx, hy, 3.1);
+            } else if (p.holdHands) {
+              const swing = sin(p.walkPhase ?? 0) * 5;
+              hose(6, -30, 18 + swing * 0.4, -7 - abs(swing) * 0.4, 4, 3.4);
+              dot(18 + swing * 0.4, -7 - abs(swing) * 0.4, 3.2);
             } else {
               hose(6, -30, 18 + sway * 0.6, -6, 5, 3.4);
               dot(18 + sway * 0.6, -6, 3.1);
@@ -358,6 +364,10 @@ export const trioReunion: Act = (pen, stage) => {
               hose(-5, -34, lerp(-14, -26, p.welcome), lerp(-10, -24, p.welcome), -6, 3.6);
             } else if (p.bend > 0.15) {
               hose(-5, -34, lerp(-14, 16, p.bend), lerp(-10, 16, p.bend), -6, 3.6);
+            } else if (p.holdHands) {
+              const swing = sin(p.walkPhase ?? 0) * 5;
+              hose(-5, -34, -18 + swing * 0.4, -10 - abs(swing) * 0.4, -4, 3.6);
+              dot(-18 + swing * 0.4, -10 - abs(swing) * 0.4, 3.2);
             } else {
               hose(-5, -34, -17 - sway * 0.7, -8, -5, 3.6);
             }
@@ -404,7 +414,7 @@ export const trioReunion: Act = (pen, stage) => {
                 ex: 1.5,
                 ey: p.bend > 0.2 ? 2.4 : 0,
                 brow: p.welcome > 0.2 || p.bend > 0.2 ? 5 : 3,
-                open: p.open ?? true,
+                open: p.open ?? false,
                 shut: p.shut,
               });
               // Thick messy crown + forehead bangs (distinct from dark sky in both themes)
@@ -487,14 +497,14 @@ export const trioReunion: Act = (pen, stage) => {
           bend: 0,
           petStroke: 0,
           welcome: 0,
-          open: spot > 0.3,
+          shut: spot > 0.5,
         };
         friendPose = {
           walkPhase: u * 26,
           bend: 0,
           petStroke: 0,
           welcome: spot * 0.6,
-          open: true,
+          shut: spot > 0.4,
         };
         dogPose = {
           runPhase: u * 34,
@@ -519,7 +529,7 @@ export const trioReunion: Act = (pen, stage) => {
           bend: 0,
           petStroke: 0,
           welcome: 0,
-          open: true,
+          shut: barkWave > 0.4,
           tilt: -0.06,
         };
         friendPose = {
@@ -527,7 +537,7 @@ export const trioReunion: Act = (pen, stage) => {
           bend: 0.12,
           petStroke: 0,
           welcome: 0.9,
-          open: true,
+          shut: barkWave > 0.3,
           hop: barkWave * 4,
         };
         dogPose = {
@@ -552,7 +562,7 @@ export const trioReunion: Act = (pen, stage) => {
           bend: 0,
           petStroke: 0,
           welcome: 0,
-          open: true,
+          shut: true,
           tilt: -0.06,
         };
         friendPose = {
@@ -560,7 +570,7 @@ export const trioReunion: Act = (pen, stage) => {
           bend: ease(phase(u, 0.5, 0.5)) * 0.45,
           petStroke: 0,
           welcome: 1 - phase(u, 0.45, 0.55),
-          open: true,
+          shut: true,
         };
         dogPose = {
           runPhase: 34 + u * 26,
@@ -584,14 +594,14 @@ export const trioReunion: Act = (pen, stage) => {
           bend: 0,
           petStroke: 0,
           welcome: 0,
-          open: true,
+          shut: true,
         };
         friendPose = {
           walkPhase: null,
           bend: lerp(0.45, 1, ease(u)),
           petStroke: ease(phase(u, 0.5, 0.5)),
           welcome: 0,
-          open: true,
+          shut: true,
         };
         dogPose = {
           runPhase: null,
@@ -617,14 +627,13 @@ export const trioReunion: Act = (pen, stage) => {
           bend: bendU,
           petStroke: bendU * 0.5,
           welcome: 0,
-          open: true,
+          shut: true,
         };
         friendPose = {
           walkPhase: null,
           bend: 1,
           petStroke: (s - 7.8) * 1.6,
           welcome: 0,
-          open: true,
           shut: true,
         };
         dogPose = {
@@ -649,15 +658,13 @@ export const trioReunion: Act = (pen, stage) => {
           bend: 1,
           petStroke: petT * 1.5,
           welcome: 0,
-          open: true,
-          shut: petT > 0.4 && petT < 3.8,
+          shut: petT > 0.3 && petT < 3.9,
         };
         friendPose = {
           walkPhase: null,
           bend: 1,
           petStroke: petT * 1.5 + 0.7,
           welcome: 0,
-          open: true,
           shut: petT > 0.2 && petT < 3.9,
         };
         dogPose = {
@@ -684,14 +691,14 @@ export const trioReunion: Act = (pen, stage) => {
           bend: 1 - up,
           petStroke: 0,
           welcome: 0,
-          open: true,
+          shut: true,
         };
         friendPose = {
           walkPhase: null,
           bend: 1 - up,
           petStroke: 0,
           welcome: 0,
-          open: true,
+          shut: true,
         };
         dogPose = {
           runPhase: null,
@@ -704,12 +711,14 @@ export const trioReunion: Act = (pen, stage) => {
           hop: sin(phase(u, 0.5, 0.3) * PI) * 8,
         };
       } else {
-        // Walk off together to the right: dog trotting happily ahead, couple side by side
+        // Walk off together to the right: holding hands, smiling & chatting happily, dog trotting ahead
         const u = (s - 14.8) / 10.7;
         const baseX = lerp(meetX, exitR, u);
-        partnerX = baseX - 28;
-        friendX = baseX + 12;
-        dogX = baseX + 66;
+        const chatBeat = sin((s - 14.8) * 2.2);
+        const laughing = chatBeat > 0.35;
+        partnerX = baseX - 18;
+        friendX = baseX + 18;
+        dogX = baseX + 70;
         partnerFace = 1;
         friendFace = 1;
         dogFace = 1;
@@ -719,16 +728,20 @@ export const trioReunion: Act = (pen, stage) => {
           bend: 0,
           petStroke: 0,
           welcome: 0,
-          open: true,
-          tilt: -0.04,
+          holdHands: true,
+          shut: laughing,
+          tilt: laughing ? 0.08 : -0.04,
+          hop: laughing ? abs(sin(s * 7)) * 2.2 : 0,
         };
         friendPose = {
-          walkPhase: u * 48 + 0.5,
+          walkPhase: u * 48,
           bend: 0,
           petStroke: 0,
           welcome: 0,
-          open: true,
-          tilt: -0.04,
+          holdHands: true,
+          shut: laughing,
+          tilt: laughing ? -0.1 : -0.03,
+          hop: laughing ? abs(sin(s * 7 + 0.6)) * 2.2 : 0,
         };
         dogPose = {
           runPhase: u * 64,
@@ -768,7 +781,7 @@ export const trioReunion: Act = (pen, stage) => {
         }
       }
 
-      // Floating coral hearts while petting
+      // Floating coral hearts while petting — and a gentle little heart as they stroll off holding hands
       if (s >= 8.0 && s < 13.8) {
         pen.seed = 41450;
         const h1 = wrap((s - 8.0) / 1.8, 1);
@@ -794,6 +807,20 @@ export const trioReunion: Act = (pen, stage) => {
               k2,
             );
           }
+        }
+      } else if (s >= 15.2 && s < 24.5) {
+        pen.seed = 41480;
+        const hw = wrap((s - 15.2) / 2.6, 1);
+        const kh = 0.65 * sin(hw * PI);
+        if (kh > 0.08) {
+          const midCoupleX = (partnerX + friendX) / 2;
+          at(
+            midCoupleX + sin(hw * 4) * 5,
+            road(midCoupleX) - 118 - hw * 28,
+            () => glyph(4, C.coral),
+            0,
+            kh,
+          );
         }
       }
     },
