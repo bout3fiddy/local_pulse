@@ -1,24 +1,45 @@
 /**
  * One partner emerges from the glowing canal-side party cellar and climbs the wharf stairs
- * up to the street, where a red-haired walker and a Kooikerhondje arrive from the left.
- * The dog spots them at the top of the stairs, lets out two happy barks with a wagging tail,
- * zooms over super fast and flops down for pets; both stop to pet her, then all three
- * walk off together holding hands.
+ * up to the street, while a red-haired walker and a Kooikerhondje arrive from the left.
+ * The dog spots him coming up, lets out two happy barks with a wagging tail, zooms over super
+ * fast and flops down for pets right at the top of the stairs, where he has stopped. Both pet
+ * her, then all three walk off together to the right, holding hands.
  */
 import { createFigures } from '@/lib/ink/figures';
-import { clamp, ease, lerp, pop, wrap } from '@/lib/ink/math';
+import { ease, lerp, pop, wrap } from '@/lib/ink/math';
 import { EYE, FEATHER, PUPIL } from '@/lib/ink/palette';
 import { oval, type Point } from '@/lib/ink/pen';
-import { phase } from '../timeline';
+import { OPENING, phase } from '../timeline';
 import { throughDoor } from './cellarDoor';
 import type { Act } from './types';
 
 const { sin, cos, abs, max, PI } = Math;
 
-/** Seconds per full reunion loop (prime relative to other street loops). */
-const LOOP = 29;
-/** Shift so OPENING (t = 9) lands squarely in the warm both-petting moment. */
-const OFFSET = 2.0;
+/**
+ * Seconds per full loop, and the second of it that OPENING (t = 9) shows. The bass player and the poster passerby
+ * use the same stairs and door every 21 s: with these numbers, the first reunion after the opening frame starts
+ * when both are safely inside, and the petting is over before the bass comes by again.
+ */
+const WIDE = { loop: 36, opening: 8 }; // both petting the dog
+// On the upright page the passerby reads the pillar right where the petting happens, so there they are just setting off
+const TALL = { loop: 38, opening: 11.75 };
+/** The second inside the loop at which each part starts. */
+const CUE = {
+  climb: 2.0,
+  /** The dog sees his head come up over the edge of the street. */
+  spot: 2.5,
+  /** First bark while he takes the last steps, the second one as he arrives. */
+  bark: 3.3,
+  top: 3.9,
+  zoom: 4.6,
+  flop: 5.4,
+  /** The partner has caught up and bends down too. */
+  join: 6.7,
+  bothPet: 7.4,
+  standUp: 10.2,
+  stroll: 11.7,
+  gone: 22.4,
+};
 
 interface WalkerPose {
   /** Walk phase in radians; null when standing still. */
@@ -68,10 +89,18 @@ export const trioReunion: Act = (pen, stage) => {
   const [doorX, wharfY] = anchors.cellarDoor;
   const [footX] = anchors.stepsFoot;
   const [topX, streetY] = anchors.stepsTop;
-  const meetX = plan.bridge ? 548 : 244;
+  // He stops one step from where the stairs end; everybody else comes to him.
+  const friendMeetX = topX - 8;
+  const dogMeetX = friendMeetX - 63;
+  const partnerMeetX = friendMeetX - 126;
+  /** How far back the dog is when she starts barking. */
+  const dash = plan.bridge ? 96 : 54;
+  const { loop, opening } = plan.bridge ? WIDE : TALL;
   const enterL = xl - 90;
   const exitR = xr + 120;
 
+  /** Walk phase after covering `distance`, so feet do not slide. */
+  const paces = (distance: number) => (abs(distance) * PI) / 34;
   const slopeAt = (x: number) => (road(x + 12) - road(x - 12)) / 24;
 
   /**
@@ -456,381 +485,238 @@ export const trioReunion: Act = (pen, stage) => {
     );
   }
 
-  return {
-    draw(t) {
-      const s = wrap(t + OFFSET, LOOP);
-      if (s > 26.0) return;
+  const STILL: WalkerPose = { walkPhase: null, bend: 0, petStroke: 0, welcome: 0 };
 
-      // Timeline windows (seconds inside LOOP):
-      // 0.0 - 0.9  emerge: steps out of the glowing canal-side party cellar doorway
-      // 0.9 - 2.0  wharf: walks left along the wharf to the foot of the stairs
-      // 2.0 - 4.4  stairs: climbs up the wharf stairs onto the street
-      // 4.4 - 5.0  arrive: steps into meeting spot at the top of the stairs
-      // 5.0 - 6.0  bark: dog spots him, wags furiously, lets out two happy barks!
-      // 6.0 - 6.9  zoom: dog rockets super fast across to him with speed lines!
-      // 6.9 - 7.9  flop: dog flops down at his feet; he bends down to pet her
-      // 7.9 - 9.4  firstPet: he pets her while partner walks over and bends down to join
-      // 9.4 - 13.6 bothPet: both pet blissful dog together (t=9 OPENING!)
-      // 13.6 - 14.8 standUp: everyone straightens up, dog hops onto her paws
-      // 14.8 - 26.0 walkTogether: all three stroll off happily holding hands to the right
+  /** Off to the right together: how far along, and whether they are laughing at something. */
+  function strolling(s: number) {
+    const u = phase(s, CUE.gone - CUE.stroll, CUE.stroll);
+    return {
+      walkPhase: u * 48,
+      ahead: lerp(0, exitR - friendMeetX, u),
+      laughing: sin((s - CUE.stroll) * 2.2) > 0.35,
+    };
+  }
 
-      const partnerApproachX = meetX - 126;
-      const partnerJoinX = meetX - 58;
-      const dogMeetX = meetX + 5;
-      const friendMeetX = meetX + 68;
+  /** Out of the cellar, up the stairs, and there he stays, facing left, until they all leave. */
+  function friendAt(s: number, barkWave: number, up: number) {
+    const face: 1 | -1 = up < 0.8 ? -1 : 1;
 
-      let partnerX: number;
-      let partnerFace: 1 | -1 = 1;
-      let partnerPose: WalkerPose;
-
-      let friendX: number;
-      let friendY: number | undefined;
-      let friendInDoor = false;
-      let friendFace: 1 | -1 = -1;
-      let friendPose: WalkerPose;
-
-      let dogX: number;
-      let dogFace: 1 | -1 = 1;
-      let dogPose: DogPose;
-
-      if (s < 5.0) {
-        const u = s / 5.0;
-        const spot = phase(s, 0.7, 4.2);
-        partnerX = lerp(enterL, partnerApproachX, u);
-        dogX = partnerX + 46 + spot * 10;
-
-        if (s < 0.9) {
-          // Stepping out of the glowing party cellar door
-          const eu = ease(s / 0.9);
-          friendX = lerp(doorX + 18, doorX - 24, eu);
-          friendY = wharfY;
-          friendInDoor = s < 0.55;
-          friendFace = -1;
-          friendPose = {
-            walkPhase: eu * 6,
-            bend: 0,
-            petStroke: 0,
-            welcome: 0,
-            shut: true,
-          };
-        } else if (s < 2.0) {
-          // Walking along the wharf toward the stairs
-          const wu = (s - 0.9) / 1.1;
-          friendX = lerp(doorX - 24, footX, wu);
-          friendY = wharfY;
-          friendFace = -1;
-          friendPose = {
-            walkPhase: 6 + wu * 8,
-            bend: 0,
-            petStroke: 0,
-            welcome: 0,
-          };
-        } else if (s < 3.9) {
-          // Climbing up the wharf stairs onto the street
-          const cu = (s - 2.0) / 1.9;
-          friendX = lerp(footX, topX, cu);
-          friendY = lerp(wharfY, streetY, cu);
-          friendFace = -1;
-          friendPose = {
-            walkPhase: 14 + cu * 16,
-            bend: 0.08,
-            petStroke: 0,
-            welcome: 0,
-            hop: abs(sin(cu * PI * 7)) * 3.5,
-          };
-        } else {
-          // Steps out from top of stairs into the open street and turns to face the dog
-          const au = ease((s - 3.9) / 1.1);
-          friendX = lerp(topX, friendMeetX, au);
-          friendFace = friendMeetX >= topX && au < 0.78 ? 1 : -1;
-          friendPose = {
-            walkPhase: 30 + au * 10,
-            bend: 0,
-            petStroke: 0,
-            welcome: spot * 0.6,
-            shut: spot > 0.4,
-          };
-        }
-
-        partnerPose = {
-          walkPhase: u * 26,
-          bend: 0,
-          petStroke: 0,
-          welcome: 0,
-          shut: spot > 0.5,
-        };
-        dogPose = {
-          runPhase: u * 34,
-          excited: spot,
-          bark: 0,
-          zoom: 0,
-          lie: 0,
-          bliss: 0,
-          wag: spot,
-          hop: spot > 0.2 ? abs(sin(s * 14)) * 4 * spot : 0,
-        };
-      } else if (s < 6.0) {
-        // Happy barks & turbo tail wag!
-        const u = (s - 5.0) / 1.0;
-        const barkWave = max(0, sin(u * PI * 2));
-        partnerX = lerp(partnerApproachX, partnerApproachX + 12, ease(u));
-        dogX = partnerApproachX + 56;
-        friendX = friendMeetX;
-
-        partnerPose = {
-          walkPhase: null,
-          bend: 0,
-          petStroke: 0,
-          welcome: 0,
-          shut: barkWave > 0.4,
-          tilt: -0.06,
-        };
-        friendPose = {
-          walkPhase: null,
-          bend: 0.12,
-          petStroke: 0,
-          welcome: 0.9,
-          shut: barkWave > 0.3,
+    if (s < CUE.climb) {
+      // In from behind the door jamb, then along the wharf to the foot of the stairs
+      const from = doorX + 76;
+      const x = lerp(from, footX, s / CUE.climb);
+      return { x, y: wharfY, face, inDoor: x > doorX - 6, pose: { ...STILL, walkPhase: paces(x - from) } };
+    }
+    if (s < CUE.top) {
+      const u = phase(s, CUE.top - CUE.climb, CUE.climb);
+      return {
+        x: lerp(footX, topX, u),
+        y: lerp(wharfY, streetY, u),
+        face,
+        inDoor: false,
+        pose: { ...STILL, walkPhase: u * 16, hop: abs(sin(u * PI * 7)) * 3.5 },
+      };
+    }
+    if (s < CUE.stroll) {
+      // One step onto the flat, arms wide, down to the dog, and up again: he never leaves the top of the stairs
+      const step = phase(s, 0.3, CUE.top);
+      const down = ease(phase(s, 1.1, CUE.flop - 0.35)) * (1 - ease(up / 0.5));
+      const stroke = max(0, s - CUE.flop - 0.5);
+      return {
+        x: lerp(topX, friendMeetX, step),
+        y: undefined,
+        face,
+        inDoor: false,
+        pose: {
+          ...STILL,
+          walkPhase: step < 1 ? 16 + step * PI : null,
+          bend: down,
+          petStroke: stroke * 1.5,
+          welcome: ease(phase(s, 0.35, CUE.top)) * (1 - ease(phase(s, 0.45, CUE.flop - 0.5))),
+          shut: barkWave > 0.3 || s > CUE.zoom,
           hop: barkWave * 4,
-        };
-        dogPose = {
-          runPhase: null,
-          excited: 1,
-          bark: barkWave,
-          zoom: 0,
-          lie: 0,
-          bliss: 0,
-          wag: 1.5,
-          hop: barkWave * 9,
-        };
-      } else if (s < 6.9) {
-        // Super-fast zoomie run straight to him!
-        const u = (s - 6.0) / 0.9;
-        partnerX = lerp(partnerApproachX + 12, partnerJoinX - 24, ease(u));
-        dogX = lerp(partnerApproachX + 56, dogMeetX, ease(u));
-        friendX = friendMeetX;
+        },
+      };
+    }
+    const { walkPhase, ahead, laughing } = strolling(s);
+    return {
+      x: friendMeetX + ahead,
+      y: undefined,
+      face,
+      inDoor: false,
+      pose: {
+        ...STILL,
+        walkPhase,
+        holdHands: true,
+        shut: laughing,
+        tilt: laughing ? -0.1 : -0.03,
+        hop: laughing ? abs(sin(s * 7 + 0.6)) * 2.2 : 0,
+      },
+    };
+  }
 
-        partnerPose = {
-          walkPhase: 26 + u * 8,
-          bend: 0,
-          petStroke: 0,
-          welcome: 0,
+  /** In from the left on the other end of the leash, over to the pair of them, and then to his side. */
+  function partnerAt(s: number, barkWave: number, up: number): { x: number; pose: WalkerPose } {
+    const pauseX = partnerMeetX - dash + 28;
+    const besideX = friendMeetX - 36;
+
+    if (s < CUE.zoom) {
+      const x = lerp(enterL, pauseX, phase(s, CUE.bark));
+      return {
+        x,
+        pose: {
+          ...STILL,
+          walkPhase: s < CUE.bark ? paces(x - enterL) : null,
+          shut: barkWave > 0.4,
+          tilt: s < CUE.bark ? 0 : -0.06,
+        },
+      };
+    }
+    if (s < CUE.standUp) {
+      const x = lerp(pauseX, partnerMeetX, phase(s, CUE.join - CUE.zoom, CUE.zoom));
+      const bend = ease(phase(s, CUE.bothPet - CUE.join, CUE.join));
+      return {
+        x,
+        pose: {
+          ...STILL,
+          walkPhase: s < CUE.join ? paces(x - pauseX) : null,
+          bend,
+          petStroke: max(0, s - CUE.bothPet) * 1.5 + 0.5 * bend,
           shut: true,
-          tilt: -0.06,
-        };
-        friendPose = {
-          walkPhase: null,
-          bend: ease(phase(u, 0.5, 0.5)) * 0.45,
-          petStroke: 0,
-          welcome: 1 - phase(u, 0.45, 0.55),
-          shut: true,
-        };
-        dogPose = {
-          runPhase: 34 + u * 26,
+        },
+      };
+    }
+    if (s < CUE.stroll) {
+      // Straightens up and steps in close enough to take his hand
+      const x = lerp(partnerMeetX, besideX, phase(up, 0.65, 0.35));
+      return {
+        x,
+        pose: { ...STILL, walkPhase: up > 0.35 ? paces(x - partnerMeetX) : null, bend: 1 - ease(up / 0.4), shut: true },
+      };
+    }
+    const { walkPhase, ahead, laughing } = strolling(s);
+    return {
+      x: besideX + ahead,
+      pose: {
+        ...STILL,
+        walkPhase,
+        holdHands: true,
+        shut: laughing,
+        tilt: laughing ? 0.08 : -0.04,
+        hop: laughing ? abs(sin(s * 7)) * 2.2 : 0,
+      },
+    };
+  }
+
+  /** Trot, spot him, bark twice, zoom, flop, get petted, and lead the way home. */
+  function dogAt(s: number, spotted: number, barkWave: number, up: number): { x: number; pose: DogPose } {
+    const still: DogPose = { runPhase: null, excited: 0, bark: 0, zoom: 0, lie: 0, bliss: 0, wag: 1, hop: 0 };
+    const barkX = dogMeetX - dash;
+    /** At their feet, between the two of them. */
+    const heelX = friendMeetX - 24;
+
+    if (s < CUE.bark) {
+      const u = s / CUE.bark;
+      return {
+        x: lerp(enterL + 46, barkX, u),
+        pose: {
+          ...still,
+          runPhase: u * 24,
+          excited: spotted,
+          wag: spotted,
+          hop: abs(sin(s * 14)) * 4 * spotted,
+        },
+      };
+    }
+    if (s < CUE.zoom) {
+      return { x: barkX, pose: { ...still, excited: 1, bark: barkWave, wag: 1.5, hop: barkWave * 9 } };
+    }
+    if (s < CUE.flop) {
+      const u = phase(s, CUE.flop - CUE.zoom, CUE.zoom);
+      return {
+        x: lerp(barkX, dogMeetX, ease(u)),
+        pose: {
+          ...still,
+          runPhase: u * 26,
           excited: 1,
-          bark: 0,
           zoom: sin(u * PI),
-          lie: 0,
-          bliss: 0,
           wag: 1.4,
           hop: abs(sin(u * PI * 3)) * 12,
-        };
-      } else if (s < 7.9) {
-        // Flops down happily at his feet; he bends down to pet her
-        const u = (s - 6.9) / 1.0;
-        partnerX = lerp(partnerJoinX - 24, partnerJoinX - 16, ease(u));
-        dogX = dogMeetX;
-        friendX = friendMeetX;
-
-        partnerPose = {
-          walkPhase: 34 + u * 2,
-          bend: 0,
-          petStroke: 0,
-          welcome: 0,
-          shut: true,
-        };
-        friendPose = {
-          walkPhase: null,
-          bend: lerp(0.45, 1, ease(u)),
-          petStroke: ease(phase(u, 0.5, 0.5)),
-          welcome: 0,
-          shut: true,
-        };
-        dogPose = {
-          runPhase: null,
+        },
+      };
+    }
+    if (s < CUE.standUp) {
+      const u = phase(s, 0.9, CUE.flop);
+      return {
+        x: dogMeetX,
+        pose: {
+          ...still,
           excited: 1 - ease(u),
-          bark: 0,
-          zoom: 0,
           lie: ease(u),
-          bliss: ease(phase(u, 0.6, 0.4)),
+          bliss: ease(phase(u, 0.4, 0.6)),
           wag: 1.1,
           hop: sin(phase(u, 0.35) * PI) * 5,
-        };
-      } else if (s < 9.4) {
-        // He pets her while partner walks over and bends down to join
-        const u = (s - 7.8) / 1.6;
-        const walkU = ease(phase(u, 0.65));
-        const bendU = ease(phase(u, 0.45, 0.55));
-        partnerX = lerp(partnerJoinX - 16, partnerJoinX, walkU);
-        dogX = dogMeetX;
-        friendX = friendMeetX;
-
-        partnerPose = {
-          walkPhase: u < 0.65 ? 36 + walkU * 4 : null,
-          bend: bendU,
-          petStroke: bendU * 0.5,
-          welcome: 0,
-          shut: true,
-        };
-        friendPose = {
-          walkPhase: null,
-          bend: 1,
-          petStroke: (s - 7.8) * 1.6,
-          welcome: 0,
-          shut: true,
-        };
-        dogPose = {
-          runPhase: null,
-          excited: 0,
-          bark: 0,
-          zoom: 0,
-          lie: 1,
-          bliss: 1,
-          wag: 1.0,
-          hop: 0,
-        };
-      } else if (s < 13.6) {
-        // Both pet blissful dog together!
-        const petT = s - 9.4;
-        partnerX = partnerJoinX;
-        dogX = dogMeetX;
-        friendX = friendMeetX;
-
-        partnerPose = {
-          walkPhase: null,
-          bend: 1,
-          petStroke: petT * 1.5,
-          welcome: 0,
-          shut: petT > 0.3 && petT < 3.9,
-        };
-        friendPose = {
-          walkPhase: null,
-          bend: 1,
-          petStroke: petT * 1.5 + 0.7,
-          welcome: 0,
-          shut: petT > 0.2 && petT < 3.9,
-        };
-        dogPose = {
-          runPhase: null,
-          excited: 0,
-          bark: 0,
-          zoom: 0,
-          lie: 1,
-          bliss: 1,
-          wag: 1.1,
-          hop: 0,
-        };
-      } else if (s < 14.8) {
-        // Everyone stands up together, dog hops back onto her paws
-        const u = (s - 13.6) / 1.2;
-        const up = ease(u);
-        partnerX = partnerJoinX;
-        dogX = lerp(dogMeetX, dogMeetX + 12, up);
-        friendX = friendMeetX;
-        friendFace = u < 0.6 ? -1 : 1;
-
-        partnerPose = {
-          walkPhase: null,
-          bend: 1 - up,
-          petStroke: 0,
-          welcome: 0,
-          shut: true,
-        };
-        friendPose = {
-          walkPhase: null,
-          bend: 1 - up,
-          petStroke: 0,
-          welcome: 0,
-          shut: true,
-        };
-        dogPose = {
-          runPhase: null,
+        },
+      };
+    }
+    if (s < CUE.stroll) {
+      // Back on her paws and up to heel
+      const run = phase(up, 0.5, 0.4);
+      return {
+        x: lerp(dogMeetX, heelX, ease(run)),
+        pose: {
+          ...still,
+          runPhase: run > 0 && run < 1 ? run * 8 : null,
           excited: 0.4,
-          bark: 0,
-          zoom: 0,
-          lie: 1 - up,
-          bliss: 1 - up,
+          lie: 1 - ease(up / 0.3),
+          bliss: 1 - ease(up / 0.3),
           wag: 0.9,
-          hop: sin(phase(u, 0.5, 0.3) * PI) * 8,
-        };
-      } else {
-        // Walk off together to the right: holding hands, smiling & chatting happily, dog trotting ahead
-        const u = (s - 14.8) / 10.7;
-        const baseX = lerp(meetX, exitR, u);
-        const chatBeat = sin((s - 14.8) * 2.2);
-        const laughing = chatBeat > 0.35;
-        partnerX = baseX - 18;
-        friendX = baseX + 18;
-        dogX = baseX + 70;
-        partnerFace = 1;
-        friendFace = 1;
-        dogFace = 1;
+        },
+      };
+    }
+    // Out in front as soon as they set off
+    const { walkPhase, ahead } = strolling(s);
+    return {
+      x: heelX + ahead + ease(phase(s, 1.6, CUE.stroll + 0.2)) * 76,
+      pose: { ...still, runPhase: walkPhase * 1.33, excited: 0.35, wag: 0.75, hop: abs(sin(walkPhase)) * 2.5 },
+    };
+  }
 
-        partnerPose = {
-          walkPhase: u * 48,
-          bend: 0,
-          petStroke: 0,
-          welcome: 0,
-          holdHands: true,
-          shut: laughing,
-          tilt: laughing ? 0.08 : -0.04,
-          hop: laughing ? abs(sin(s * 7)) * 2.2 : 0,
-        };
-        friendPose = {
-          walkPhase: u * 48,
-          bend: 0,
-          petStroke: 0,
-          welcome: 0,
-          holdHands: true,
-          shut: laughing,
-          tilt: laughing ? -0.1 : -0.03,
-          hop: laughing ? abs(sin(s * 7 + 0.6)) * 2.2 : 0,
-        };
-        dogPose = {
-          runPhase: u * 64,
-          excited: 0.35,
-          bark: 0,
-          zoom: 0,
-          lie: 0,
-          bliss: 0,
-          wag: 0.75,
-          hop: abs(sin(u * 48)) * 2.5,
-        };
-      }
+  return {
+    draw(t) {
+      const s = wrap(t - OPENING + opening, loop);
+      if (s > CUE.gone) return;
+
+      const barking = phase(s, CUE.zoom - CUE.bark, CUE.bark);
+      const barkWave = max(0, sin(barking * PI * 4));
+      const spotted = phase(s, 0.6, CUE.spot);
+      const up = phase(s, CUE.stroll - CUE.standUp, CUE.standUp);
+
+      const friend = friendAt(s, barkWave, up);
+      const partner = partnerAt(s, barkWave, up);
+      const { x: dogX, pose: dogPose } = dogAt(s, spotted, barkWave, up);
 
       // Draw back-to-front: partner on right (clipped to doorway while emerging), red-haired walker, leash, dog, sparkles & hearts
-      if (friendInDoor) {
-        throughDoor(pen, stage, () => drawFriend(t, friendX, friendFace, friendPose, friendY));
-      } else {
-        drawFriend(t, friendX, friendFace, friendPose, friendY);
-      }
-      const leashHand = drawPartner(t, partnerX, partnerFace, partnerPose);
+      const drawHim = () => drawFriend(t, friend.x, friend.face, friend.pose, friend.y);
+      if (friend.inDoor) throughDoor(pen, stage, drawHim);
+      else drawHim();
+      const leashHand = drawPartner(t, partner.x, 1, partner.pose);
 
       // Curved leash from walker's hand to dog's harness
       pen.seed = 41400;
-      const harnessX = dogX + 8 * dogFace;
+      const harnessX = dogX + 8;
       const harnessY = road(dogX) - dogPose.hop - 18 + dogPose.lie * 10;
-      const slack = s >= 5.9 && s < 6.8 ? 3 : 18;
+      const slack = lerp(18, 3, dogPose.zoom);
       const midX = (leashHand[0] + harnessX) / 2;
       const midY = max(leashHand[1], harnessY) + slack;
       ink([leashHand, [midX, midY], [harnessX, harnessY]], 1.4, { a: 0.72, j: 0.4 });
 
-      drawDog(t, dogX, dogFace, dogPose);
+      drawDog(t, dogX, 1, dogPose);
 
       // Excited sparkle when dog spots him and barks
-      if (s >= 4.2 && s < 6.4) {
-        const u = clamp((s - 4.2) / 0.5);
-        const fade = 1 - phase(s, 0.5, 5.9);
+      if (s >= CUE.spot && s < CUE.zoom + 0.4) {
+        const u = phase(s, 0.5, CUE.spot);
+        const fade = 1 - phase(s, 0.4, CUE.zoom);
         const k = 0.75 * u * fade;
         if (k > 0.05) {
           pen.seed = 41420;
@@ -839,9 +725,9 @@ export const trioReunion: Act = (pen, stage) => {
       }
 
       // Floating coral hearts while petting — and a gentle little heart as they stroll off holding hands
-      if (s >= 8.0 && s < 13.8) {
+      if (s >= CUE.flop + 0.8 && s < CUE.standUp + 0.2) {
         pen.seed = 41450;
-        const h1 = wrap((s - 8.0) / 1.8, 1);
+        const h1 = wrap((s - CUE.flop - 0.8) / 1.8, 1);
         const k1 = (0.7 + h1 * 0.25) * sin(h1 * PI);
         if (k1 > 0.05) {
           at(
@@ -852,8 +738,8 @@ export const trioReunion: Act = (pen, stage) => {
             k1,
           );
         }
-        if (s >= 9.6) {
-          const h2 = wrap((s - 9.6) / 1.9, 1);
+        if (s >= CUE.bothPet) {
+          const h2 = wrap((s - CUE.bothPet) / 1.9, 1);
           const k2 = (0.75 + h2 * 0.25) * sin(h2 * PI);
           if (k2 > 0.05) {
             at(
@@ -865,12 +751,12 @@ export const trioReunion: Act = (pen, stage) => {
             );
           }
         }
-      } else if (s >= 15.2 && s < 24.5) {
+      } else if (s >= CUE.stroll + 0.4 && s < CUE.gone - 1) {
         pen.seed = 41480;
-        const hw = wrap((s - 15.2) / 2.6, 1);
+        const hw = wrap((s - CUE.stroll - 0.4) / 2.6, 1);
         const kh = 0.65 * sin(hw * PI);
         if (kh > 0.08) {
-          const midCoupleX = (partnerX + friendX) / 2;
+          const midCoupleX = (partner.x + friend.x) / 2;
           at(
             midCoupleX + sin(hw * 4) * 5,
             road(midCoupleX) - 118 - hw * 28,
