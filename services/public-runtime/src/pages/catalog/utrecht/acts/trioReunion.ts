@@ -388,8 +388,15 @@ export const trioReunion: Act = (pen, stage) => {
               dot(18 + sway * 0.7, -7, 3.3);
             }
 
-            // Clean-shaven happy head + messy dark hair
+            // Clean-shaven happy head + thick, wavy full head of dark hair
             at(3, -50, () => {
+              // Back volume of hair behind the head
+              shape(
+                [[-20, -14], [-22, -32], [-14, -46], [2, -49], [14, -43], [16, -32], [-6, -24], [-14, -10]],
+                1.8,
+                '#2e2824',
+                { a: 1, dx: 0, dy: 0, k: 1 },
+              );
               head(1.05, {
                 nose: 'bulb',
                 skin: 2,
@@ -400,15 +407,31 @@ export const trioReunion: Act = (pen, stage) => {
                 open: p.open ?? true,
                 shut: p.shut,
               });
+              // Thick messy crown + forehead bangs (distinct from dark sky in both themes)
               shape(
-                [[-17, -24], [-15, -38], [-5, -45], [5, -44], [12, -37], [6, -34], [-4, -36], [-11, -26]],
-                1.7,
-                PUPIL,
+                [
+                  [-19, -20],
+                  [-20, -37],
+                  [-11, -49],
+                  [1, -51],
+                  [12, -46],
+                  [18, -36],
+                  [15, -28],
+                  [9, -32],
+                  [4, -27],
+                  [-3, -32],
+                  [-9, -25],
+                  [-13, -15],
+                ],
+                1.8,
+                '#2e2824',
                 { a: 1, dx: 0, dy: 0, k: 1 },
               );
-              ink([[-8, -42], [-11, -48]], 2, { c: PUPIL });
-              ink([[0, -43], [2, -49]], 2, { c: PUPIL });
-              ink([[7, -40], [11, -45]], 1.8, { c: PUPIL });
+              // Messy wavy tufts & texture on top
+              ink([[-12, -46], [-15, -53]], 2.0);
+              ink([[-2, -49], [0, -56]], 2.0);
+              ink([[7, -46], [11, -52]], 1.9);
+              ink([[-12, -36], [-3, -40], [6, -37]], 1.1, { a: 0.45 });
             });
           },
           lean,
