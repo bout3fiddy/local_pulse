@@ -223,8 +223,8 @@ export const trioReunion: Act = (pen, stage) => {
   }
 
   /**
-   * Red-haired walker with bangs, round sunglasses perched on her head,
-   * dark popped-collar coat over a white tee with two ochre buttons.
+   * Red-haired walker with bangs, dark popped-collar coat over a white tee
+   * with two ochre buttons.
    */
   function drawPartner(t: number, x: number, face: 1 | -1, p: WalkerPose): Point {
     const y = road(x) - (p.hop ?? 0);
@@ -314,10 +314,6 @@ export const trioReunion: Act = (pen, stage) => {
                 C.coral,
                 { a: 1, dx: 0.4, dy: 0.3, k: 1 },
               );
-              // Round tortoiseshell sunglasses perched on top of her head
-              shape(oval(-2, -44, 5.2, 3.6, 8), 1.4, PUPIL, { a: 1, dx: 0, dy: 0, k: 1, c: C.ochre });
-              shape(oval(8, -43, 4.8, 3.4, 8), 1.4, PUPIL, { a: 1, dx: 0, dy: 0, k: 1, c: C.ochre });
-              ink([[3, -44], [4.5, -43.5]], 1.4, { c: C.ochre });
             });
           },
           lean,
