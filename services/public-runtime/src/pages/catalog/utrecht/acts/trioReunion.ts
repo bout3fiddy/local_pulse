@@ -1,14 +1,16 @@
 /**
- * A walker and a Kooikerhondje stroll in from the left while their partner walks in
- * from the right. The dog spots them, lets out two happy barks with a wagging tail,
+ * One partner emerges from the glowing canal-side party cellar and climbs the wharf stairs
+ * up to the street, where a red-haired walker and a Kooikerhondje arrive from the left.
+ * The dog spots them at the top of the stairs, lets out two happy barks with a wagging tail,
  * zooms over super fast and flops down for pets; both stop to pet her, then all three
- * walk off together.
+ * walk off together holding hands.
  */
 import { createFigures } from '@/lib/ink/figures';
 import { clamp, ease, lerp, pop, wrap } from '@/lib/ink/math';
 import { EYE, FEATHER, PUPIL } from '@/lib/ink/palette';
 import { oval, type Point } from '@/lib/ink/pen';
 import { phase } from '../timeline';
+import { throughDoor } from './cellarDoor';
 import type { Act } from './types';
 
 const { sin, cos, abs, max, PI } = Math;
@@ -60,12 +62,14 @@ interface DogPose {
 
 export const trioReunion: Act = (pen, stage) => {
   const { ink, shape, blot, dot, at, palette: C } = pen;
-  const { road, xl, xr, plan } = stage;
+  const { road, xl, xr, plan, anchors } = stage;
   const { hose, shoe, head, legs, glyph } = createFigures(pen);
 
-  const meetX = plan.bridge ? 548 : 246;
+  const [doorX, wharfY] = anchors.cellarDoor;
+  const [footX] = anchors.stepsFoot;
+  const [topX, streetY] = anchors.stepsTop;
+  const meetX = plan.bridge ? 548 : 244;
   const enterL = xl - 90;
-  const enterR = xr + 90;
   const exitR = xr + 120;
 
   const slopeAt = (x: number) => (road(x + 12) - road(x - 12)) / 24;
@@ -334,10 +338,11 @@ export const trioReunion: Act = (pen, stage) => {
   }
 
   /**
-   * Cheerful clean-shaven walker with messy dark hair, big smile, and collared teal jacket.
+   * Cheerful clean-shaven walker with messy dark hair, warm smile, and collared teal jacket.
    */
-  function drawFriend(t: number, x: number, face: 1 | -1, p: WalkerPose) {
-    const y = road(x) - (p.hop ?? 0);
+  function drawFriend(t: number, x: number, face: 1 | -1, p: WalkerPose, yOverride?: number) {
+    const y = (yOverride ?? road(x)) - (p.hop ?? 0);
+    const tiltSlope = yOverride !== undefined ? 0 : slopeAt(x) / 2;
     const lean = p.bend * 0.48;
     const bounce = p.walkPhase !== null ? -abs(sin(p.walkPhase)) * 3.2 : sin(t * 2.4 + 1) * 0.7;
     const sway = p.walkPhase !== null ? sin(p.walkPhase) * 10 : 0;
@@ -447,7 +452,7 @@ export const trioReunion: Act = (pen, stage) => {
           lean,
         );
       },
-      slopeAt(x) / 2,
+      tiltSlope,
       face,
       1,
     );
@@ -456,17 +461,20 @@ export const trioReunion: Act = (pen, stage) => {
   return {
     draw(t) {
       const s = wrap(t + OFFSET, LOOP);
-      if (s > 25.5) return;
+      if (s > 26.0) return;
 
       // Timeline windows (seconds inside LOOP):
-      // 0.0 - 4.9  approach: red-haired walker & dog stroll from left; partner walks from right
-      // 4.9 - 5.9  bark: dog spots him, wags furiously, lets out two happy barks!
-      // 5.9 - 6.8  zoom: dog rockets super fast across to him with speed lines!
-      // 6.8 - 7.8  flop: dog flops down at his feet; he bends down to pet her
-      // 7.8 - 9.4  firstPet: he pets her while partner walks over and bends down to join
+      // 0.0 - 0.9  emerge: steps out of the glowing canal-side party cellar doorway
+      // 0.9 - 2.0  wharf: walks left along the wharf to the foot of the stairs
+      // 2.0 - 4.4  stairs: climbs up the wharf stairs onto the street
+      // 4.4 - 5.0  arrive: steps into meeting spot at the top of the stairs
+      // 5.0 - 6.0  bark: dog spots him, wags furiously, lets out two happy barks!
+      // 6.0 - 6.9  zoom: dog rockets super fast across to him with speed lines!
+      // 6.9 - 7.9  flop: dog flops down at his feet; he bends down to pet her
+      // 7.9 - 9.4  firstPet: he pets her while partner walks over and bends down to join
       // 9.4 - 13.6 bothPet: both pet blissful dog together (t=9 OPENING!)
       // 13.6 - 14.8 standUp: everyone straightens up, dog hops onto her paws
-      // 14.8 - 25.5 walkTogether: all three stroll off happily to the right
+      // 14.8 - 26.0 walkTogether: all three stroll off happily holding hands to the right
 
       const partnerApproachX = meetX - 126;
       const partnerJoinX = meetX - 58;
@@ -478,6 +486,8 @@ export const trioReunion: Act = (pen, stage) => {
       let partnerPose: WalkerPose;
 
       let friendX: number;
+      let friendY: number | undefined;
+      let friendInDoor = false;
       let friendFace: 1 | -1 = -1;
       let friendPose: WalkerPose;
 
@@ -485,12 +495,64 @@ export const trioReunion: Act = (pen, stage) => {
       let dogFace: 1 | -1 = 1;
       let dogPose: DogPose;
 
-      if (s < 4.9) {
-        const u = s / 4.9;
-        const spot = phase(s, 0.7, 4.1);
+      if (s < 5.0) {
+        const u = s / 5.0;
+        const spot = phase(s, 0.7, 4.2);
         partnerX = lerp(enterL, partnerApproachX, u);
         dogX = partnerX + 46 + spot * 10;
-        friendX = lerp(enterR, friendMeetX, u);
+
+        if (s < 0.9) {
+          // Stepping out of the glowing party cellar door
+          const eu = ease(s / 0.9);
+          friendX = lerp(doorX + 18, doorX - 24, eu);
+          friendY = wharfY;
+          friendInDoor = s < 0.55;
+          friendFace = -1;
+          friendPose = {
+            walkPhase: eu * 6,
+            bend: 0,
+            petStroke: 0,
+            welcome: 0,
+            shut: true,
+          };
+        } else if (s < 2.0) {
+          // Walking along the wharf toward the stairs
+          const wu = (s - 0.9) / 1.1;
+          friendX = lerp(doorX - 24, footX, wu);
+          friendY = wharfY;
+          friendFace = -1;
+          friendPose = {
+            walkPhase: 6 + wu * 8,
+            bend: 0,
+            petStroke: 0,
+            welcome: 0,
+          };
+        } else if (s < 3.9) {
+          // Climbing up the wharf stairs onto the street
+          const cu = (s - 2.0) / 1.9;
+          friendX = lerp(footX, topX, cu);
+          friendY = lerp(wharfY, streetY, cu);
+          friendFace = -1;
+          friendPose = {
+            walkPhase: 14 + cu * 16,
+            bend: 0.08,
+            petStroke: 0,
+            welcome: 0,
+            hop: abs(sin(cu * PI * 7)) * 3.5,
+          };
+        } else {
+          // Steps out from top of stairs into the open street and turns to face the dog
+          const au = ease((s - 3.9) / 1.1);
+          friendX = lerp(topX, friendMeetX, au);
+          friendFace = friendMeetX >= topX && au < 0.78 ? 1 : -1;
+          friendPose = {
+            walkPhase: 30 + au * 10,
+            bend: 0,
+            petStroke: 0,
+            welcome: spot * 0.6,
+            shut: spot > 0.4,
+          };
+        }
 
         partnerPose = {
           walkPhase: u * 26,
@@ -498,13 +560,6 @@ export const trioReunion: Act = (pen, stage) => {
           petStroke: 0,
           welcome: 0,
           shut: spot > 0.5,
-        };
-        friendPose = {
-          walkPhase: u * 26,
-          bend: 0,
-          petStroke: 0,
-          welcome: spot * 0.6,
-          shut: spot > 0.4,
         };
         dogPose = {
           runPhase: u * 34,
@@ -516,9 +571,9 @@ export const trioReunion: Act = (pen, stage) => {
           wag: spot,
           hop: spot > 0.2 ? abs(sin(s * 14)) * 4 * spot : 0,
         };
-      } else if (s < 5.9) {
+      } else if (s < 6.0) {
         // Happy barks & turbo tail wag!
-        const u = (s - 4.9) / 1.0;
+        const u = (s - 5.0) / 1.0;
         const barkWave = max(0, sin(u * PI * 2));
         partnerX = lerp(partnerApproachX, partnerApproachX + 12, ease(u));
         dogX = partnerApproachX + 56;
@@ -550,9 +605,9 @@ export const trioReunion: Act = (pen, stage) => {
           wag: 1.5,
           hop: barkWave * 9,
         };
-      } else if (s < 6.8) {
+      } else if (s < 6.9) {
         // Super-fast zoomie run straight to him!
-        const u = (s - 5.9) / 0.9;
+        const u = (s - 6.0) / 0.9;
         partnerX = lerp(partnerApproachX + 12, partnerJoinX - 24, ease(u));
         dogX = lerp(partnerApproachX + 56, dogMeetX, ease(u));
         friendX = friendMeetX;
@@ -582,9 +637,9 @@ export const trioReunion: Act = (pen, stage) => {
           wag: 1.4,
           hop: abs(sin(u * PI * 3)) * 12,
         };
-      } else if (s < 7.8) {
+      } else if (s < 7.9) {
         // Flops down happily at his feet; he bends down to pet her
-        const u = (s - 6.8) / 1.0;
+        const u = (s - 6.9) / 1.0;
         partnerX = lerp(partnerJoinX - 24, partnerJoinX - 16, ease(u));
         dogX = dogMeetX;
         friendX = friendMeetX;
@@ -755,8 +810,12 @@ export const trioReunion: Act = (pen, stage) => {
         };
       }
 
-      // Draw back-to-front: partner on right, red-haired walker, leash, dog, sparkles & hearts
-      drawFriend(t, friendX, friendFace, friendPose);
+      // Draw back-to-front: partner on right (clipped to doorway while emerging), red-haired walker, leash, dog, sparkles & hearts
+      if (friendInDoor) {
+        throughDoor(pen, stage, () => drawFriend(t, friendX, friendFace, friendPose, friendY));
+      } else {
+        drawFriend(t, friendX, friendFace, friendPose, friendY);
+      }
       const leashHand = drawPartner(t, partnerX, partnerFace, partnerPose);
 
       // Curved leash from walker's hand to dog's harness
