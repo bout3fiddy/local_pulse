@@ -15,6 +15,7 @@ import { raincloudWalker } from './raincloudWalker';
 import { rowers } from './rowers';
 import { swifts } from './sky';
 import { swan } from './swan';
+import { trioReunion } from './trioReunion';
 import type { Act } from './types';
 import { wingedCouple } from './wingedCouple';
 
@@ -27,6 +28,7 @@ const bill = (stage: Stage): Act[] => [
   raincloudWalker,
   cyclist,
   wingedCouple,
+  trioReunion,
   posterPasserby,
   bassPlayer,
   // the swan keeps to the far side on the wide canal and comes up close on the upright one
