@@ -69,11 +69,11 @@ export const underBridge: Act = (pen, stage) => {
         () => {
           // Tiny scurrying legs
           const step = sin(t * 15) * 4;
-          ink([[0, -10], [-2 + step, 0]], 1.6);
-          ink([[1, -10], [2 - step, 0]], 1.6);
-          // Body + crisp white waiter apron
-          shape([[-4, -10], [-3, -22], [4, -22], [5, -10]], 1.3, C.storm, { a: 1, dx: 0, dy: 0, k: 1 });
-          shape([[-2, -16], [4, -16], [4, -9], [-2, -9]], 1.0, EYE, { a: 1, dx: 0, dy: 0, k: 1 });
+          ink([[0, -10], [-2 + step, 0]], 1.6, { j: 0.3 });
+          ink([[1, -10], [2 - step, 0]], 1.6, { j: 0.3 });
+          // Body + white waiter apron
+          shape([[-4, -10], [-3, -22], [4, -22], [5, -10]], 1.3, C.storm, { dx: 0.4, dy: -0.3 });
+          shape([[-2, -16], [4, -16], [4, -9], [-2, -9]], 1.0, EYE, { dx: 0.3, dy: 0.2 });
           // Head
           dot(1, -26, 3.6, C.ink);
           dot(2.5, -26.5, 1.0, EYE);
@@ -93,7 +93,7 @@ export const underBridge: Act = (pen, stage) => {
                   [[cx - 3, cy], [cx + 3, cy], [cx + 2.2, cy + 4.5], [cx - 2.2, cy + 4.5]],
                   1.0,
                   i % 2 ? C.yel : C.coral,
-                  { a: 0.95, dx: 0, dy: 0, k: 1 },
+                  { dx: (i % 2 ? 0.3 : -0.3), dy: 0.2 },
                 );
               }
             },
@@ -127,7 +127,7 @@ export const underBridge: Act = (pen, stage) => {
             [[-20, -4], [20, -5], [14, 3], [-15, 3]],
             1.4,
             C.coral,
-            { a: 0.88, dx: 0.4, dy: 0.3, k: 1 },
+            { dx: 0.6, dy: -0.4 },
           );
           // Tiny musician playing an accordion in the middle
           dot(-2, -18, 3.4, C.ink);
@@ -137,7 +137,7 @@ export const underBridge: Act = (pen, stage) => {
             [[-6 - squeeze * 0.5, -13], [3 + squeeze * 0.5, -13], [3 + squeeze * 0.5, -7], [-6 - squeeze * 0.5, -7]],
             1.1,
             C.yel,
-            { a: 0.95, dx: 0, dy: 0, k: 1 },
+            { dx: 0.4, dy: -0.3 },
           );
           // Tiny floating musical note drifting up from the accordion
           const nu = wrap(t * 0.9, 1);
@@ -150,7 +150,7 @@ export const underBridge: Act = (pen, stage) => {
           const balX = -15 + sin(t * 2.4) * 4;
           const balY = -38 + cos(t * 2.8) * 2.5;
           ink([[-14, -4], [balX + 1, -18], [balX, balY + 9]], 1.0, { a: 0.7 });
-          shape(oval(balX, balY, 7.5, 9.5, 10), 1.3, C.coral, { a: 0.92, dx: 0.4, dy: 0.3, k: 1 });
+          shape(oval(balX, balY, 7.5, 9.5, 10), 1.3, C.coral, { dx: 0.6, dy: -0.4 });
           dot(balX - 2.5, balY - 3, 1.5, EYE, 0.7);
 
           // Tiny passenger bird perched on the bow
@@ -171,8 +171,8 @@ export const underBridge: Act = (pen, stage) => {
         pbX,
         pbY,
         () => {
-          shape([[-8, 0], [8, 0], [5, 3], [-5, 3]], 1.0, EYE, { a: 0.9, dx: 0, dy: 0, k: 1 });
-          shape([[-4, 0], [0, -7], [4, 0]], 1.0, EYE, { a: 0.9, dx: 0, dy: 0, k: 1 });
+          shape([[-8, 0], [8, 0], [5, 3], [-5, 3]], 1.0, EYE, { dx: 0.4, dy: -0.2 });
+          shape([[-4, 0], [0, -7], [4, 0]], 1.0, EYE, { dx: -0.3, dy: 0.2 });
         },
         sin(t * 3.1) * 0.14,
       );
