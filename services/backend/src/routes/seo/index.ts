@@ -22,6 +22,7 @@ import { registerLocalpulseEventExampleRoute } from "./well-known/localpulse/eve
 import { registerLocalpulseEventSchemaRoute } from "./well-known/localpulse/event-schema";
 import { registerLocalpulseManifestRoute } from "./well-known/localpulse/manifest";
 import { registerMcpServerCardRoute } from "./well-known/mcp-server-card";
+import { registerSecurityTxtRoute } from "./well-known/security-txt";
 
 export function registerSeoRoutes(app: Hono<AppEnv>): void {
   registerRobotsRoute(app);
@@ -38,6 +39,7 @@ export function registerSeoRoutes(app: Hono<AppEnv>): void {
   registerLocalpulseAuditChecksRoute(app);
   registerLocalpulseCharterRoute(app);
   registerLocalpulseEventExampleRoute(app);
+  registerSecurityTxtRoute(app);
   registerWellKnownCatchallRoute(app);
   // Catalog feeds (/catalog.json, /:city.json, /:city.ics) before SPA catch-all.
   registerCatalogRoutes(app);
