@@ -123,7 +123,6 @@ export const canalTerrace: Act = (pen, stage) => {
                 ey: 0,
                 brow: 2 + laugh * 3 + toast * 2,
                 shut: laugh > 0.35 || toast > 0.6,
-                open: laugh > 0.55,
               });
               // Hair / beret
               if (g.hat) {
