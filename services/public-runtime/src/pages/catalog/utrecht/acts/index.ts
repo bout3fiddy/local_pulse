@@ -4,6 +4,7 @@ import { quiet } from '../signals';
 import type { Stage } from '../stage';
 import { bassPlayer } from './bassPlayer';
 import { canalLight } from './canalLight';
+import { canalTerrace } from './canalTerrace';
 import { cat } from './cat';
 import { cellarDoor } from './cellarDoor';
 import { cyclist } from './cyclist';
@@ -23,6 +24,7 @@ import { wingedCouple } from './wingedCouple';
 const bill = (stage: Stage): Act[] => [
   swifts,
   underBridge,
+  canalTerrace,
   cellarDoor,
   canalLight,
   music,
