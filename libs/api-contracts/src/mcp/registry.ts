@@ -42,8 +42,24 @@ export interface McpToolLimit {
   readonly notes: string;
 }
 
+/** MCP `ToolAnnotations`: directories reject tools that leave these out. */
+export interface McpToolAnnotations {
+  readonly readOnlyHint: boolean;
+  readonly destructiveHint: boolean;
+  readonly openWorldHint: boolean;
+}
+
+// Every tool only reads the Local Pulse catalog, a closed set of our own data.
+const READ_ONLY_CATALOG: McpToolAnnotations = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  openWorldHint: false,
+};
+
 export interface McpToolSpec {
   readonly name: McpToolName;
+  readonly title: string;
+  readonly annotations: McpToolAnnotations;
   readonly description: string;
   readonly argsSchema: ZodTypeAny;
   readonly outputSchema: ZodTypeAny;
@@ -59,6 +75,8 @@ const DETAIL_SECTION_LIST = EVENT_DETAIL_SECTIONS.join("|");
 
 const CITIES_LIST_SPEC: McpToolSpec = {
   name: TOOL_CITIES_LIST,
+  title: "List cities",
+  annotations: READ_ONLY_CATALOG,
   description:
     "List all cities in the Local Pulse catalog with upcoming event counts, venue counts, and direct JSON / iCalendar feed URLs.",
   argsSchema: CitiesListArgsSchema,
@@ -87,6 +105,8 @@ const CITIES_LIST_SPEC: McpToolSpec = {
 
 const EVENTS_LIST_SPEC: McpToolSpec = {
   name: TOOL_EVENTS_LIST,
+  title: "List events",
+  annotations: READ_ONLY_CATALOG,
   description:
     "List upcoming structured events with optional filters (city, date_from, date_to, time_intent, kind, free). Returns compact cards (title, datetime, venue, city, tags, pricing, ticketing URL, up to 3 preview URLs, frontend_url) sorted by start time ascending. Supports up to 1000 items per call and unbounded SQL offset pagination.",
   argsSchema: EventsListArgsSchema,
@@ -156,6 +176,8 @@ const EVENTS_LIST_SPEC: McpToolSpec = {
 
 const EVENT_DETAIL_SPEC: McpToolSpec = {
   name: TOOL_EVENT_DETAIL,
+  title: "Get event details",
+  annotations: READ_ONLY_CATALOG,
   description: `Fetch one event's full structured detail by poster_id — the fields an event list card does not carry: long \`description\`, \`end_datetime\`, performer/label \`entities\`, and all media embeds. Sections are MCP-owned projections: \`event\` (description, datetimes, tags, venue, pricing), \`entities\` (performers/labels with roles), \`media\` (poster image + up to ${MEDIA_PREVIEWS_CAP} preview URLs; has_more_previews signals truncation), \`links\` (frontend + ticketing URLs). Default sections are \`event\` and \`links\`; request others only when needed to keep payloads bounded.`,
   argsSchema: EventDetailArgsSchema,
   outputSchema: EventDetailResultSchema,

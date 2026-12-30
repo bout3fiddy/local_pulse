@@ -15,6 +15,7 @@ import { ZodError } from "zod";
 
 import {
   JsonRpcRequestSchema,
+  type McpToolAnnotations,
   ToolCallParamsSchema,
 } from "@localpulse/api-contracts";
 
@@ -163,6 +164,8 @@ async function dispatchToolCall(
 
 interface ToolsListEntry {
   readonly name: string;
+  readonly title: string;
+  readonly annotations: McpToolAnnotations;
   readonly description: string;
   readonly inputSchema: Record<string, unknown>;
   readonly outputSchema: Record<string, unknown>;
@@ -177,6 +180,8 @@ interface ToolsListEntry {
 export const TOOLS_LIST_PAYLOAD: readonly ToolsListEntry[] = Object.freeze(
   TOOLS.map((tool) => ({
     name: tool.name,
+    title: tool.title,
+    annotations: tool.annotations,
     description: tool.description,
     inputSchema: toJsonSchema(tool.inputSchema),
     outputSchema: toJsonSchema(tool.outputSchema),
