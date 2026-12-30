@@ -1,53 +1,50 @@
 # Infrastructure Agent Notes
 
-Use this file for work in `platform/infra`.
+Production runs on Railway behind Cloudflare. This file is the only runbook; other docs link here.
 
-## Focus areas
+## Services
 
-- Dockerfiles, Railway deployment configuration, Railway CLI runbooks, and environment-specific runtime config.
+- **frontend**: the web app. `Dockerfile.backend`, port 8080, health check `/health`. Serves the SolidJS SPA, the read-only API, MCP and feeds, and applies migrations on boot. Migrations must be idempotent.
+- **Postgres-DMF1**: production database.
+- **pg-backup**: `pg_dump` to R2, `Dockerfile.pgbackup`, daily at 03:00 UTC. It shows as `STOPPED` between runs. Each run overwrites the same R2 key, so only the last backup exists.
 
-## Railway topology (production)
+Dockerfiles live in `deploy/dockerfiles/`. Do not add a queue or enrichment service.
 
-- **frontend** — public web service, `Dockerfile.backend`, port 8080. Serves the SolidJS SPA and unified API (ingestion, MCP, public runtime) on Hono + Bun. Also runs `PublishService` synchronously inside the request handler and applies startup migrations on boot.
-- **Postgres-DMF1** — production database.
-- **pg-backup** — nightly pg_dump to R2.
+## Deploying the web app
 
-Shared config-as-code defaults: `railway.toml` at repo root.
-Per-service overrides are managed with `railway environment edit --service-config ...` and read back via `railway environment config --json`.
+**Merging to `main` deploys to production.** Railway watches the repo and builds when a commit touches a path in `railway.toml#watchPatterns`. There is no CI: run the affected tests and `prek` before merging.
 
-The legacy `queue-worker` / `enrichment-worker` service was decommissioned and deleted. Do not recreate it — publishing runs synchronously inside `frontend`.
-
-## Guardrails
-
-- Production runs on Railway. GCP/Terraform infrastructure has been removed.
-- Dockerfiles live in `platform/infra/deploy/dockerfiles/`. The live images are `Dockerfile.backend` (app) and `Dockerfile.pgbackup` (pg-backup service). The retired Python `Dockerfile.frontend` was deleted in WP-14; `Dockerfile.enrichment` was removed in Phase 5.
-- The frontend container runs startup migrations on its own now that there is no separate worker; ensure new migrations are idempotent.
-- Do not reintroduce a separate enrichment service. Synchronous publish is the design.
-- Environment variables and secrets are managed with `railway variable ...`; the dashboard is fallback inspection tooling.
-- GitHub runs CI, not auto-deploy. A merge to `main` does not trigger a release.
-
-## Release workflow
-
-Use `./platform/infra/scripts/deploy.sh` for all deployments.
+To deploy a branch without merging:
 
 ```bash
 ./platform/infra/scripts/deploy.sh "what changed"
 ```
 
-The script deploys the `frontend` service.
+- It uploads the working tree, uncommitted changes included. If `git status --short` is not empty and the user did not ask to deploy local changes, stop and ask.
+- The next merge to `main` replaces it, so merge the branch or the change is lost.
 
-Before deploying:
-- Run `git status --short` — if the tree is dirty and the user didn't ask to deploy local changes, stop and clarify.
-- Any branch can be deployed; do not require merging to `main` first.
+Check the rollout:
 
-Validate after rollout:
-- `railway service status --all`
-- `railway logs --service <svc> --lines 200`
-- `curl -fsS https://localpulse.nl/health`
+```bash
+railway deployment list --service frontend
+railway logs --service frontend --lines 200
+curl -fsS https://localpulse.nl/health
+```
 
-Roll back: `railway redeploy --service <service> --yes`
+The app purges its pages from Cloudflare 20 and 120 seconds after boot; look for `[edge-cache] Purge after deploy: purged` in the logs.
 
-## Deep links
+## Rolling back
 
-- `../.agents/repo-context/infra.md`
-- `../.agents/repo-context/index.md`
+Revert the commit on `main` and merge, or use **Rollback** on an older deployment in the Railway dashboard. `railway redeploy` is not a rollback: it ships the latest deployment again.
+
+## Config
+
+- `railway.toml` overrides the service settings on Railway for every deploy, so change the Dockerfile, watch patterns and restart policy there. `railway environment edit` has no effect on those.
+- Everything else (domain, health check, cron, variables) is set on Railway. Read it with `railway environment config --json`; that prints secret values, so filter out `variables`.
+- `railway environment edit` waits on stdin in a non-interactive shell. Add `< /dev/null`.
+- **pg-backup** has no repo connected, and `railway.toml` points at the web app. To redeploy it, temporarily set `dockerfilePath` to `Dockerfile.pgbackup` and `restartPolicyType` to `NEVER`, run `railway up --service pg-backup`, then restore the file. Never commit that change.
+
+## Cloudflare
+
+- The cache rule "Cache Public Feeds and API" makes public GETs on `localpulse.nl` cacheable. Lifetimes and purge tags come from the app: see `services/backend/AGENTS.md` § Edge cache.
+- `CLOUDFLARE_ZONE_ID` and `CLOUDFLARE_PURGE_TOKEN` on `frontend` allow the purge. The token can only purge `localpulse.nl`.

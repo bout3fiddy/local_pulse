@@ -1,27 +1,13 @@
-# Railway deployment defaults for Local Pulse.
-#
-# Routine production deploys are executed from the repo root with:
-#   ./platform/infra/scripts/deploy.sh "<summary>"
-#
-# This file owns only checked-in defaults that are shared by every service.
-# Per-service build/start/watch/domain/healthcheck settings are managed on
-# Railway with `railway environment edit --service-config ...` and read back via
-# `railway environment config --json`.
-#
-# Service contract:
-#   - frontend: Dockerfile.frontend, public HTTP service, /health check.
-#     PublishService and startup migrations both run inside this container;
-#     there is no separate enrichment worker.
+# Railway config for the `frontend` web app. It overrides the settings on Railway
+# for every deploy, whichever service is being deployed: read
+# platform/infra/AGENTS.md before deploying `pg-backup`.
 #
 # See: https://docs.railway.com/reference/config-as-code
 
 [build]
-# Shared default; each service sets its own Dockerfile path.
 builder = "DOCKERFILE"
-# Flip the frontend service to the TS backend image. `railway environment
-# edit` was silently no-oping against this field so we pin it in-repo
-# and let the toml override the (stale) environment value.
 dockerfilePath = "platform/infra/deploy/dockerfiles/Dockerfile.backend"
+# A merge to `main` deploys only when it touches one of these.
 watchPatterns = [
   "services/backend/**",
   "services/public-runtime/**",
@@ -35,6 +21,5 @@ watchPatterns = [
 ]
 
 [deploy]
-# Shared restart policy.
 restartPolicyType = "ON_FAILURE"
 restartPolicyMaxRetries = 3
