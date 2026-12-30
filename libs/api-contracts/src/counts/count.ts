@@ -23,6 +23,13 @@ export type BrowserCountAction = (typeof BROWSER_COUNT_ACTIONS)[number];
  */
 export type CountAction = BrowserCountAction | "feed_fetch" | "agent_surface";
 
+const BOT_RE = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit/i;
+
+/** Crawlers are not counted. Read once; the user agent is never stored. */
+export function isBot(userAgent: string | null | undefined): boolean {
+  return !userAgent || BOT_RE.test(userAgent);
+}
+
 export const COUNT_SOURCE_DIRECT = "direct";
 const COUNT_LABEL_MAX_LENGTH = 60;
 const COUNT_LABEL_RE = /^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u;

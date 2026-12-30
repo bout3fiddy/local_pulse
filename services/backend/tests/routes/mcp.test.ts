@@ -1,7 +1,7 @@
 /**
  * Integration tests for the Hono /mcp router. Verifies:
  *   - POST /mcp dispatches JSON-RPC and returns byte-equal envelopes.
- *   - GET  /mcp returns server info.
+ *   - GET  /mcp answers 405 with server info.
  *   - GET  /mcp/health returns the `{service,status:"ok"}` probe.
  *   - OPTIONS /mcp from disallowed origin → 403.
  *   - OPTIONS /mcp from localpulse.nl → 204 CORS headers.
@@ -49,9 +49,11 @@ function buildApp(): Hono<never> {
 }
 
 describe("GET /mcp", () => {
-  test("returns server info", async () => {
+  // A 200 here makes MCP clients reconnect about once a second, forever.
+  test("answers 405 so clients stop asking for a stream", async () => {
     const res = await buildApp().request("/mcp");
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(405);
+    expect(res.headers.get("Allow")).toBe("POST, OPTIONS");
     const body = (await res.json()) as {
       jsonrpc: string;
       name: string;

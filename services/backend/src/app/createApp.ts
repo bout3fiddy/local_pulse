@@ -3,8 +3,8 @@
  * daily totals behind `POST /api/count`.
  *
  * Middleware order:
- *   GZip → CORS → canonical-host → security-headers → trailing-slash
- *   → (route mounting)
+ *   GZip → CORS → canonical-host → security-headers → edge-cache
+ *   → trailing-slash → (route mounting)
  *
  * Route mounting order matters — Hono's matcher resolves in registration
  * order, so specific paths land before catch-alls. The SEO router mounts
@@ -16,6 +16,7 @@ import { Hono } from "hono";
 import { getSettings } from "../config/env";
 import type { PostgresClient } from "../db/pool";
 import type { ValidationContextVars } from "../middleware/validate";
+import { edgeCacheHeaders } from "../middleware/edge-cache";
 import { gzipMiddleware } from "../middleware/gzip";
 import {
   canonicalHost,
@@ -64,6 +65,7 @@ export function createApp(options: CreateAppOptions = {}): Hono<AppEnv> {
     app.use("*", canonicalHost());
   }
   app.use("*", securityHeaders());
+  app.use("*", edgeCacheHeaders());
   app.use("*", trailingSlashRedirect());
 
   // /health stays first so Railway's probe resolves before any user traffic.
