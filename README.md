@@ -112,46 +112,11 @@ localpulse events publish event.json poster.jpg    (or the webapp Create-draft f
 
 ## Deployment
 
-Production runs on Railway with a single app service:
+Production runs on Railway as one web app (`frontend`), a Postgres database and a nightly backup job, behind Cloudflare.
 
-- `frontend`: public runtime, SPA, ingestion APIs, MCP. Applies startup migrations on boot and runs `PublishService` synchronously in the request handler.
+**Merging to `main` deploys to production.** To deploy a branch without merging, run `./platform/infra/scripts/deploy.sh "<summary>"`.
 
-Dockerfiles live in `platform/infra/deploy/dockerfiles/`. `railway.toml` owns shared checked-in defaults only. Per-service Dockerfile paths, watch patterns, start commands, domains, and HTTP health checks are managed on Railway and should be changed with Railway CLI.
-
-### Canonical Release Path
-
-```bash
-./platform/infra/scripts/deploy.sh "<summary>"
-```
-
-### Live Config Management
-
-```bash
-# Inspect live service config
-railway environment config --json
-
-# Update per-service config
-railway environment edit --service-config frontend build.dockerfilePath platform/infra/deploy/dockerfiles/Dockerfile.backend
-
-# Manage secrets
-railway variable list --service <service> --json
-railway variable set KEY=value --service <service>
-```
-
-### Validation and Rollback
-
-Validate a release after each deploy:
-
-- `railway service status --all --json`
-- `railway logs --service frontend --lines 200 --json`
-- `curl https://localpulse.nl/health`
-
-Rollback is service-scoped:
-
-```bash
-railway deployment list --service <service> --limit 10 --json
-railway redeploy --service <service> --yes
-```
+Rollouts, rollback and config: [platform/infra/AGENTS.md](platform/infra/AGENTS.md).
 
 ### Security
 

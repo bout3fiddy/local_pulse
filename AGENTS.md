@@ -39,7 +39,7 @@
 - Disposable auth-debug mailbox credentials live under `.local/auth-mailboxes/` and must remain git-ignored.
 - Use `apply_patch` for direct patch-style edits.
 - When planning docs or workpackages reference home-scoped skills, use `~/.agents/skills/...` paths; do not point them at `~/.codex/skills/...`.
-- When the user asks to release or deploy latest changes, route to `platform/infra/AGENTS.md` and use `./platform/infra/scripts/deploy.sh`. Any branch can be deployed to production — do not require merging to `main` first.
+- Merging to `main` deploys to production. To deploy a branch without merging, use `./platform/infra/scripts/deploy.sh`. Read `platform/infra/AGENTS.md` before any release, deploy or rollback.
 - docs/ is git-ignored on purpose.
 - Backend error messages must be specific and actionable. See `services/backend/AGENTS.md` § Error message discipline. The drift test enforces; do not ship placeholder `"Failed to X"` / `"Internal server error"` / `"Not authenticated"` strings.
 
