@@ -30,13 +30,6 @@ export const RECORD_COUNT_QUERY = `
   ON CONFLICT (day, action, city, source) DO UPDATE SET total = d.total + 1
 `;
 
-const BOT_RE = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit/i;
-
-/** Read once to skip crawlers; never stored. */
-export function isBot(userAgent: string | null | undefined): boolean {
-  return !userAgent || BOT_RE.test(userAgent);
-}
-
 /** Never throws: a lost count must not break the page or feed that caused it. */
 export async function recordCount(
   sql: PostgresClient,

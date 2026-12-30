@@ -115,6 +115,11 @@ export const R2SettingsSchema = z.object({
   posterCdnPublicUrl: z.string().optional(),
 });
 
+export const EdgeCacheSettingsSchema = z.object({
+  zoneId: z.string().optional(),
+  apiToken: z.string().optional(),
+});
+
 export const GoogleSettingsSchema = z.object({
   placesApiKey: z.string().optional(),
   placesAutocompleteApiUrl: z.string().url(),
@@ -197,6 +202,7 @@ export const SettingsSchema = z.object({
   services: ServiceUrlsSchema,
   db: DatabaseSettingsSchema,
   r2: R2SettingsSchema,
+  edgeCache: EdgeCacheSettingsSchema,
   google: GoogleSettingsSchema,
   hanko: HankoSettingsSchema,
   media: MediaSettingsSchema,
@@ -274,6 +280,10 @@ function buildRaw(): unknown {
       bucketName: asOptionalString(env.R2_BUCKET_NAME),
       publicUrl: asOptionalString(env.R2_PUBLIC_URL),
       posterCdnPublicUrl: asOptionalString(env.POSTER_CDN_PUBLIC_URL),
+    },
+    edgeCache: {
+      zoneId: asOptionalString(env.CLOUDFLARE_ZONE_ID),
+      apiToken: asOptionalString(env.CLOUDFLARE_PURGE_TOKEN),
     },
     google: {
       placesApiKey: asOptionalString(env.GOOGLE_PLACES_API_KEY),

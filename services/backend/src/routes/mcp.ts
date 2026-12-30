@@ -3,7 +3,7 @@
  *
  * Endpoints:
  *   - POST /mcp          — JSON-RPC 2.0 dispatch.
- *   - GET  /mcp          — server-info (non-JSONRPC).
+ *   - GET  /mcp          — 405 with server info; there is no SSE stream.
  *   - GET  /mcp/health   — health probe.
  *
  * MCP is public (no auth). CORS is restricted to the canonical
@@ -94,14 +94,17 @@ export function registerMcpRoutes(app: Hono<AppEnv>): void {
   });
 
   app.get("/mcp", (c) => {
-    // Non-JSONRPC transport preview (for GET probes).
+    // The transport spec asks for 405 when a server offers no SSE stream. A 200
+    // reads as a dropped stream, and clients reconnect about once a second for
+    // as long as they are open. The body still tells a human what this is.
+    c.header("Allow", "POST, OPTIONS");
     return c.json({
       jsonrpc: "2.0",
       name: SERVER_NAME,
       version: SERVER_VERSION,
       protocol_version: PROTOCOL_VERSION,
       methods: ["initialize", "tools/list", "tools/call"],
-    });
+    }, 405);
   });
 
   app.get("/mcp/health", (c) => c.json({ service: "mcp", status: "ok" }));

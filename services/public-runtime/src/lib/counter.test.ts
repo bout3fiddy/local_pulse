@@ -44,6 +44,15 @@ describe('counting', () => {
     ]);
   });
 
+  it('sends nothing for a crawler', () => {
+    const agent = vi
+      .spyOn(navigator, 'userAgent', 'get')
+      .mockReturnValue('Mozilla/5.0 Chrome/159.0.0.0 (compatible; meta-webindexer/1.1 (+https://x/crawler))');
+    countVisit();
+    agent.mockRestore();
+    expect(beacon).not.toHaveBeenCalled();
+  });
+
   it('?count=off stops counting until ?count=on', () => {
     history.replaceState({}, '', '/?count=off');
     countVisit();

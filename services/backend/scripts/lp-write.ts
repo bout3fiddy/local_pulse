@@ -5,6 +5,7 @@
  * Usage (via Railway env):
  *   railway run -- bun run scripts/lp-write.ts publish <event.json> <poster-file>...
  *   railway run -- bun run scripts/lp-write.ts delete <poster_id>
+ *   railway run -- bun run scripts/lp-write.ts purge
  *   bun run scripts/lp-write.ts schema
  *
  * Never exposed over HTTP. Refuses write operations without `DATABASE_PUBLIC_URL`
@@ -22,6 +23,7 @@ import {
   type EventDraftData,
 } from "@localpulse/api-contracts";
 
+import { EDGE_TAG_DATA } from "../src/config/constants";
 import { getSettings } from "../src/config/env";
 import { closePool, getPool } from "../src/db/pool";
 import { deleteDraftInTransaction, insertDraft } from "../src/db/queries/drafts";
@@ -33,6 +35,7 @@ import {
   type UploadedArtifacts,
 } from "../src/services/drafts/media-upload/upload";
 import { validateMediaBytes } from "../src/services/drafts/media-upload/validate";
+import { purgeEdgeTags } from "../src/services/edge-cache/purge";
 import { publishDraft } from "../src/services/publish";
 import { sha256Hex } from "../src/services/publish/hash";
 import { isUuid } from "../src/shared/uuid";
@@ -46,6 +49,7 @@ function printUsage(): void {
   process.stderr.write(`Usage:
   lp-write.ts publish <event.json> <poster-file>... [--json]
   lp-write.ts delete <poster_id> [--json]
+  lp-write.ts purge
   lp-write.ts schema
 
 Requires local Railway environment (DATABASE_PUBLIC_URL or DATABASE_URL + R2_*).
@@ -95,6 +99,20 @@ export async function readEventJson(pathArg: string): Promise<EventDraftData> {
   }
 
   return EventDraftDataSchema.parse(raw);
+}
+
+/** Show the change on the site now instead of when the edge copy expires. */
+async function purgeEventData(): Promise<boolean> {
+  const outcome = await purgeEdgeTags([EDGE_TAG_DATA]);
+  if (outcome.status === "purged") return true;
+  const reason =
+    outcome.status === "failed"
+      ? outcome.reason
+      : "CLOUDFLARE_ZONE_ID / CLOUDFLARE_PURGE_TOKEN are not set";
+  process.stderr.write(
+    `Edge cache not purged (${reason}). The site shows the old data until the edge copy expires; \`lp-write.ts purge\` retries.\n`,
+  );
+  return false;
 }
 
 async function runPublish(args: string[], jsonOutput: boolean): Promise<void> {
@@ -196,6 +214,8 @@ async function runPublish(args: string[], jsonOutput: boolean): Promise<void> {
       },
     );
 
+    await purgeEventData();
+
     const fullUrl = result.event_url.startsWith("http")
       ? result.event_url
       : `${settings.services.siteUrl.replace(/\/$/, "")}${result.event_url}`;
@@ -247,6 +267,7 @@ async function runDelete(args: string[], jsonOutput: boolean): Promise<void> {
     if (!deleted) {
       throw new Error(`Poster ${posterId} not found in Postgres.`);
     }
+    await purgeEventData();
 
     if (jsonOutput) {
       process.stdout.write(
@@ -281,8 +302,11 @@ async function main(): Promise<void> {
     case "delete":
       await runDelete(rest, jsonOutput);
       return;
+    case "purge":
+      if (!(await purgeEventData())) process.exitCode = 1;
+      return;
     default:
-      throw new Error(`Unknown command: ${command}. Expected publish | delete | schema.`);
+      throw new Error(`Unknown command: ${command}. Expected publish | delete | purge | schema.`);
   }
 }
 

@@ -53,6 +53,16 @@ it here via `validateBody(SchemaName)`.
 - `scripts/dedupe-report.ts <city-feed.json>...` lists likely duplicates already
   published, by the same rules. It deletes nothing.
 
+## Edge cache
+
+- `middleware/edge-cache.ts` is the only place that sets edge lifetimes and
+  `Cache-Tag`. Routes set `Cache-Control` for browsers; `no-store` opts out.
+- `services/edge-cache/purge.ts` drops tags: `page` after a deploy (from
+  `server.ts`), `data` after `lp-write.ts publish | delete | purge`. It needs
+  `CLOUDFLARE_ZONE_ID` + `CLOUDFLARE_PURGE_TOKEN`; without them lifetimes are minutes.
+- Never put a current timestamp or random value in a GET URL: each one is a miss.
+- `GET /mcp` must stay 405. A 200 makes every open MCP client reconnect in a loop.
+
 ## Migration runner
 
 - Reads `.sql` files from `platform/database/postgres/migrations/` (glob +

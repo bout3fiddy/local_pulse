@@ -50,8 +50,8 @@ export function useEventPageSimilar(args: {
       return { city, excludeId: pid, eventType: args.detail()?.event.event_type ?? null };
     },
     async (input) => {
-      const windowStart = new Date().toISOString();
-      const baseQuery = { city: input.city, limit: 8, window_start: windowStart };
+      // A timestamp here would make every page view its own URL, so never a cache hit.
+      const baseQuery = { city: input.city, limit: 8, time_intent: 'upcoming' as const };
 
       try {
         if (input.eventType) {

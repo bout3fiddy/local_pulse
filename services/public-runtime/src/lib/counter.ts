@@ -9,6 +9,7 @@
 import {
   COUNT_SOURCE_DIRECT,
   createCitySlug,
+  isBot,
   normalizeCountLabel,
   type BrowserCountAction,
 } from '@localpulse/api-contracts';
@@ -41,6 +42,8 @@ export function resolveSource(search: string, referrer: string, ownHost: string)
 
 export function count(action: BrowserCountAction, city: string | null | undefined): void {
   if (typeof navigator.sendBeacon !== 'function' || safeGetItem(OFF_KEY)) return;
+  // The server drops these anyway, and a POST can never be cached.
+  if (isBot(navigator.userAgent)) return;
   const body = JSON.stringify({ action, city: normalizeCountLabel(city), source });
   navigator.sendBeacon('/api/count', new Blob([body], { type: 'application/json' }));
 }

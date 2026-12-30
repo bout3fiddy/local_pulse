@@ -7,12 +7,12 @@
 
 import type { Hono } from "hono";
 
-import { CountRequestSchema, type CountRequest } from "@localpulse/api-contracts";
+import { CountRequestSchema, isBot, type CountRequest } from "@localpulse/api-contracts";
 
 import type { AppEnv } from "../app/createApp";
 import { getPool, type PostgresClient } from "../db/pool";
 import { validateBody } from "../middleware/validate";
-import { isBot, recordCount } from "../services/counts/record";
+import { recordCount } from "../services/counts/record";
 
 export function registerCountRoutes(
   app: Hono<AppEnv>,

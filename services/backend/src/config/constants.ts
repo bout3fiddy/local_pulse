@@ -6,7 +6,16 @@
 
 const STATIC_CACHE_MAX_AGE_SECONDS = 31_536_000;
 export const STATIC_CACHE_CONTROL = `public, max-age=${STATIC_CACHE_MAX_AGE_SECONDS}, immutable`;
-export const HTML_CACHE_CONTROL = "no-store";
+// Browsers recheck HTML on every visit so a deploy never strands them on old
+// asset names. The edge lifetime is set in `middleware/edge-cache.ts`.
+export const HTML_CACHE_CONTROL = "no-cache";
+
+/** Changes on deploy: HTML shells, docs, PWA assets. */
+export const EDGE_TAG_PAGE = "page";
+/** Changes on publish: event lists, feeds, event pages. */
+export const EDGE_TAG_DATA = "data";
+export type EdgeTag = typeof EDGE_TAG_PAGE | typeof EDGE_TAG_DATA;
+
 export const SERVICE_WORKER_CACHE_CONTROL = "no-cache";
 // PWA install assets (manifest + apple-touch / android icons) live at fixed
 // root URLs because the manifest spec and `<link rel="apple-touch-icon">`

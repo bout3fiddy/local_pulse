@@ -13,6 +13,7 @@ import type { Hono } from "hono";
 
 import {
   CatalogListEventSchema,
+  isBot,
   runOccurrences,
   runToIcal,
   runDayKey,
@@ -30,7 +31,7 @@ import {
   EVENTS_CACHE_SWR_SECONDS,
 } from "../db/queries/events-constants";
 import { getCatalog, getCityCatalogFeed } from "../services/events/read-service";
-import { isBot, recordAgentSurface, recordCount } from "../services/counts/record";
+import { recordAgentSurface, recordCount } from "../services/counts/record";
 import { buildEventPathFromSearchBlob, toAbsoluteUrl } from "../services/seo/url";
 import { codedError } from "../shared/error-responses";
 import { parseIsoToDate } from "../shared/time-utils";
