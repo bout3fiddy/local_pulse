@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogResponse, CityCatalogResponse } from '@/lib/api/catalog';
@@ -117,28 +117,31 @@ describe('CityView', () => {
     fetchCatalogMock.mockResolvedValue(SAMPLE_CATALOG);
   });
 
-  it('renders city heading, evening & late buckets, collapsed before-18:00 accordion, and tomorrow rows', async () => {
-    renderCityView();
+  it('renders city heading, highlights strip, evening & late buckets, collapsed before-18:00 accordion, and tomorrow rows', async () => {
+    const { container } = renderCityView();
 
-    expect(await screen.findByRole('heading', { name: 'Amsterdam', level: 1 })).toBeInTheDocument();
-    expect(await screen.findByText('Cocktails & Comedy')).toBeInTheDocument();
-    expect(screen.getByText('Hang Youth: Hardkoor Nachtmis')).toBeInTheDocument();
-    expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
+    await waitFor(() => expect(container.querySelector('.city-stream')).toBeTruthy());
+    const stream = () => within(container.querySelector('.city-stream') as HTMLElement);
+    expect(await stream().findByText('Cocktails & Comedy')).toBeInTheDocument();
+    expect(stream().getByText('Hang Youth: Hardkoor Nachtmis')).toBeInTheDocument();
+    expect(stream().getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
 
     // Before 18:00 event starts collapsed
-    expect(screen.queryByText('Morning Exhibition')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /before 18:00/i }));
-    expect(screen.getByText('Morning Exhibition')).toBeInTheDocument();
+    expect(stream().queryByText('Morning Exhibition')).not.toBeInTheDocument();
+    fireEvent.click(stream().getByRole('button', { name: /before 18:00/i }));
+    expect(stream().getByText('Morning Exhibition')).toBeInTheDocument();
   });
 
   it('filters by kind tab, family friendly, and free toggle buttons', async () => {
-    renderCityView();
+    const { container } = renderCityView();
+    await screen.findByRole('heading', { name: 'Amsterdam', level: 1 });
+    const stream = () => within(container.querySelector('.city-stream') as HTMLElement);
 
-    await screen.findByText('Cocktails & Comedy');
+    await stream().findByText('Cocktails & Comedy');
 
     fireEvent.click(screen.getByRole('tab', { name: /concert/i }));
-    expect(screen.getByText('Hang Youth: Hardkoor Nachtmis')).toBeInTheDocument();
-    expect(screen.queryByText('Cocktails & Comedy')).not.toBeInTheDocument();
+    expect(stream().getByText('Hang Youth: Hardkoor Nachtmis')).toBeInTheDocument();
+    expect(stream().queryByText('Cocktails & Comedy')).not.toBeInTheDocument();
 
     // Reset to Everything and toggle Free
     fireEvent.click(screen.getByRole('tab', { name: /everything/i }));
@@ -146,45 +149,51 @@ describe('CityView', () => {
     fireEvent.click(freeBtn);
     expect(freeBtn).toHaveAttribute('aria-pressed', 'true');
 
-    expect(screen.queryByText('Cocktails & Comedy')).not.toBeInTheDocument();
-    expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
+    expect(stream().queryByText('Cocktails & Comedy')).not.toBeInTheDocument();
+    expect(stream().getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
 
     // Toggle Family friendly button (0 today, 1 tomorrow, 1 in 3 days -> auto-refocuses to tomorrow and continues into following days)
     fireEvent.click(freeBtn);
     const familyBtn = screen.getByRole('button', { name: /^family friendly/i });
     fireEvent.click(familyBtn);
     expect(familyBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
-    expect(screen.getByText('Puppet Theatre Afternoon')).toBeInTheDocument();
+    expect(stream().getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
+    expect(stream().getByText('Puppet Theatre Afternoon')).toBeInTheDocument();
 
     // Undoing Family friendly restores the original Today view
     fireEvent.click(familyBtn);
     expect(familyBtn).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByText('Cocktails & Comedy')).toBeInTheDocument();
+    expect(stream().getByText('Cocktails & Comedy')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /back to today/i })).not.toBeInTheDocument();
   });
 
   it('keeps the kind and Free filters when the date changes', async () => {
-    renderCityView();
-    await screen.findByText('Cocktails & Comedy');
+    const { container } = renderCityView();
+    await screen.findByRole('heading', { name: 'Amsterdam', level: 1 });
+    const stream = () => within(container.querySelector('.city-stream') as HTMLElement);
+    await stream().findByText('Cocktails & Comedy');
 
     // The only market is tomorrow, so the date moves by itself.
     fireEvent.click(screen.getByRole('tab', { name: /market/i }));
     await waitFor(() => expect(window.location.search).toContain('date='));
     expect(screen.getByRole('tab', { name: /market/i })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByText('Puppet Theatre Afternoon')).not.toBeInTheDocument();
+    expect(stream().queryByText('Puppet Theatre Afternoon')).not.toBeInTheDocument();
   });
 
   it('keeps a Free link filtered after loading', async () => {
-    renderCityView('?free=1');
-    expect(await screen.findByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
+    const { container } = renderCityView('?free=1');
+    await waitFor(() => expect(container.querySelector('.city-stream')).toBeTruthy());
+    const stream = () => within(container.querySelector('.city-stream') as HTMLElement);
+    expect(await stream().findByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^free/i })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByText('Cocktails & Comedy')).not.toBeInTheDocument();
+    expect(stream().queryByText('Cocktails & Comedy')).not.toBeInTheDocument();
   });
 
   it('draws the empty stage only when filters leave zero matching events', async () => {
     const { container } = renderCityView();
-    await screen.findByText('Cocktails & Comedy');
+    await screen.findByRole('heading', { name: 'Amsterdam', level: 1 });
+    const stream = () => within(container.querySelector('.city-stream') as HTMLElement);
+    await stream().findByText('Cocktails & Comedy');
     expect(container.querySelector('.city-empty-art')).not.toBeInTheDocument();
 
     // Combining Family friendly + concert leaves 0 events on any date
@@ -217,7 +226,9 @@ describe('CityView', () => {
 
   it('swaps a poster that fails to load for a plain block', async () => {
     const { container } = renderCityView();
-    await screen.findByText('Cocktails & Comedy');
+    await screen.findByRole('heading', { name: 'Amsterdam', level: 1 });
+    const stream = within(container.querySelector('.city-stream') as HTMLElement);
+    await stream.findByText('Cocktails & Comedy');
 
     const before = container.querySelectorAll('img.city-event-thumb').length;
     fireEvent.error(container.querySelector('img.city-event-thumb')!);
@@ -229,10 +240,12 @@ describe('CityView', () => {
   it('restores filters, date selection, and scroll position from history state on Back', async () => {
     const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     const first = renderCityView();
-    await screen.findByText('Cocktails & Comedy');
+    await screen.findByRole('heading', { name: 'Amsterdam', level: 1 });
+    const stream1 = within(first.container.querySelector('.city-stream') as HTMLElement);
+    await stream1.findByText('Cocktails & Comedy');
 
     fireEvent.click(screen.getByRole('button', { name: /^family friendly/i }));
-    expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
+    expect(stream1.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
 
     // Simulate user scrolling down before navigating away
     window.history.replaceState(
@@ -248,7 +261,7 @@ describe('CityView', () => {
     first.unmount();
 
     // Re-mounting on the same history entry (browser Back) restores filters & scroll
-    render(() => (
+    const second = render(() => (
       <Router root={(props) => props.children}>
         <Route path="/cities/:citySlug" component={CityView} />
       </Router>
@@ -258,7 +271,8 @@ describe('CityView', () => {
       'aria-pressed',
       'true',
     );
-    expect(screen.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
+    const stream2 = within(second.container.querySelector('.city-stream') as HTMLElement);
+    expect(stream2.getByText('The Vinyl Countdown Record Market')).toBeInTheDocument();
     await new Promise((r) => window.requestAnimationFrame(r));
     expect(scrollToSpy).toHaveBeenCalledWith(0, 640);
     scrollToSpy.mockRestore();
