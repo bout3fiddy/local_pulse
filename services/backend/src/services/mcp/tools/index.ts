@@ -12,6 +12,7 @@ import {
   TOOL_CITIES_LIST,
   TOOL_EVENTS_LIST,
   TOOL_EVENT_DETAIL,
+  type McpToolAnnotations,
   type McpToolName,
 } from "@localpulse/api-contracts";
 
@@ -40,6 +41,8 @@ export interface ToolDefinition<
   TResult extends ToolResult = ToolResult,
 > {
   readonly name: string;
+  readonly title: string;
+  readonly annotations: McpToolAnnotations;
   readonly description: string;
   readonly inputSchema: ZodTypeAny;
   readonly outputSchema: ZodTypeAny;
@@ -64,6 +67,8 @@ const RENDERERS: Record<McpToolName, ToolRenderer> = {
 
 export const TOOLS: readonly ToolDefinition[] = MCP_TOOL_LIST.map((spec) => ({
   name: spec.name,
+  title: spec.title,
+  annotations: spec.annotations,
   description: spec.description,
   inputSchema: spec.argsSchema,
   outputSchema: spec.outputSchema,
