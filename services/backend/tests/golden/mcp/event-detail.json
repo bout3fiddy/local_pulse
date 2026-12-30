@@ -66,7 +66,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Event: Jazz at Paradiso"
+            "text": "Event: Jazz at Paradiso\n{\"poster_id\":\"11111111-1111-4111-8111-111111111111\",\"frontend_url\":\"https://localpulse.nl/events/amsterdam/e/jazz-at-paradiso--11111111-1111-4111-8111-111111111111\",\"sections\":{\"event\":{\"poster_id\":\"11111111-1111-4111-8111-111111111111\",\"title\":\"Jazz at Paradiso\",\"description\":\"A Tuesday-night trio session in the main hall.\",\"event_datetime\":\"2026-06-12T20:00:00+02:00\",\"end_datetime\":\"2026-06-12T23:30:00+02:00\",\"tags\":[\"jazz\",\"live\"],\"venue\":{\"name\":\"Paradiso\",\"city\":\"Amsterdam\"},\"pricing\":{\"free\":false,\"amount\":18,\"min\":null,\"max\":null,\"currency\":\"EUR\",\"price_unknown\":false}},\"entities\":[{\"entity_id\":42,\"name\":\"Artist X\",\"role\":\"headliner\"}],\"media\":{\"poster_image_url\":\"https://cdn.localpulse.nl/posters/abc.jpg\",\"previews\":[\"https://artistx.bandcamp.com/album/one\"],\"has_more_previews\":false},\"links\":{\"frontend_url\":\"https://localpulse.nl/events/amsterdam/e/jazz-at-paradiso--11111111-1111-4111-8111-111111111111\",\"ticketing_url\":\"https://shop.example.com/jazz-paradiso\"}},\"available_sections\":[\"event\",\"entities\",\"media\",\"links\"]}"
           }
         ],
         "isError": false

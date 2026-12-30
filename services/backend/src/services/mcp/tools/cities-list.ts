@@ -37,5 +37,5 @@ export async function handleCitiesList(
 
 export function toolText(result: CitiesListResult): string {
   const count = result.cities.length;
-  return `${count} cit${count === 1 ? "y" : "ies"} (${result.total_events} upcoming events)`;
+  return `${count} cit${count === 1 ? "y" : "ies"} (${result.total_events} upcoming events)\n${JSON.stringify(result)}`;
 }

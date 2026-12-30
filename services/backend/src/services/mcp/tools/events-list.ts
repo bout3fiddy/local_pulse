@@ -10,6 +10,7 @@ import { z } from "zod";
 import {
   EventsListArgsSchema,
   type EventsListResult,
+  type McpCard,
 } from "@localpulse/api-contracts";
 
 import { getSettings } from "../../../config/env";
@@ -23,6 +24,8 @@ import { toCard } from "./projections";
 
 const TIMEZONE_HINT =
   "timezone must be a valid IANA timezone (e.g. Europe/Amsterdam) and requires time_intent.";
+
+const TEXT_TAGS_CAP = 3;
 
 export type EventsListInput = z.infer<typeof EventsListArgsSchema>;
 export type { EventsListResult };
@@ -90,5 +93,50 @@ export async function handleEventsList(
 
 export function toolText(result: EventsListResult): string {
   const count = result.results.length;
-  return `${count} event${count === 1 ? "" : "s"} returned`;
+  const lines = [`${count} event${count === 1 ? "" : "s"} returned`];
+  if (count > 0) {
+    lines.push(
+      "Format: title | start (ISO 8601; Z means UTC) | venue, city | price | tags | link",
+      ...result.results.map(eventLine),
+    );
+  }
+  if (result.next_offset !== null) {
+    lines.push(`More events available: call again with offset=${result.next_offset}.`);
+  }
+  return lines.join("\n");
+}
+
+// Some MCP clients show the model only `content` text and drop
+// `structuredContent`, so every event must be readable here. One compact line
+// each: a full JSON copy of a large page overflows client result limits.
+function eventLine(card: McpCard): string {
+  return [
+    card.title,
+    startText(card),
+    [card.venue_name, card.venue_city].filter(Boolean).join(", ") || "venue unknown",
+    priceText(card.pricing),
+    card.tags.slice(0, TEXT_TAGS_CAP).join(", ") || "no tags",
+    card.frontend_url,
+  ]
+    .map((field) => field.replace(/\s+/g, " ").trim())
+    .join(" | ");
+}
+
+function startText(card: McpCard): string {
+  if (!card.event_datetime) return "date unknown";
+  return card.start_time_unknown
+    ? `${card.event_datetime} (start time unknown)`
+    : card.event_datetime;
+}
+
+function priceText(pricing: McpCard["pricing"]): string {
+  if (!pricing) return "price unknown";
+  if (pricing.free) return "free";
+  const { amount, min, max } = pricing;
+  const currency = pricing.currency ? `${pricing.currency} ` : "";
+  if (min !== null && max !== null && min !== max) return `${currency}${min}-${max}`;
+  if (amount !== null) return `${currency}${amount}`;
+  if (min !== null) return max === min ? `${currency}${min}` : `from ${currency}${min}`;
+  if (max !== null) return `up to ${currency}${max}`;
+  return "price unknown";
 }
