@@ -11,6 +11,7 @@ export const CURRENCY_SYMBOLS: Record<string, string> = {
   EUR: '€',
   USD: '$',
   GBP: '£',
+  INR: '₹',
 };
 const DEFAULT_CURRENCY_SYMBOL = '$';
 
