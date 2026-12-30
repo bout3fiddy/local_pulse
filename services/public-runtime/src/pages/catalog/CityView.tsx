@@ -1095,7 +1095,7 @@ export default function CityView() {
 
                     {/* Next week (+ expandable following weeks) */}
                     <section id="section-next-week" class="city-stream-section city-stream-section--spaced">
-                      <For each={visibleWeeks()}>
+                      <For each={visibleWeeks().filter((week) => week.total > 0)}>
                         {(week) => (
                           <div class="city-week-block">
                             <div class="city-stream-day-head city-stream-day-head--ruled ink-rule">
@@ -1128,7 +1128,7 @@ export default function CityView() {
                             </div>
 
                             <div class="city-week-days">
-                              <For each={week.days}>
+                              <For each={week.days.filter((day) => day.events.length > 0)}>
                                 {(day) => {
                                   const isOpen = () => !!expandedWeekDays()[day.dayKey];
                                   return (
