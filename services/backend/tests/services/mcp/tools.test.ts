@@ -107,6 +107,7 @@ describe("tools/call — localpulse.cities.list", () => {
     expect(body.result.structuredContent.cities).toHaveLength(1);
     expect(body.result.structuredContent.cities[0]!.json_url).toBe("/amsterdam.json");
     expect(body.result.content[0]!.text).toContain("1 city");
+    expect(body.result.content[0]!.text).toContain('"city":"Amsterdam"');
   });
 });
 
@@ -167,6 +168,50 @@ describe("tools/call — localpulse.events.list", () => {
     expect(body.result.structuredContent.offset).toBe(500);
     expect(body.result.structuredContent.limit).toBe(250);
     expect(body.result.structuredContent.next_offset).toBe(750);
+  });
+
+  test("text content carries every event for clients that ignore structuredContent", async () => {
+    const base = {
+      event_datetime: "2027-01-07T20:00:00.000Z",
+      start_time_unknown: false,
+      venue_name: "TivoliVredenburg",
+      venue_city: "Utrecht",
+      tags: ["jazz", "live", "free", "fourth"],
+      ticketing_url: null,
+      embed_urls: [],
+      poster_url: "/posters/x.jpg",
+      poster_media: [],
+    };
+    listEventsMock.mockImplementation(async () => [
+      { ...base, poster_id: "poster-text-0001", title: "Ultra\nJazz", pricing: { free: true } },
+      {
+        ...base,
+        poster_id: "poster-text-0002",
+        title: "Quintet",
+        event_datetime: "2027-01-31",
+        start_time_unknown: true,
+        pricing: { free: false, min: 13.5, max: 27, currency: "EUR" },
+      },
+      { ...base, poster_id: "poster-text-0003", title: "Next page", pricing: null },
+    ]);
+    const outcome = await dispatchJsonRpc(
+      toolCall(6, "localpulse.events.list", { city: "utrecht", limit: 2 }),
+    );
+    if (outcome.kind !== "response") throw new Error("expected a response");
+    const { result } = outcome.body as {
+      result: {
+        structuredContent: { results: Array<{ frontend_url: string }> };
+        content: Array<{ text: string }>;
+      };
+    };
+    const [first, second] = result.structuredContent.results;
+    expect(result.content[0]!.text.split("\n")).toEqual([
+      "2 events returned",
+      "Format: title | start (ISO 8601; Z means UTC) | venue, city | price | tags | link",
+      `Ultra Jazz | 2027-01-07T20:00:00.000Z | TivoliVredenburg, Utrecht | free | jazz, live, free | ${first!.frontend_url}`,
+      `Quintet | 2027-01-31 (start time unknown) | TivoliVredenburg, Utrecht | EUR 13.5-27 | jazz, live, free | ${second!.frontend_url}`,
+      "More events available: call again with offset=2.",
+    ]);
   });
 
   test("rejects unknown query field with -32602", async () => {

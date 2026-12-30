@@ -87,5 +87,5 @@ export async function handleEventDetail(
 
 export function toolText(result: EventDetailResult): string {
   const title = result.sections.event?.title ?? result.poster_id;
-  return `Event: ${title}`;
+  return `Event: ${title}\n${JSON.stringify(result)}`;
 }
