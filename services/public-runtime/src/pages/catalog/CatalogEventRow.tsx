@@ -27,7 +27,7 @@ export default function CatalogEventRow(props: CatalogEventRowProps) {
     const iso = props.dayKey
       ? getEventPrimaryIsoForDay(props.event, props.dayKey)
       : (props.event.event_datetime ?? props.event.event_datetimes?.[0] ?? null);
-    return props.event.start_time_unknown ? 'Time?' : formatEventTimeOrEmpty(iso);
+    return props.event.start_time_unknown ? '' : formatEventTimeOrEmpty(iso);
   };
 
   const leadingTitle = () =>
