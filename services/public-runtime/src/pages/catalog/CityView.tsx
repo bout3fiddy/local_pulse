@@ -24,13 +24,16 @@ import InkVignette from '@/components/ui/InkVignette';
 import { landmarkFor } from '@/lib/ink/landmarks';
 import CalendarRail, { type CalendarSelection } from './CalendarRail';
 import CatalogEventRow from './CatalogEventRow';
+import CatalogPoster from './CatalogPoster';
 import ChevronDownIcon from './ChevronDownIcon';
+import { createEventPath } from '@/utils/event';
 import {
   addDaysToKey,
   bucketTodayEvents,
   formatCount,
   formatDayMonth,
   formatEventKindLabel,
+  formatEventRowPrice,
   formatLongDayHeading,
   formatNumber,
   formatShortDayHeading,
@@ -381,6 +384,48 @@ export default function CityView() {
   });
 
   const eventsByDay = createMemo(() => indexEventsByDay(filteredEvents()));
+
+  // Non-calendar highlights strip shown above the calendar view so every city feels alive immediately.
+  const highlightEvents = createMemo(() => {
+    const pool = filteredEvents().filter((ev) => Boolean(ev.poster_url));
+    const source = pool.length > 0 ? pool : filteredEvents();
+    const picked: typeof source = [];
+    const seenIds = new Set<string>();
+    const seenVenues = new Set<string>();
+    const seenKinds = new Set<string>();
+    const maxItems = 6;
+
+    // Pass 1: maximize diversity across venues and event types
+    for (const ev of source) {
+      if (picked.length >= maxItems) break;
+      const venue = (ev.venue_name ?? '').trim().toLowerCase();
+      const kind = formatEventKindLabel(ev.event_type) ?? '';
+      if (venue && seenVenues.has(venue)) continue;
+      if (kind && seenKinds.has(kind)) continue;
+      picked.push(ev);
+      seenIds.add(ev.poster_id);
+      if (venue) seenVenues.add(venue);
+      if (kind) seenKinds.add(kind);
+    }
+    // Pass 2: fill remaining slots with distinct venues
+    for (const ev of source) {
+      if (picked.length >= maxItems) break;
+      if (seenIds.has(ev.poster_id)) continue;
+      const venue = (ev.venue_name ?? '').trim().toLowerCase();
+      if (venue && seenVenues.has(venue)) continue;
+      picked.push(ev);
+      seenIds.add(ev.poster_id);
+      if (venue) seenVenues.add(venue);
+    }
+    // Pass 3: top up if a city has few venues
+    for (const ev of source) {
+      if (picked.length >= maxItems) break;
+      if (seenIds.has(ev.poster_id)) continue;
+      picked.push(ev);
+      seenIds.add(ev.poster_id);
+    }
+    return picked;
+  });
 
   const countsByDay = createMemo(() => {
     const counts = new Map<string, number>();
@@ -745,6 +790,48 @@ export default function CityView() {
               </A>
             </Show>
           </div>
+        </Show>
+
+        <Show when={!cityData.error && highlightEvents().length > 0}>
+          <section class="city-highlights ink-rule ink-rule--bottom" aria-label={`What's happening in ${cityName()}`}>
+            <div class="city-highlights-head">
+              <h2 class="city-highlights-title">What’s happening in {cityName()}</h2>
+              <a href="#section-today" class="city-highlights-jump">
+                Browse calendar ↓
+              </a>
+            </div>
+            <div class="city-highlights-grid">
+              <For each={highlightEvents()}>
+                {(ev) => {
+                  const kind = () => formatEventKindLabel(ev.event_type);
+                  const price = () => formatEventRowPrice(ev.pricing);
+                  return (
+                    <A href={createEventPath(ev)} class="city-highlight-card">
+                      <div class="city-highlight-poster-wrap">
+                        <CatalogPoster src={ev.poster_url} class="city-highlight-poster" />
+                      </div>
+                      <div class="city-highlight-body">
+                        <span class="city-highlight-title">{ev.title}</span>
+                        <span class="city-highlight-meta">
+                          <Show when={kind()}>
+                            <span>{kind()}</span>
+                          </Show>
+                          <Show when={ev.venue_name}>
+                            <span>{ev.venue_name}</span>
+                          </Show>
+                        </span>
+                        <Show when={price().text}>
+                          <span class="city-highlight-price catalog-tabular">
+                            {price().text}
+                          </span>
+                        </Show>
+                      </div>
+                    </A>
+                  );
+                }}
+              </For>
+            </div>
+          </section>
         </Show>
 
         <Show when={!cityData.error}>
