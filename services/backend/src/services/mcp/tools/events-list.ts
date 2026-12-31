@@ -94,7 +94,11 @@ export async function handleEventsList(
 export function toolText(result: EventsListResult): string {
   const count = result.results.length;
   const lines = [`${count} event${count === 1 ? "" : "s"} returned`];
-  if (count > 0) {
+  if (count === 0) {
+    lines.push(
+      "Tip: omit `kind` for genres, artists, or keywords (it only matches broad event types). Fetch the city/date window without `kind` — or fetch https://localpulse.nl/{city}.json — and filter locally.",
+    );
+  } else {
     lines.push(
       "Format: title | start (ISO 8601; Z means UTC) | venue, city | price | tags | link",
       ...result.results.map(eventLine),

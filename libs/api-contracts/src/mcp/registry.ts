@@ -108,7 +108,7 @@ const EVENTS_LIST_SPEC: McpToolSpec = {
   title: "List events",
   annotations: READ_ONLY_CATALOG,
   description:
-    "List upcoming structured events with optional filters (city, date_from, date_to, time_intent, kind, free). Returns compact cards (title, datetime, venue, city, tags, pricing, ticketing URL, up to 3 preview URLs, frontend_url) sorted by start time ascending. Supports up to 1000 items per call and unbounded SQL offset pagination.",
+    "List upcoming structured events filtered by city, date window, time_intent, free, or broad kind. Do not pass genres, artists, or keywords in kind — fetch the city/date window (default 50/page, paginate with offset) or the edge-cached https://localpulse.nl/{city}.json feed and filter locally. Returns compact cards (title, datetime, venue, city, tags, pricing, ticketing URL, up to 3 preview URLs, frontend_url) sorted by start time ascending.",
   argsSchema: EventsListArgsSchema,
   outputSchema: EventsListResultSchema,
   limits: [
