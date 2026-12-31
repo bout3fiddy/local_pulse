@@ -16,6 +16,11 @@ Read-only structured local-events data catalog for the Netherlands.
 Consume direct city JSON/iCalendar feeds, MCP tools, REST endpoints, or the
 read-only \`localpulse\` CLI — no authentication required.
 
+## How to query
+
+- For genre, artist, venue, or vibe queries, fetch the edge-cached city JSON feed (\`${absTemplate("/{city}.json")}\`) or paginate \`localpulse.events.list\` by \`city\` + \`date_from\`/\`date_to\` (50–100/page) and filter locally.
+- Do **not** pass genres or keywords in \`kind\` — \`kind\` only matches broad event types (e.g. \`concert\`, \`exhibition\`, \`club\`, \`workshop\`).
+
 ## Machine-readable surfaces
 
 - LLM / agent guide: ${abs("/llms.txt")}

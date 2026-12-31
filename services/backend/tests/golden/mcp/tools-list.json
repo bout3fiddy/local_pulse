@@ -78,7 +78,7 @@
         "destructiveHint": false,
         "openWorldHint": false
       },
-      "description": "List upcoming structured events with optional filters (city, date_from, date_to, time_intent, kind, free). Returns compact cards (title, datetime, venue, city, tags, pricing, ticketing URL, up to 3 preview URLs, frontend_url) sorted by start time ascending. Supports up to 1000 items per call and unbounded SQL offset pagination.",
+      "description": "List upcoming structured events filtered by city, date window, time_intent, free, or broad kind. Do not pass genres, artists, or keywords in kind — fetch the city/date window (default 50/page, paginate with offset) or the edge-cached https://localpulse.nl/{city}.json feed and filter locally. Returns compact cards (title, datetime, venue, city, tags, pricing, ticketing URL, up to 3 preview URLs, frontend_url) sorted by start time ascending.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -92,7 +92,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "City name or slug (e.g. utrecht, amsterdam). Call localpulse.cities.list to see all cities."
           },
           "date_from": {
             "anyOf": [
@@ -103,7 +104,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Inclusive window start as ISO-8601 date or datetime (e.g. 2027-01-01)."
           },
           "date_to": {
             "anyOf": [
@@ -114,7 +116,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Inclusive window end as ISO-8601 date or datetime (e.g. 2027-01-31)."
           },
           "time_intent": {
             "anyOf": [
@@ -129,7 +132,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Relative time shortcut (e.g. today, this_weekend, upcoming)."
           },
           "timezone": {
             "anyOf": [
@@ -140,7 +144,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "IANA timezone (e.g. Europe/Amsterdam); required only when time_intent is set."
           },
           "kind": {
             "anyOf": [
@@ -152,24 +157,28 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Broad event type only (e.g. concert, exhibition, club, workshop) — NOT a genre, artist, or keyword filter. Omit kind and filter results locally for genres like jazz or techno."
           },
           "free": {
             "type": [
               "boolean",
               "null"
-            ]
+            ],
+            "description": "Set true to return only free events."
           },
           "limit": {
             "type": "integer",
             "minimum": 1,
             "maximum": 1000,
-            "default": 50
+            "default": 50,
+            "description": "Page size (default 50, max 1000). Keep pages moderate (50-100) to avoid client truncation."
           },
           "offset": {
             "type": "integer",
             "minimum": 0,
-            "default": 0
+            "default": 0,
+            "description": "Pagination offset; pass next_offset from the previous response to continue."
           }
         },
         "additionalProperties": false

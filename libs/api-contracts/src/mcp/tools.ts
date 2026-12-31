@@ -49,20 +49,61 @@ export type CitiesListResult = z.infer<typeof CitiesListResultSchema>;
 
 export const EventsListArgsSchema = z
   .object({
-    city: z.string().min(1).max(120).nullable().optional(),
-    date_from: z.string().max(64).nullable().optional(),
-    date_to: z.string().max(64).nullable().optional(),
-    time_intent: z.enum(EVENTS_LIST_TIME_INTENT_VALUES).nullable().optional(),
-    timezone: z.string().max(64).nullable().optional(),
-    kind: z.string().min(1).max(64).nullable().optional(),
-    free: z.boolean().nullable().optional(),
+    city: z
+      .string()
+      .min(1)
+      .max(120)
+      .nullable()
+      .optional()
+      .describe("City name or slug (e.g. utrecht, amsterdam). Call localpulse.cities.list to see all cities."),
+    date_from: z
+      .string()
+      .max(64)
+      .nullable()
+      .optional()
+      .describe("Inclusive window start as ISO-8601 date or datetime (e.g. 2027-01-01)."),
+    date_to: z
+      .string()
+      .max(64)
+      .nullable()
+      .optional()
+      .describe("Inclusive window end as ISO-8601 date or datetime (e.g. 2027-01-31)."),
+    time_intent: z
+      .enum(EVENTS_LIST_TIME_INTENT_VALUES)
+      .nullable()
+      .optional()
+      .describe("Relative time shortcut (e.g. today, this_weekend, upcoming)."),
+    timezone: z
+      .string()
+      .max(64)
+      .nullable()
+      .optional()
+      .describe("IANA timezone (e.g. Europe/Amsterdam); required only when time_intent is set."),
+    kind: z
+      .string()
+      .min(1)
+      .max(64)
+      .nullable()
+      .optional()
+      .describe("Broad event type only (e.g. concert, exhibition, club, workshop) — NOT a genre, artist, or keyword filter. Omit kind and filter results locally for genres like jazz or techno."),
+    free: z
+      .boolean()
+      .nullable()
+      .optional()
+      .describe("Set true to return only free events."),
     limit: z
       .number()
       .int()
       .min(EVENTS_LIST_LIMIT.MIN)
       .max(EVENTS_LIST_LIMIT.MAX)
-      .default(EVENTS_LIST_LIMIT.DEFAULT),
-    offset: z.number().int().min(0).default(0),
+      .default(EVENTS_LIST_LIMIT.DEFAULT)
+      .describe("Page size (default 50, max 1000). Keep pages moderate (50-100) to avoid client truncation."),
+    offset: z
+      .number()
+      .int()
+      .min(0)
+      .default(0)
+      .describe("Pagination offset; pass next_offset from the previous response to continue."),
   })
   .strict()
   .superRefine((value, ctx) => {
